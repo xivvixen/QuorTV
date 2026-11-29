@@ -1,0 +1,13 @@
+name: probe-macos
+on: push
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-13, macos-15, macos-15-intel, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Probe arch
+        run: |
+          echo "::notice title=${{ matrix.os }}::$(uname -m) | $(sw_vers -productVersion) | $(sysctl -n machdep.cpu.brand_string 2>/dev/null | head -c 60)"
