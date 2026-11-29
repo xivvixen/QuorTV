@@ -1,0 +1,19 @@
+# 仅用于本地开发：复用仓库根目录的多阶段 Dockerfile 构建同一个镜像
+# 生产部署请用仓库根目录的 docker-compose.yml
+services:
+  web:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    container_name: lunatv-box-dev
+    ports:
+      - "3001:3001"
+    environment:
+      USERNAME: ${ADMIN_USERNAME:-admin}
+      PASSWORD: ${ADMIN_PASSWORD:-admin123}
+      NEXT_PUBLIC_STORAGE_TYPE: sqlite
+      NEXT_PUBLIC_SITE_NAME: ${SITE_NAME:-LunaTV}
+      TVBOX_DATA_DIR: /data
+    volumes:
+      - ../data:/data
+      - ../dist:/dist:ro

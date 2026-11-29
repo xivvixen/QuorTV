@@ -1,0 +1,33 @@
+# LunaTV-Box 一键部署
+# 1) cp .env.example .env  并改掉 ADMIN_PASSWORD
+# 2) docker compose up -d --build
+# 3) 打开 http://<主机IP>:3001
+services:
+  lunatv-box:
+    build:
+      context: .
+      args:
+        NEXT_PUBLIC_STORAGE_TYPE: sqlite
+        NEXT_PUBLIC_SITE_NAME: ${SITE_NAME:-LunaTV}
+    image: ghcr.io/xivvixen/lunatv-box:latest
+    container_name: lunatv-box
+    restart: unless-stopped
+    ports:
+      - "${PORT:-3001}:3001"
+    environment:
+      USERNAME: ${ADMIN_USERNAME:-admin}
+      PASSWORD: ${ADMIN_PASSWORD:-admin123}
+      NEXT_PUBLIC_STORAGE_TYPE: sqlite
+      NEXT_PUBLIC_SITE_NAME: ${SITE_NAME:-LunaTV}
+      TVBOX_DATA_DIR: /data
+    volumes:
+      # 源包 / 订阅 / SQLite / 第三方登录态都落在这里，备份只备份这个目录
+      - ./data:/data
+      # 可选：把本地构建的客户端产物挂进来，/downloads 页面就能直接下载
+      - ./dist:/dist:ro
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:3001/login >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s

@@ -1,0 +1,296 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "要发布的 tag，例如 v1.0.0"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  packages: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  FLUTTER_VERSION: "3.38.5"
+
+jobs:
+  meta:
+    name: resolve version
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.v.outputs.tag }}
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - id: v
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ github.event.inputs.tag }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+          echo "resolved $TAG"
+
+  docker:
+    name: docker image
+    needs: meta
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push
+        env:
+          IMAGE: ghcr.io/${{ github.repository }}
+        run: |
+          IMAGE_LC=$(echo "$IMAGE" | tr "[:upper:]" "[:lower:]")
+          docker buildx build \
+            --platform linux/amd64,linux/arm64 \
+            --build-arg NEXT_PUBLIC_STORAGE_TYPE=sqlite \
+            --build-arg NEXT_PUBLIC_SITE_NAME=LunaTV \
+            -t "$IMAGE_LC:latest" \
+            -t "$IMAGE_LC:${{ needs.meta.outputs.version }}" \
+            --push .
+
+  android:
+    name: android (phone + tv + bridge)
+    needs: meta
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: Optional release signing
+        if: env.KEYSTORE_B64 != ''
+        shell: bash
+        run: |
+          echo "$KEYSTORE_B64" | base64 -d > clients/selene/android/app/release.keystore
+          cat > clients/selene/android/key.properties <<EOF
+          storeFile=release.keystore
+          storePassword=${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          keyAlias=${{ secrets.ANDROID_KEY_ALIAS }}
+          keyPassword=${{ secrets.ANDROID_KEY_PASSWORD }}
+          EOF
+      - name: Phone APK
+        working-directory: clients/selene
+        run: |
+          flutter pub get
+          flutter build apk --release
+          cp build/app/outputs/flutter-apk/app-release.apk "$GITHUB_WORKSPACE/LunaTV-Selene-android.apk"
+      - name: TV APK
+        working-directory: clients/selene-tv
+        run: |
+          flutter pub get
+          flutter build apk --release
+          cp build/app/outputs/flutter-apk/app-release.apk "$GITHUB_WORKSPACE/LunaTV-Selene-TV-android.apk"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+      - name: Bridge APK
+        working-directory: clients/tvbox-android-bridge
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.0.12077973" >/dev/null 2>&1 || true
+          gradle assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/tvbox-android-bridge.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          if-no-files-found: warn
+          path: |
+            LunaTV-Selene-android.apk
+            LunaTV-Selene-TV-android.apk
+            tvbox-android-bridge.apk
+
+  linux:
+    name: linux x64
+    needs: meta
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: System deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libmpv-dev mpv zip
+      - name: Build
+        working-directory: clients/selene
+        run: |
+          flutter pub get
+          # media_kit 下载的 mimalloc tar.gz 被上游重新打包，MD5 与包内写死的不一致
+          P=$(ls -d "$HOME"/.pub-cache/hosted/pub.dev/media_kit_libs_linux-*/linux/CMakeLists.txt 2>/dev/null | head -1 || true)
+          if [ -n "$P" ]; then
+            sed -i "s/eca2941e7ef96fa31521a2dbc499cf8c/5179c8f5cf1237d2300e2d8559a7bc55/g" "$P" || true
+          fi
+          flutter build linux --release
+          tar czf "$GITHUB_WORKSPACE/LunaTV-Selene-linux-x64.tar.gz" -C build/linux/x64/release/bundle .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          if-no-files-found: warn
+          path: LunaTV-Selene-linux-x64.tar.gz
+
+  macos:
+    name: macos (app + dmg + ios)
+    needs: meta
+    runs-on: macos-14
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: macOS app
+        working-directory: clients/selene
+        run: |
+          flutter pub get
+          flutter build macos --release
+          APP=$(ls -d build/macos/Build/Products/Release/*.app | head -1)
+          echo "APP=$APP" >> "$GITHUB_ENV"
+          ditto -c -k --sequesterRsrc --keepParent "$APP" "$GITHUB_WORKSPACE/LunaTV-Selene-macos-arm64.zip"
+      - name: DMG
+        working-directory: clients/selene
+        run: |
+          rm -rf dmgroot && mkdir -p dmgroot
+          cp -R "$APP" dmgroot/
+          ln -s /Applications dmgroot/Applications
+          hdiutil create -volname "LunaTV Selene" -srcfolder dmgroot -ov -format UDZO "$GITHUB_WORKSPACE/LunaTV-Selene-macos-arm64.dmg"
+      - name: iOS unsigned ipa
+        working-directory: clients/selene
+        run: |
+          flutter build ios --release --no-codesign
+          cd build/ios/iphoneos
+          rm -rf Payload && mkdir Payload
+          cp -R Runner.app Payload/
+          zip -qry "$GITHUB_WORKSPACE/LunaTV-Selene-ios-unsigned.ipa" Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          if-no-files-found: warn
+          path: |
+            LunaTV-Selene-macos-arm64.zip
+            LunaTV-Selene-macos-arm64.dmg
+            LunaTV-Selene-ios-unsigned.ipa
+
+  windows:
+    name: windows x64
+    needs: meta
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: Build
+        working-directory: clients/selene
+        shell: pwsh
+        run: |
+          flutter pub get
+          flutter build windows --release
+          $candidates = @(
+            "build\windows\x64\runner\Release",
+            "C:\Program Files\selene"
+          )
+          $dir = $candidates | Where-Object { Test-Path (Join-Path $_ "flutter_windows.dll") } | Select-Object -First 1
+          if (-not $dir) { throw "找不到完整产物（缺 flutter_windows.dll）" }
+          Compress-Archive -Path (Join-Path $dir "*") -DestinationPath "$env:GITHUB_WORKSPACE\LunaTV-Selene-windows-x64.zip" -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          if-no-files-found: warn
+          path: LunaTV-Selene-windows-x64.zip
+
+  release:
+    name: publish github release
+    needs: [meta, android, linux, macos, windows]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - name: Ensure tag exists
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          TAG: ${{ needs.meta.outputs.tag }}
+        run: |
+          git tag "$TAG" 2>/dev/null || true
+          git push origin "$TAG" || true
+      - name: Create release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.meta.outputs.tag }}
+          name: LunaTV-Box ${{ needs.meta.outputs.version }}
+          generate_release_notes: true
+          fail_on_unmatched_files: false
+          body: |
+            LunaTV-Box ${{ needs.meta.outputs.version }}
+
+            自带源引擎与客户端的空壳影视聚合前端。**不含任何源、订阅、数据库或第三方登录态**，装好后需自行导入源。
+
+            ## 部署
+
+            ```bash
+            docker run -d --name lunatv-box -p 3001:3001 \\
+              -e PASSWORD=change-me \\
+              -v $(pwd)/data:/data \\
+              ghcr.io/xivvixen/lunatv-box:latest
+            ```
+
+            ## 客户端
+
+            | 文件 | 平台 |
+            |---|---|
+            | LunaTV-Selene-android.apk | Android 手机 / 平板 |
+            | LunaTV-Selene-TV-android.apk | Android TV |
+            | LunaTV-Selene-ios-unsigned.ipa | iOS（未签名，需自签或 TrollStore） |
+            | LunaTV-Selene-macos-arm64.dmg | macOS（Apple Silicon） |
+            | LunaTV-Selene-linux-x64.tar.gz | Linux x64 |
+            | LunaTV-Selene-windows-x64.zip | Windows x64 |
+            | tvbox-android-bridge.apk | ReDroid 加固 JAR 中转（可选工具） |
+
+            安装说明与常见问题见仓库 README。
+          files: |
+            artifacts/*.apk
+            artifacts/*.ipa
+            artifacts/*.zip
+            artifacts/*.dmg
+            artifacts/*.tar.gz

@@ -1,410 +1,307 @@
-# MoonTV
+# LunaTV-Box
 
-<div align="center">
-  <img src="public/logo.png" alt="MoonTV Logo" width="120">
-</div>
+> 自建影视聚合后端 + 全平台客户端的一体化「空壳」项目。
+> Web 管理后台、TVBox 源引擎、Flutter 客户端、Docker 一键部署、GitHub Actions 自动发版。
 
-> 🎬 **MoonTV** 是一个开箱即用的、跨平台的影视聚合播放器。它基于 **Next.js 14** + **Tailwind&nbsp;CSS** + **TypeScript** 构建，支持多资源搜索、在线播放、收藏同步、播放记录、云端存储，让你可以随时随地畅享海量免费影视内容。
-
-<div align="center">
-
+[![CI](https://github.com/xivvixen/LunaTV-Box/actions/workflows/ci.yml/badge.svg)](https://github.com/xivvixen/LunaTV-Box/actions/workflows/ci.yml)
+[![Release](https://github.com/xivvixen/LunaTV-Box/actions/workflows/release.yml/badge.svg)](https://github.com/xivvixen/LunaTV-Box/actions/workflows/release.yml)
+![Node](https://img.shields.io/badge/Node-24-339933?logo=node.js)
 ![Next.js](https://img.shields.io/badge/Next.js-14-000?logo=nextdotjs)
-![TailwindCSS](https://img.shields.io/badge/TailwindCSS-3-38bdf8?logo=tailwindcss)
-![TypeScript](https://img.shields.io/badge/TypeScript-4.x-3178c6?logo=typescript)
-![License](https://img.shields.io/badge/License-CC%20BY--NC--SA%204.0-green)
-![Docker Ready](https://img.shields.io/badge/Docker-ready-blue?logo=docker)
-
-</div>
+![Flutter](https://img.shields.io/badge/Flutter-3.38-02569B?logo=flutter)
+![License](https://img.shields.io/badge/License-CC%20BY--NC--SA%204.0-lightgrey)
 
 ---
 
-## ✨ 功能特性
+## 这是什么
 
-- 🔍 **多源聚合搜索**：一次搜索立刻返回全源结果。
-- 📄 **丰富详情页**：支持剧集列表、演员、年份、简介等完整信息展示。
-- ▶️ **流畅在线播放**：集成 HLS.js & ArtPlayer。
-- ❤️ **收藏 + 继续观看**：支持 Kvrocks/Redis/Upstash 存储，多端同步进度。
-- 📱 **PWA**：离线缓存、安装到桌面/主屏，移动端原生体验。
-- 🌗 **响应式布局**：桌面侧边栏 + 移动底部导航，自适应各种屏幕尺寸。
-- 👿 **智能去广告**：自动跳过视频中的切片广告（实验性）。
+LunaTV-Box 把三件事装进一个仓库：
 
-### 注意：部署后项目为空壳项目，无内置播放源和直播源，需要自行收集
+| 层 | 技术 | 作用 |
+|---|---|---|
+| Web 前端 / 管理后台 | Next.js 14 + Tailwind + TypeScript | 浏览、搜索、播放、收藏、后台配置 |
+| 源引擎（sidecar） | 零依赖 Node 24 | 把 TVBox 生态的四类爬虫（CMS / JS / Python / JAR）统一成一套 HTTP 协议 |
+| 客户端 | Flutter（手机 + TV） | Android / Android TV / iOS / macOS / Linux / Windows |
 
-<details>
-  <summary>点击查看项目截图</summary>
-  <img src="public/screenshot1.png" alt="项目截图" style="max-width:600px">
-  <img src="public/screenshot2.png" alt="项目截图" style="max-width:600px">
-  <img src="public/screenshot3.png" alt="项目截图" style="max-width:600px">
-</details>
+**它是什么**：一个可以自己部署、自己导入源、自己编译客户端的完整骨架。
+**它不是什么**：不含任何片源、直播源、订阅链接、数据库或账号数据。**开箱是空壳**，内容由部署者自行提供。
 
-### 请不要在 B站、小红书、微信公众号、抖音、今日头条或其他中国大陆社交平台发布视频或文章宣传本项目，不授权任何“科技周刊/月刊”类项目或站点收录本项目。
+> 仓库从上游 [MoonTechLab/LunaTV](https://github.com/MoonTechLab/LunaTV) 二次开发而来，客户端基于 [MoonTechLab/Selene](https://github.com/MoonTechLab/Selene)。
 
-## 🗺 目录
+---
 
-- [技术栈](#技术栈)
-- [部署](#部署)
-  - [一键部署](#zeabur-一键部署)
-  - [Docker 部署](#Kvrocks-存储推荐)
-- [配置文件](#配置文件)
-- [订阅](#订阅)
-- [自动更新](#自动更新)
-- [环境变量](#环境变量)
-- [客户端](#客户端)
-- [AndroidTV 使用](#AndroidTV-使用)
-- [Roadmap](#roadmap)
-- [安全与隐私提醒](#安全与隐私提醒)
-- [License](#license)
-- [致谢](#致谢)
+## 功能
 
-## 技术栈
+- 聚合搜索：一次搜索并发查询所有已启用站点，结果去重排序
+- 多仓管理：一个 TVBox 多仓 URL 自动展开为多个单仓，可单独启停
+- 四类爬虫宿主：CMS 采集 API、drpy/FongMi JS、Python、JVM JAR（含加固 JAR）
+- 播放：HLS.js + ArtPlayer，支持多线路、选集、跳过片头片尾
+- 用户体系：SQLite 内置（Node 24 `node:sqlite`），无需 Redis/Kvrocks
+- 管理后台：片源 / 订阅 / 直播源 / 分类 / 用户 / 数据导入导出 / 客户端下载
+- PWA：可安装到桌面与手机主屏
+- 多端客户端：同一套 API，首次启动填服务器地址即可
 
-| 分类      | 主要依赖                                                                                              |
-| --------- | ----------------------------------------------------------------------------------------------------- |
-| 前端框架  | [Next.js 14](https://nextjs.org/) · App Router                                                        |
-| UI & 样式 | [Tailwind&nbsp;CSS 3](https://tailwindcss.com/)                                                       |
-| 语言      | TypeScript 4                                                                                          |
-| 播放器    | [ArtPlayer](https://github.com/zhw2590582/ArtPlayer) · [HLS.js](https://github.com/video-dev/hls.js/) |
-| 代码质量  | ESLint · Prettier · Jest                                                                              |
-| 部署      | Docker                                                                    |
+---
 
-## 部署
+## 架构
 
-本项目**仅支持 Docker 或其他基于 Docker 的平台** 部署。
-
-### zeabur 一键部署
-
-点击下方按钮即可一键部署，自动配置 LunaTV + Kvrocks 数据库：
-
-[![Deploy on Zeabur](https://zeabur.com/button.svg)](https://zeabur.com/templates/8MPTQU/deploy)
-
-**优势**：
-- ✅ 无需配置，一键启动（自动部署完整环境）
-- ✅ 自动 HTTPS 和全球 CDN 加速
-- ✅ 持久化存储，数据永不丢失
-- ✅ 免费额度足够个人使用
-
-**⚠️ 重要提示**：部署完成后，需要在 Zeabur 中为 LunaTV 服务设置访问域名（Domain）才能在浏览器中访问。详见下方 [设置访问域名](#5-设置访问域名必须) 步骤。
-
-### Kvrocks 存储（推荐）
-
-```yml
-services:
-  moontv-core:
-    image: ghcr.io/moontechlab/lunatv:latest
-    container_name: moontv-core
-    restart: on-failure
-    ports:
-      - '3000:3000'
-    environment:
-      - USERNAME=admin
-      - PASSWORD=admin_password
-      - NEXT_PUBLIC_STORAGE_TYPE=kvrocks
-      - KVROCKS_URL=redis://moontv-kvrocks:6666
-    networks:
-      - moontv-network
-    depends_on:
-      - moontv-kvrocks
-  moontv-kvrocks:
-    image: apache/kvrocks
-    container_name: moontv-kvrocks
-    restart: unless-stopped
-    volumes:
-      - kvrocks-data:/var/lib/kvrocks
-    networks:
-      - moontv-network
-networks:
-  moontv-network:
-    driver: bridge
-volumes:
-  kvrocks-data:
+```
+┌──────────────────────────────┐
+│  浏览器 / PWA / Flutter 客户端  │
+└───────────────┬──────────────┘
+                │ HTTP :3001
+┌───────────────▼──────────────┐        ┌──────────────────────────┐
+│  Next.js (web)               │  HTTP  │  源引擎 engine (:3002)     │
+│  /api/tvbox/*  ──────────────┼───────▶│  CMS / JS / Py / JAR 宿主  │
+│  /api/admin/*  配置与鉴权      │        │  SQLite: repos/sites/lives │
+│  /api/downloads 客户端产物     │        └────────────┬─────────────┘
+└───────────────┬──────────────┘                     │
+                │                                     │ 可选
+        ┌───────▼────────┐                  ┌─────────▼──────────┐
+        │  /data (卷)     │                  │ ReDroid Bridge      │
+        │  lunatv.db      │                  │ :9966 / :9978       │
+        │  tvbox.db       │                  │ 加固 JAR 中转        │
+        │  源包 / 登录态    │                  └────────────────────┘
+        └────────────────┘
 ```
 
-### Redis 存储（有一定的丢数据风险）
+- 前端只信任服务端：所有 TVBox 请求由 `/api/tvbox/*` 鉴权后转发给引擎
+- 引擎只监听 `127.0.0.1`，不直接暴露到公网
+- 两个进程默认跑在同一个容器里，由 `docker/entrypoint.sh` 拉起
 
-```yml
-services:
-  moontv-core:
-    image: ghcr.io/moontechlab/lunatv:latest
-    container_name: moontv-core
-    restart: on-failure
-    ports:
-      - '3000:3000'
-    environment:
-      - USERNAME=admin
-      - PASSWORD=admin_password
-      - NEXT_PUBLIC_STORAGE_TYPE=redis
-      - REDIS_URL=redis://moontv-redis:6379
-    networks:
-      - moontv-network
-    depends_on:
-      - moontv-redis
-  moontv-redis:
-    image: redis:alpine
-    container_name: moontv-redis
-    restart: unless-stopped
-    networks:
-      - moontv-network
-    # 请开启持久化，否则升级/重启后数据丢失
-    volumes:
-      - ./data:/data
-networks:
-  moontv-network:
-    driver: bridge
+---
+
+## 快速开始（Docker，推荐）
+
+要求：Docker 20.10+ 与 Docker Compose v2。
+
+```bash
+git clone https://github.com/xivvixen/LunaTV-Box.git
+cd LunaTV-Box
+cp .env.example .env
+# 打开 .env，把 ADMIN_PASSWORD 改成你自己的密码
+docker compose up -d --build
 ```
 
-### Upstash 存储
+打开 `http://<主机IP>:3001`，用 `.env` 里的 `ADMIN_USERNAME` / `ADMIN_PASSWORD` 登录。
 
-1. 在 [upstash](https://upstash.com/) 注册账号并新建一个 Redis 实例，名称任意。
-2. 复制新数据库的 **HTTPS ENDPOINT 和 TOKEN**
-3. 使用如下 docker compose
-```yml
-services:
-  moontv-core:
-    image: ghcr.io/moontechlab/lunatv:latest
-    container_name: moontv-core
-    restart: on-failure
-    ports:
-      - '3000:3000'
-    environment:
-      - USERNAME=admin
-      - PASSWORD=admin_password
-      - NEXT_PUBLIC_STORAGE_TYPE=upstash
-      - UPSTASH_URL=上面 https 开头的 HTTPS ENDPOINT
-      - UPSTASH_TOKEN=上面的 TOKEN
+- 所有运行数据落在 `./data`：SQLite、源包、网盘登录态。**备份只备份这个目录。**
+- 升级：`git pull && docker compose up -d --build`
+- 停止：`docker compose down`（数据保留）
+
+### 用现成镜像
+
+```bash
+docker run -d --name lunatv-box \
+  -p 3001:3001 \
+  -v "$PWD/data:/data" \
+  -e USERNAME=admin \
+  -e PASSWORD='换成你的密码' \
+  ghcr.io/xivvixen/lunatv-box:latest
 ```
 
-### ☁️ Zeabur 部署（推荐）
+### 环境变量
 
-Thanks to @SzeMeng76
+| 变量 | 默认 | 说明 |
+|---|---|---|
+| `PORT` | `3001` | Web 对外端口（容器内） |
+| `USERNAME` / `PASSWORD` | `admin` / - | 首次启动自动创建的 owner 账号 |
+| `NEXT_PUBLIC_SITE_NAME` | `LunaTV` | 站点名，写入 PWA manifest 与标题（**构建期**生效） |
+| `NEXT_PUBLIC_STORAGE_TYPE` | `sqlite` | `sqlite` 或 `localstorage`（单机试用） |
+| `TVBOX_DATA_DIR` | `/data` | 数据目录 |
+| `TVBOX_ENGINE_URL` | `http://127.0.0.1:3002` | 引擎地址 |
+| `TVBOX_PORT` | `3002` | 引擎端口 |
 
-Zeabur 是一站式云端部署平台，使用预构建的 Docker 镜像可以快速部署，无需等待构建。
+更多部署细节（反向代理、HTTPS、备份、排障）见 [docs/DEPLOY.md](docs/DEPLOY.md)。
 
-**部署步骤：**
+---
 
-1. **添加 KVRocks 服务**（先添加数据库）
-   - 点击 "Add Service" > "Docker Images"
-   - 输入镜像名称：`apache/kvrocks`
-   - 配置端口：`6666` (TCP)
-   - **记住服务名称**（通常是 `apachekvrocks`）
-   - **配置持久化卷（重要）**：
-     * 在服务设置中找到 "Volumes" 部分
-     * 点击 "Add Volume" 添加新卷
-     * Volume ID: `kvrocks-data`（可自定义，仅支持字母、数字、连字符）
-     * Path: `/var/lib/kvrocks/db`
-     * 保存配置
+## 导入你自己的源
 
-   > 💡 **重要提示**：持久化卷路径必须设置为 `/var/lib/kvrocks/db`（KVRocks 数据目录），这样配置文件保留在容器内，数据库文件持久化，重启后数据不会丢失！
+仓库不附带任何源。部署完成后：
 
-2. **添加 LunaTV 服务**
-   - 点击 "Add Service" > "Docker Images"
-   - 输入镜像名称：`ghcr.io/moontechlab/lunatv:latest`
-   - 配置端口：`3000` (HTTP)
+1. 登录 → 右上角进入 **管理后台**（`/admin`）
+2. 找到 **TVBox 源管理**
+3. 粘贴多仓 / 单仓 URL，或上传本地 `.zip` 源包
+4. 保存后到 `/sources` 选择站点浏览
 
-3. **配置环境变量**
+支持的源类型与排错方法见 [docs/SOURCES.md](docs/SOURCES.md)。
 
-   在 LunaTV 服务的环境变量中添加：
+> 合法性与内容责任由部署者承担；请只接入你有权访问的内容。
 
-   ```env
-   # 必填：管理员账号
-   USERNAME=admin
-   PASSWORD=your_secure_password
+---
 
-   # 必填：存储配置
-   NEXT_PUBLIC_STORAGE_TYPE=kvrocks
-   KVROCKS_URL=redis://apachekvrocks:6666
+## 目录结构
 
-   # 可选：站点配置
-   SITE_BASE=https://your-domain.zeabur.app
-   NEXT_PUBLIC_SITE_NAME=LunaTV Enhanced
-   ANNOUNCEMENT=欢迎使用 LunaTV Enhanced Edition
-
-   # 可选：豆瓣代理配置（推荐）
-   NEXT_PUBLIC_DOUBAN_PROXY_TYPE=cmliussss-cdn-tencent
-   NEXT_PUBLIC_DOUBAN_IMAGE_PROXY_TYPE=cmliussss-cdn-tencent
-   ```
-
-   **注意**：
-   - 使用服务名称作为主机名：`redis://apachekvrocks:6666`
-   - 如果服务名称不同，请替换为实际名称
-   - 两个服务必须在同一个 Project 中
-
-4. **部署完成**
-   - Zeabur 会自动拉取镜像并启动服务
-   - 等待服务就绪后，需要手动设置访问域名（见下一步）
-
-#### 5. 设置访问域名（必须）
-
-   - 在 LunaTV 服务页面，点击 "Networking" 或 "网络" 标签
-   - 点击 "Generate Domain" 生成 Zeabur 提供的免费域名（如 `xxx.zeabur.app`）
-   - 或者绑定自定义域名：
-     * 点击 "Add Domain" 添加你的域名
-     * 按照提示配置 DNS CNAME 记录指向 Zeabur 提供的目标地址
-   - 设置完域名后即可通过域名访问 LunaTV
-
-6. **绑定自定义域名（可选）**
-   - 在服务设置中点击 "Domains"
-   - 添加你的自定义域名
-   - 配置 DNS CNAME 记录指向 Zeabur 提供的域名
-
-#### 🔄 更新 Docker 镜像
-
-当 Docker 镜像有新版本发布时，Zeabur 不会自动更新。需要手动触发更新。
-
-**更新步骤：**
-
-1. **进入服务页面**
-   - 点击需要更新的服务（LunaTV 或 KVRocks）
-
-2. **重启服务**
-   - 点击 **"服务状态"** 页面，再点击 **"重启当前版本"** 按钮
-   - Zeabur 会自动拉取最新的 `latest` 镜像并重新部署
-
-> 💡 **提示**：
-> - 使用 `latest` 标签时，Restart 会自动拉取最新镜像
-> - 生产环境推荐使用固定版本标签（如 `v5.5.6`）避免意外更新
-
-## 配置文件
-
-完成部署后为空壳应用，无播放源，需要站长在管理后台的配置文件设置中填写配置文件（后续会支持订阅）
-
-配置文件示例如下：
-
-```json
-{
-  "cache_time": 7200,
-  "api_site": {
-    "dyttzy": {
-      "api": "http://xxx.com/api.php/provide/vod",
-      "name": "示例资源",
-      "detail": "http://xxx.com"
-    }
-    // ...更多站点
-  },
-  "custom_category": [
-    {
-      "name": "华语",
-      "type": "movie",
-      "query": "华语"
-    }
-  ]
-}
+```text
+LunaTV-Box/
+├── web/                    Next.js 14 前端 + API（:3001）
+│   ├── src/app/            页面与 API 路由
+│   ├── src/lib/            存储、配置、鉴权、TVBox 转发
+│   └── start.js            容器内启动脚本（manifest → server → cron）
+├── engine/                 零依赖 Node 源引擎（:3002）
+│   ├── src/engines/        CMS / JS / Python / JAR 宿主
+│   ├── src/lib/            源包解析、DB、JAR 管理、Android 桥接
+│   └── test/               离线自检
+├── clients/
+│   ├── selene/             Flutter 手机 / 桌面端
+│   ├── selene-tv/          Flutter Android TV 端
+│   └── tvbox-android-bridge/  ReDroid 加固 JAR 中转（原生 Android）
+├── scripts/                开发与运维脚本（E2E、ReDroid）
+├── docker/                 entrypoint
+├── docs/                   部署 / 源 / 客户端 / 架构 / 发版文档
+├── Dockerfile              一体化镜像（web + engine）
+└── docker-compose.yml      一键部署
 ```
 
-- `cache_time`：接口缓存时间（秒）。
-- `api_site`：你可以增删或替换任何资源站，字段说明：
-  - `key`：唯一标识，保持小写字母/数字。
-  - `api`：资源站提供的 `vod` JSON API 根地址。
-  - `name`：在人机界面中展示的名称。
-  - `detail`：（可选）部分无法通过 API 获取剧集详情的站点，需要提供网页详情根 URL，用于爬取。
-- `custom_category`：自定义分类配置，用于在导航中添加个性化的影视分类。以 type + query 作为唯一标识。支持以下字段：
-  - `name`：分类显示名称（可选，如不提供则使用 query 作为显示名）
-  - `type`：分类类型，支持 `movie`（电影）或 `tv`（电视剧）
-  - `query`：搜索关键词，用于在豆瓣 API 中搜索相关内容
+**不会进仓库的目录**：`data/`（源包 / 数据库 / 登录态）、`dist/`（构建产物）、`references/`（上游第三方克隆）。见 [.gitignore](.gitignore)。
 
-custom_category 支持的自定义分类已知如下：
+---
 
-- movie：热门、最新、经典、豆瓣高分、冷门佳片、华语、欧美、韩国、日本、动作、喜剧、爱情、科幻、悬疑、恐怖、治愈
-- tv：热门、美剧、英剧、韩剧、日剧、国产剧、港剧、日本动画、综艺、纪录片
+## 本地开发
 
-也可输入如 "哈利波特" 效果等同于豆瓣搜索
+要求 **Node 24**（必须：SQLite 用的是 `node:sqlite`）与 pnpm 10。
 
-MoonTV 支持标准的苹果 CMS V10 API 格式。
+```bash
+# 终端 1：源引擎
+cd engine
+node src/main.js            # :3002，数据默认写到 ../data
 
-## 订阅
+# 终端 2：Web
+cd web
+pnpm install
+cat > .env.local <<'EOF'
+NEXT_PUBLIC_STORAGE_TYPE=sqlite
+NEXT_PUBLIC_SITE_NAME=LunaTV
+USERNAME=admin
+PASSWORD=admin123
+TVBOX_ENGINE_URL=http://127.0.0.1:3002
+TVBOX_DATA_DIR=../data
+PORT=3001
+EOF
+pnpm dev                    # http://127.0.0.1:3001
+```
 
-将完整的配置文件 base58 编码后提供 http 服务即为订阅链接，可在 MoonTV 后台/Helios 中使用。
+### 自检
 
-## 自动更新
+```bash
+# 引擎离线自检（不需要任何线上源；需要 python3 与 zip）
+node engine/test/verify-engine.mjs
 
-可借助 [watchtower](https://github.com/containrrr/watchtower) 自动更新镜像容器
+# Web 全链路 E2E（需要 web+engine 已启动，以及 playwright-core）
+npm i -D playwright-core
+node scripts/e2e-web.mjs
+```
 
-dockge/komodo 等 docker compose UI 也有自动更新功能
+---
 
-## 环境变量
+## 构建客户端
 
-| 变量                                | 说明                                         | 可选值                           | 默认值                                                                                                                     |
-| ----------------------------------- | -------------------------------------------- | -------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| USERNAME                            | 站长账号           | 任意字符串                       | 无默认，必填字段                                                                                                                     |
-| PASSWORD                            | 站长密码           | 任意字符串                       | 无默认，必填字段                                                                                                                     |
-| SITE_BASE                           | 站点 url              |       形如 https://example.com                  | 空                                                                                                                     |
-| NEXT_PUBLIC_SITE_NAME               | 站点名称                                     | 任意字符串                       | MoonTV                                                                                                                     |
-| ANNOUNCEMENT                        | 站点公告                                     | 任意字符串                       | 本网站仅提供影视信息搜索服务，所有内容均来自第三方网站。本站不存储任何视频资源，不对任何内容的准确性、合法性、完整性负责。 |
-| NEXT_PUBLIC_STORAGE_TYPE            | 播放记录/收藏的存储方式                      | redis、kvrocks、upstash | 无默认，必填字段                                                                                                               |
-| KVROCKS_URL                           | kvrocks 连接 url                               | 连接 url                         | 空                                                                                                                         |
-| REDIS_URL                           | redis 连接 url                               | 连接 url                         | 空                                                                                                                         |
-| UPSTASH_URL                         | upstash redis 连接 url                       | 连接 url                         | 空                                                                                                                         |
-| UPSTASH_TOKEN                       | upstash redis 连接 token                     | 连接 token                       | 空                                                                                                                         |
-| NEXT_PUBLIC_SEARCH_MAX_PAGE         | 搜索接口可拉取的最大页数                     | 1-50                             | 5                                                                                                                          |
-| NEXT_PUBLIC_DOUBAN_PROXY_TYPE       | 豆瓣数据源请求方式                           | 见下方                           | direct                                                                                                                     |
-| NEXT_PUBLIC_DOUBAN_PROXY            | 自定义豆瓣数据代理 URL                       | url prefix                       | (空)                                                                                                                       |
-| NEXT_PUBLIC_DOUBAN_IMAGE_PROXY_TYPE | 豆瓣图片代理类型                             | 见下方                           | direct                                                                                                                     |
-| NEXT_PUBLIC_DOUBAN_IMAGE_PROXY      | 自定义豆瓣图片代理 URL                       | url prefix                       | (空)                                                                                                                       |
-| NEXT_PUBLIC_DISABLE_YELLOW_FILTER   | 关闭色情内容过滤                             | true/false                       | false                                                                                                                      |
-| NEXT_PUBLIC_FLUID_SEARCH | 是否开启搜索接口流式输出 | true/ false | true |
+统一前置：**Flutter 3.38.5**、**JDK 17**（只设 `JAVA_HOME`，不要用 21/25）、Android SDK + NDK。
 
-NEXT_PUBLIC_DOUBAN_PROXY_TYPE 选项解释：
+| 平台 | 命令 | 产物 |
+|---|---|---|
+| Android 手机 | `cd clients/selene && flutter build apk --release` | `build/app/outputs/flutter-apk/app-release.apk` |
+| Android TV | `cd clients/selene-tv && flutter build apk --release` | 同上 |
+| iOS（未签名） | `flutter build ios --release --no-codesign` | `build/ios/iphoneos/Runner.app` → 打成 `Payload/Runner.app` 的 ipa |
+| macOS | `flutter build macos --release` | `build/macos/Build/Products/Release/Selene.app` |
+| Linux | `flutter build linux --release` | `build/linux/x64/release/bundle` |
+| Windows | `flutter build windows --release` | `build/windows/x64/runner/Release` |
+| ReDroid 桥接 | `cd clients/tvbox-android-bridge && ./gradlew assembleRelease` | `app/build/outputs/apk/release/app-release.apk` |
 
-- direct: 由服务器直接请求豆瓣源站
-- cors-proxy-zwei: 浏览器向 cors proxy 请求豆瓣数据，该 cors proxy 由 [Zwei](https://github.com/bestzwei) 搭建
-- cmliussss-cdn-tencent: 浏览器向豆瓣 CDN 请求数据，该 CDN 由 [CMLiussss](https://github.com/cmliu) 搭建，并由腾讯云 cdn 提供加速
-- cmliussss-cdn-ali: 浏览器向豆瓣 CDN 请求数据，该 CDN 由 [CMLiussss](https://github.com/cmliu) 搭建，并由阿里云 cdn 提供加速
-- custom: 用户自定义 proxy，由 NEXT_PUBLIC_DOUBAN_PROXY 定义
+细节与已知坑（media_kit 的 mimalloc MD5、Windows 的 mpv 7z、Linux 的安装前缀）见 [docs/CLIENTS.md](docs/CLIENTS.md)。
 
-NEXT_PUBLIC_DOUBAN_IMAGE_PROXY_TYPE 选项解释：
+客户端不内置服务器地址：首次启动在登录页填写 `http://<你的服务器>:3001`。
 
-- direct：由浏览器直接请求豆瓣分配的默认图片域名
-- server：由服务器代理请求豆瓣分配的默认图片域名
-- img3：由浏览器请求豆瓣官方的精品 cdn（阿里云）
-- cmliussss-cdn-tencent：由浏览器请求豆瓣 CDN，该 CDN 由 [CMLiussss](https://github.com/cmliu) 搭建，并由腾讯云 cdn 提供加速
-- cmliussss-cdn-ali：由浏览器请求豆瓣 CDN，该 CDN 由 [CMLiussss](https://github.com/cmliu) 搭建，并由阿里云 cdn 提供加速
-- custom: 用户自定义 proxy，由 NEXT_PUBLIC_DOUBAN_IMAGE_PROXY 定义
+把构建好的产物放进 `dist/`（文件名见 `web/src/app/api/downloads/route.ts` 的 `ARTIFACT_META`），后台即可直接分发下载。
 
-## 客户端
+---
 
-v100.0.0 以上版本可配合 [Selene](https://github.com/MoonTechLab/Selene) 使用，移动端体验更加友好，数据完全同步
+## CI / 自动发版
 
-## AndroidTV 使用
+| 工作流 | 触发 | 内容 |
+|---|---|---|
+| [`ci.yml`](.github/workflows/ci.yml) | push / PR | Web 构建 + 引擎自检 + Docker 构建（不推送） |
+| [`release.yml`](.github/workflows/release.yml) | push tag `v*` 或手动 | 构建全平台客户端 + 推 ghcr 镜像 + 创建 GitHub Release |
 
-目前该项目可以配合 [OrionTV](https://github.com/zimplexing/OrionTV) 在 Android TV 上使用，可以直接作为 OrionTV 后端
+发一版：
 
-已实现播放记录和网页端同步
+```bash
+git tag v1.0.0
+git push origin v1.0.0
+```
 
-## 安全与隐私提醒
+工作流会产出：
 
-### 请设置密码保护并关闭公网注册
+- `LunaTV-Selene-android.apk`、`LunaTV-Selene-TV-android.apk`
+- `LunaTV-Selene-ios-unsigned.ipa`
+- `LunaTV-Selene-macos-arm64.zip` / `.dmg`
+- `LunaTV-Selene-linux-x64.tar.gz`
+- `LunaTV-Selene-windows-x64.zip`
+- `tvbox-android-bridge.apk`
+- 容器镜像 `ghcr.io/xivvixen/lunatv-box`（`latest` + 版本号）
 
-为了您的安全和避免潜在的法律风险，我们要求在部署时**强烈建议关闭公网注册**：
+默认用 debug 证书 / 未签名方式产出（免开发者账号）。要正式签名，在仓库 Secrets 里配置 `ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`，详见 [docs/RELEASE.md](docs/RELEASE.md)。
 
-### 部署要求
+---
 
-1. **设置环境变量 `PASSWORD`**：为您的实例设置一个强密码
-2. **仅供个人使用**：请勿将您的实例链接公开分享或传播
-3. **遵守当地法律**：请确保您的使用行为符合当地法律法规
+## 安全与隐私
 
-### 重要声明
+- `.env`、`data/`、`dist/`、`references/`、`local.properties`、`key.properties` 全部在 `.gitignore` 中
+- 首次部署**必须**修改 `ADMIN_PASSWORD`
+- 建议放在反向代理后并启用 HTTPS；不要把 3002 暴露到公网
+- 本仓库不含任何账号、Cookie、订阅或数据库
 
-- 本项目仅供学习和个人使用
-- 请勿将部署的实例用于商业用途或公开服务
-- 如因公开分享导致的任何法律问题，用户需自行承担责任
-- 项目开发者不对用户的使用行为承担任何法律责任
-- 本项目不在中国大陆地区提供服务。如有该项目在向中国大陆地区提供服务，属个人行为。在该地区使用所产生的法律风险及责任，属于用户个人行为，与本项目无关，须自行承担全部责任。特此声明
+---
 
-## License
+## FAQ
 
-[CC BY-NC-SA 4.0](LICENSE) © 2025 MoonTV & Contributors
+**Q：为什么镜像这么大？**
+A：内置 JRE 17 与 Python 3，用来跑 JAR / Python 爬虫。只用 HTTP 源可以自行删掉这两个包。
 
-本项目采用 [知识共享 署名-非商业性使用-相同方式共享 4.0 国际许可协议](https://creativecommons.org/licenses/by-nc-sa/4.0/deed.zh)：禁止任何商业化行为；任何衍生项目必须保留本项目地址与版权署名，并以相同协议开源。
+**Q：启动后什么都没有？**
+A：这是空壳设计。去 `/admin` 导入你自己的源。
 
-## 致谢
+**Q：下载页是空的？**
+A：`/api/downloads` 读的是容器内 `/dist`。把产物放进仓库 `dist/` 后由 compose 挂载，或直接使用 Release 里的文件。
 
-- [ts-nextjs-tailwind-starter](https://github.com/theodorusclarence/ts-nextjs-tailwind-starter) — 项目最初基于该脚手架。
-- [LibreTV](https://github.com/LibreSpark/LibreTV) — 由此启发，站在巨人的肩膀上。
-- [ArtPlayer](https://github.com/zhw2590582/ArtPlayer) — 提供强大的网页视频播放器。
-- [HLS.js](https://github.com/video-dev/hls.js) — 实现 HLS 流媒体在浏览器中的播放支持。
-- [Zwei](https://github.com/bestzwei) — 提供获取豆瓣数据的 cors proxy
-- [CMLiussss](https://github.com/cmliu) — 提供豆瓣 CDN 服务
-- 感谢所有提供免费影视接口的站点。
+**Q：SQLite 报锁冲突？**
+A：默认 WAL + `busy_timeout=5000`。不要把 `data/` 放到 NFS/SMB 上。
 
-## Star History
+**Q：iOS 装不上？**
+A：产物是未签名 IPA，需要 TrollStore 或 Sideloadly/AltStore 自签。
 
-[![Star History Chart](https://api.star-history.com/svg?repos=MoonTechLab/LunaTV&type=Date)](https://www.star-history.com/#MoonTechLab/LunaTV&Date)
+**Q：macOS 提示无法验证开发者？**
+A：右键「打开」，或 `xattr -dr com.apple.quarantine Selene.app`。
+
+**Q：Windows 缺 dll？**
+A：安装 Microsoft Visual C++ 2015-2022 x64 运行库。
+
+**Q：Linux 起不来？**
+A：安装 `libmpv2`（Debian/Ubuntu：`apt install libmpv2`）。
+
+---
+
+## 不包含清单
+
+以下内容**永远不在仓库里**，也不应该提 PR 进来：
+
+- 任何片源、直播源、订阅链接、多仓地址
+- `data/` 下的数据库、源包、网盘 Cookie / token
+- `dist/` 下的构建产物
+- `references/` 下的第三方仓库克隆
+- 任何真实账号、密码、密钥、内网地址
+
+---
+
+## 许可与致谢
+
+- 本项目沿用上游 **CC BY-NC-SA 4.0**（非商业 + 相同方式共享），见 [LICENSE](LICENSE)。
+- Web 端上游：[MoonTechLab/LunaTV](https://github.com/MoonTechLab/LunaTV)
+- 客户端上游：[MoonTechLab/Selene](https://github.com/MoonTechLab/Selene)
+- 源引擎协议参考：[FongMi/TV](https://github.com/FongMi/TV)、[FongMi/CatVodSpider](https://github.com/FongMi/CatVodSpider)
+- 播放器：[ArtPlayer](https://github.com/zhw2590582/ArtPlayer)、[hls.js](https://github.com/video-dev/hls.js)
+
+## 免责声明
+
+本项目仅用于技术研究与自建媒体库管理，不提供、不存储、不分发任何视听内容。
+部署者需自行确保所接入内容的合法性，并承担由此产生的一切责任。

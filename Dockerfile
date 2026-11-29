@@ -1,59 +1,59 @@
-# ---- 第 1 阶段：安装依赖 ----
-FROM node:20-alpine AS deps
+# syntax=docker/dockerfile:1
+# ============================================================
+# LunaTV-Box 一体化镜像：Next.js 前端(3001) + TVBox 源引擎(3002)
+# 构建：docker build -t lunatv-box .
+# 运行：docker run -d -p 3001:3001 -v $(pwd)/data:/data lunatv-box
+# ============================================================
 
-# 启用 corepack 并激活 pnpm（Node20 默认提供 corepack）
-RUN corepack enable && corepack prepare pnpm@latest --activate
-
-WORKDIR /app
-
-# 仅复制依赖清单，提高构建缓存利用率
-COPY package.json pnpm-lock.yaml ./
-
-# 安装所有依赖（含 devDependencies，后续会裁剪）
+# ---- 1. 依赖 ----
+FROM node:24-bookworm-slim AS deps
+RUN npm install -g pnpm@10.14.0
+WORKDIR /app/web
+COPY web/package.json web/pnpm-lock.yaml ./
 RUN pnpm install --frozen-lockfile
 
-# ---- 第 2 阶段：构建项目 ----
-FROM node:20-alpine AS builder
-RUN corepack enable && corepack prepare pnpm@latest --activate
-WORKDIR /app
-
-# 复制依赖
-COPY --from=deps /app/node_modules ./node_modules
-# 复制全部源代码
-COPY . .
-
-# 在构建阶段也显式设置 DOCKER_ENV，
-ENV DOCKER_ENV=true
-
-# 生成生产构建
+# ---- 2. 构建 ----
+FROM node:24-bookworm-slim AS builder
+RUN npm install -g pnpm@10.14.0
+WORKDIR /app/web
+COPY --from=deps /app/web/node_modules ./node_modules
+COPY web/ ./
+# NEXT_PUBLIC_* 会被内联进前端产物，必须在 build 阶段给
+ARG NEXT_PUBLIC_STORAGE_TYPE=sqlite
+ARG NEXT_PUBLIC_SITE_NAME=LunaTV
+ENV NEXT_PUBLIC_STORAGE_TYPE=${NEXT_PUBLIC_STORAGE_TYPE} \
+    NEXT_PUBLIC_SITE_NAME=${NEXT_PUBLIC_SITE_NAME} \
+    NODE_ENV=production \
+    NEXT_TELEMETRY_DISABLED=1
 RUN pnpm run build
 
-# ---- 第 3 阶段：生成运行时镜像 ----
-FROM node:20-alpine AS runner
-
-# 创建非 root 用户
-RUN addgroup -g 1001 -S nodejs && adduser -u 1001 -S nextjs -G nodejs
+# ---- 3. 运行 ----
+FROM node:24-bookworm-slim AS runner
+# JVM/Python 是 TVBox 源引擎跑 jar / py 爬虫所需的运行时；只用 http 源可以不装
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+      ca-certificates curl openjdk-17-jre-headless python3 \
+ && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
-ENV NODE_ENV=production
-ENV HOSTNAME=0.0.0.0
-ENV PORT=3000
-ENV DOCKER_ENV=true
+ENV NODE_ENV=production \
+    PORT=3001 \
+    HOSTNAME=0.0.0.0 \
+    DOCKER_ENV=true \
+    NEXT_TELEMETRY_DISABLED=1 \
+    TVBOX_DATA_DIR=/data \
+    TVBOX_PORT=3002 \
+    TVBOX_ENGINE_URL=http://127.0.0.1:3002
 
-# 从构建器中复制 standalone 输出
-COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
-# 从构建器中复制 scripts 目录
-COPY --from=builder --chown=nextjs:nodejs /app/scripts ./scripts
-# 从构建器中复制 start.js
-COPY --from=builder --chown=nextjs:nodejs /app/start.js ./start.js
-# 从构建器中复制 public 和 .next/static 目录
-COPY --from=builder --chown=nextjs:nodejs /app/public ./public
-COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
+COPY --from=builder /app/web/.next/standalone ./
+COPY --from=builder /app/web/.next/static ./.next/static
+COPY --from=builder /app/web/public ./public
+COPY --from=builder /app/web/scripts ./scripts
+COPY --from=builder /app/web/start.js ./start.js
+COPY engine ./engine
+COPY docker/entrypoint.sh /entrypoint.sh
 
-# 切换到非特权用户
-USER nextjs
-
-EXPOSE 3000
-
-# 使用自定义启动脚本，先预加载配置再启动服务器
-CMD ["node", "start.js"] 
+RUN chmod +x /entrypoint.sh && mkdir -p /data /dist
+VOLUME ["/data"]
+EXPOSE 3001 3002
+ENTRYPOINT ["/entrypoint.sh"]

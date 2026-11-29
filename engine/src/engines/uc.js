@@ -1,0 +1,777 @@
+'use strict';
+// 内置 UC（优汐）网盘直连 & UC 分享链接通用解析引擎（零第三方依赖）
+// 1. 复用 data/panauth/uc.json 的登录 Cookie 调 pc-api.uc.cn 浏览/转存/播放本人网盘或分享视频
+// 2. 自动合并 v2/play / download 返回的 __puus / Set-Cookie 供代理绕过 CDN 403/412
+// 3. 接管 TVBox JAR 返回的 uc@ / JSON(flag=优汐盘) / Base64(a=uc) / ++ 及 drive.uc.cn/s/... 分享链
+
+const panauth = require('../lib/panauth');
+
+const UA_PC =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 ' +
+  '(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36 UCBrowser/16.0.0.0';
+
+const UC_REFERER = 'https://drive.uc.cn/';
+const DRIVE_BASE = 'https://pc-api.uc.cn/1/clouddrive';
+const VIDEO_EXT_RE = /\.(mp4|mkv|ts|mov|avi|flv|m4v|webm|rmvb|wmv)$/i;
+
+let lastBaseCookie = '';
+let runtimeCookies = {};
+let cachedTempFid = '';
+const fileMetaCache = new Map();
+const shareDetailCache = new Map();
+const shareSavedMap = new Map();
+
+function getBaseCookie() {
+  try {
+    const rec = panauth.getCookie('uc');
+    const c = (rec && rec.cookie) ? String(rec.cookie).trim() : '';
+    if (c !== lastBaseCookie) {
+      lastBaseCookie = c;
+      runtimeCookies = {};
+      cachedTempFid = '';
+      shareDetailCache.clear();
+      shareSavedMap.clear();
+    }
+    return c;
+  } catch (e) {
+    return '';
+  }
+}
+
+function parseCookiePairs(str) {
+  const out = {};
+  String(str || '').split(';').forEach(function (part) {
+    const eq = part.indexOf('=');
+    if (eq > 0) {
+      const k = part.slice(0, eq).trim();
+      const v = part.slice(eq + 1).trim();
+      if (k) out[k] = v;
+    }
+  });
+  return out;
+}
+
+function mergeSetCookies(headers) {
+  if (!headers) return;
+  let arr = [];
+  if (typeof headers.getSetCookie === 'function') {
+    arr = headers.getSetCookie();
+  } else {
+    const sc = typeof headers.get === 'function' ? headers.get('set-cookie') : headers['set-cookie'];
+    if (Array.isArray(sc)) arr = sc;
+    else if (sc) arr = [sc];
+  }
+  arr.forEach(function (line) {
+    const first = String(line || '').split(';')[0];
+    const eq = first.indexOf('=');
+    if (eq > 0) {
+      const k = first.slice(0, eq).trim();
+      const v = first.slice(eq + 1).trim();
+      if (k) runtimeCookies[k] = v;
+    }
+  });
+}
+
+function getEffectiveCookie() {
+  const base = getBaseCookie();
+  if (!base) return '';
+  const merged = Object.assign(parseCookiePairs(base), runtimeCookies);
+  return Object.keys(merged).map(function (k) { return k + '=' + merged[k]; }).join('; ');
+}
+
+function fmtSize(bytes) {
+  const n = Number(bytes) || 0;
+  if (n <= 0) return '';
+  if (n >= 1024 * 1024 * 1024) return (n / (1024 * 1024 * 1024)).toFixed(2) + 'GB';
+  if (n >= 1024 * 1024) return (n / (1024 * 1024)).toFixed(0) + 'MB';
+  return Math.max(1, Math.round(n / 1024)) + 'KB';
+}
+
+function cacheItem(f) {
+  if (!f || !f.fid) return;
+  if (fileMetaCache.size > 3000) {
+    const fk = fileMetaCache.keys().next().value;
+    if (fk) fileMetaCache.delete(fk);
+  }
+  fileMetaCache.set(String(f.fid), {
+    fid: String(f.fid),
+    file_name: String(f.file_name || f.fid),
+    dir: !!f.dir,
+    category: Number(f.category) || 0,
+    size: Number(f.size) || 0,
+    pdir_fid: String(f.pdir_fid || '0'),
+    pic: String(f.preview_url || f.big_thumbnail || '')
+  });
+}
+
+function isVideoItem(f) {
+  if (!f || f.dir) return false;
+  if (Number(f.category) === 1) return true;
+  return VIDEO_EXT_RE.test(String(f.file_name || ''));
+}
+
+function toVod(f) {
+  cacheItem(f);
+  const isDir = !!f.dir;
+  return {
+    vod_id: (isDir ? 'dir:' : 'file:') + String(f.fid),
+    vod_name: String(f.file_name || f.fid),
+    vod_pic: f.preview_url || f.big_thumbnail || '',
+    vod_remarks: isDir ? '文件夹' : (fmtSize(f.size) || 'UC视频'),
+    is_dir: isDir
+  };
+}
+
+async function uFetch(urlPath, opt) {
+  opt = opt || {};
+  const cookie = getEffectiveCookie();
+  if (!cookie) {
+    throw Object.assign(new Error('UC网盘未登录，请先到设置页扫码登录'), { code: 'PAN_LOGIN_REQUIRED', status: 401 });
+  }
+  const timeout = opt.timeout || 15000;
+  const ctrl = new AbortController();
+  const timer = setTimeout(function () { ctrl.abort(); }, timeout);
+  try {
+    const headers = Object.assign({
+      Cookie: cookie,
+      Referer: UC_REFERER,
+      Origin: 'https://drive.uc.cn',
+      'User-Agent': UA_PC,
+      Accept: 'application/json, text/plain, */*'
+    }, opt.headers || {});
+    const fetchOpt = {
+      method: opt.method || 'GET',
+      headers: headers,
+      signal: ctrl.signal
+    };
+    if (opt.body !== undefined) {
+      headers['Content-Type'] = 'application/json';
+      fetchOpt.body = typeof opt.body === 'string' ? opt.body : JSON.stringify(opt.body);
+    }
+    const resp = await fetch(DRIVE_BASE + urlPath, fetchOpt);
+    mergeSetCookies(resp.headers);
+    const text = await resp.text();
+    let json = null;
+    try { json = JSON.parse(text); } catch (e) {}
+    if (!json) {
+      throw Object.assign(new Error('UC接口返回非 JSON: HTTP ' + resp.status), { code: 'UPSTREAM_ERROR', status: resp.status });
+    }
+    if (resp.status === 401 || json.code === 31001 || json.code === 31002) {
+      throw Object.assign(new Error('UC登录已失效，请到设置页重新扫码'), { code: 'PAN_LOGIN_REQUIRED', status: 401 });
+    }
+    if (resp.status >= 400 || (json.code !== undefined && json.code !== 0 && json.status !== 200)) {
+      throw Object.assign(new Error(json.message || ('UC接口异常 HTTP ' + resp.status + ' code=' + json.code)), {
+        code: 'UPSTREAM_ERROR',
+        status: resp.status,
+        ucode: json.code
+      });
+    }
+    return json;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function home() {
+  if (!getEffectiveCookie()) {
+    return { class: [{ type_id: 'video', type_name: '请先到设置页扫码登录UC网盘' }], list: [], filters: {} };
+  }
+  const [sortRes, videoRes] = await Promise.all([
+    uFetch('/file/sort?pr=UCBrowser&fr=pc&pdir_fid=0&_page=1&_size=40&_fetch_total=1&_sort=file_type:asc,file_name:asc'),
+    uFetch('/file/category?pr=UCBrowser&fr=pc&cat=video&_page=1&_size=30&_fetch_total=1&_sort=updated_at:desc')
+  ]);
+  const rootItems = (sortRes.data && sortRes.data.list) || [];
+  const videos = (videoRes.data && videoRes.data.list) || [];
+  const classes = [
+    { type_id: 'video', type_name: '全部视频' },
+    { type_id: 'dir:0', type_name: '网盘根目录' }
+  ];
+  rootItems.forEach(function (f) {
+    cacheItem(f);
+    if (f.dir && f.file_name !== 'WebTV_Temp') {
+      classes.push({ type_id: 'dir:' + String(f.fid), type_name: String(f.file_name || '文件夹') });
+    }
+  });
+  return { class: classes, list: videos.map(toVod), filters: {} };
+}
+
+async function category(site, args) {
+  if (!getEffectiveCookie()) return { page: 1, pagecount: 1, total: 0, limit: 30, list: [] };
+  const tid = String((args && args.tid) || 'video');
+  const page = Math.max(1, Number(args && args.page) || 1);
+  const size = 30;
+  if (tid.indexOf('dir:') === 0) {
+    const pdir = tid.slice(4) || '0';
+    const j = await uFetch('/file/sort?pr=UCBrowser&fr=pc&pdir_fid=' + encodeURIComponent(pdir) +
+      '&_page=' + page + '&_size=' + size + '&_fetch_total=1&_sort=file_type:asc,file_name:asc');
+    const raw = (j.data && j.data.list) || [];
+    const list = raw.filter(function (f) { return f.dir || isVideoItem(f); }).map(toVod);
+    const total = (j.metadata && Number(j.metadata._total)) || list.length;
+    return { page: page, pagecount: Math.max(1, Math.ceil(total / size)), total: total, limit: size, list: list };
+  }
+  const j = await uFetch('/file/category?pr=UCBrowser&fr=pc&cat=video&_page=' + page +
+    '&_size=' + size + '&_fetch_total=1&_sort=updated_at:desc');
+  const list = ((j.data && j.data.list) || []).map(toVod);
+  const total = (j.metadata && Number(j.metadata._total)) || list.length;
+  return { page: page, pagecount: Math.max(1, Math.ceil(total / size)), total: total, limit: size, list: list };
+}
+
+async function search(site, wd) {
+  if (!getEffectiveCookie() || !wd) return { list: [] };
+  const j = await uFetch('/file/search?pr=UCBrowser&fr=pc&q=' + encodeURIComponent(String(wd)) +
+    '&_page=1&_size=40&_fetch_total=1&_sort=file_type:asc,updated_at:desc');
+  const raw = (j.data && j.data.list) || [];
+  return { list: raw.filter(function (f) { return f.dir || isVideoItem(f); }).map(toVod) };
+}
+
+function buildQualityEpisodes(files) {
+  const flags = { 'UC超清': [], 'UC高清': [], 'UC原画': [] };
+  files.forEach(function (f) {
+    const name = String(f.file_name || f.fid);
+    const fid = String(f.fid);
+    flags['UC超清'].push({ name: name, url: 'uc_play:' + fid + ':super', flag: 'UC超清' });
+    flags['UC高清'].push({ name: name, url: 'uc_play:' + fid + ':high', flag: 'UC高清' });
+    flags['UC原画'].push({ name: name, url: 'uc_dl:' + fid, flag: 'UC原画' });
+  });
+  return flags;
+}
+
+async function fetchSingleFileMeta(fid) {
+  const cached = fileMetaCache.get(fid);
+  if (cached) return cached;
+  try {
+    const j = await uFetch('/file/info?pr=UCBrowser&fr=pc&fids=' + encodeURIComponent(fid));
+    const arr = Array.isArray(j.data) ? j.data : (j.data ? [j.data] : []);
+    if (arr[0]) {
+      cacheItem(arr[0]);
+      return fileMetaCache.get(fid);
+    }
+  } catch (e) {}
+  return { fid: fid, file_name: fid, dir: false, category: 1, size: 0, pic: '' };
+}
+
+async function detail(site, ids) {
+  const rawId = String(ids || '').trim();
+  const isDir = rawId.indexOf('dir:') === 0;
+  const fid = rawId.replace(/^(dir|file):/, '');
+
+  let files = [];
+  let vodName = rawId;
+  let vodPic = '';
+  let vodRemarks = '';
+
+  if (isDir) {
+    const j = await uFetch('/file/sort?pr=UCBrowser&fr=pc&pdir_fid=' + encodeURIComponent(fid) +
+      '&_page=1&_size=100&_fetch_total=1&_sort=file_type:asc,file_name:asc');
+    const list = (j.data && j.data.list) || [];
+    list.forEach(cacheItem);
+    files = list.filter(isVideoItem);
+    const dirMeta = fileMetaCache.get(fid);
+    vodName = (dirMeta && dirMeta.file_name) || 'UC网盘目录';
+    vodPic = (files[0] && (files[0].preview_url || files[0].big_thumbnail)) || '';
+    vodRemarks = files.length + ' 个视频';
+  } else {
+    const meta = await fetchSingleFileMeta(fid);
+    files = [meta];
+    vodName = meta.file_name || fid;
+    vodPic = meta.pic || '';
+    vodRemarks = fmtSize(meta.size) || 'UC网盘';
+  }
+
+  const bySrc = buildQualityEpisodes(files);
+  const playFrom = ['UC超清', 'UC高清', 'UC原画'];
+  return {
+    vod: { vod_id: rawId, vod_name: vodName, vod_pic: vodPic, vod_remarks: vodRemarks, vod_content: 'UC网盘直连播放' },
+    play_from: playFrom,
+    episodes: bySrc['UC超清'],
+    episodes_src: 'UC超清',
+    episodes_by_src: bySrc,
+    flags: bySrc
+  };
+}
+
+function needRemuxFormat(fmt, urlStr, fileName) {
+  const f = String(fmt || '').toLowerCase();
+  if (f === 'm3u8') return false;
+  if (f === 'mkv' || f === 'matroska' || f === 'avi' || f === 'flv' || f === 'ts' || f === 'rmvb' || f === 'wmv') return true;
+  if (/\.mkv([?#]|$)/i.test(String(urlStr || '')) || /\.mkv$/i.test(String(fileName || ''))) return true;
+  return false;
+}
+
+async function playFid(fid, targetRes, mode, siteKey, vodId, chosenFlag, epIdx, available, fileName) {
+  const hdrs = { Referer: UC_REFERER, 'User-Agent': UA_PC };
+  const meta = fileMetaCache.get(String(fid));
+  const fName = fileName || (meta && meta.file_name) || '';
+
+  if (mode === 'uc_dl') {
+    const jd = await uFetch('/file/download?pr=UCBrowser&fr=pc', {
+      method: 'POST',
+      body: { fids: [fid] }
+    });
+    const url = (jd.data && jd.data[0] && jd.data[0].download_url) || '';
+    if (!url) throw Object.assign(new Error('UC原画下载链接获取失败'), { code: 'UPSTREAM_ERROR' });
+    const isMkv = needRemuxFormat('', url, fName);
+    return {
+      site: siteKey || 'builtin_uc', vod_id: vodId, flag: chosenFlag, ep: String(epIdx),
+      url: url, type: 'mp4', remux: isMkv ? 'mp4' : '', acodec: isMkv ? 'aac' : 'copy',
+      headers: hdrs, play_url: '', parse: 0, engine: 'uc',
+      selected_src: chosenFlag, selected_reason: 'requested', available_srcs: available
+    };
+  }
+
+  const jp = await uFetch('/file/v2/play?pr=UCBrowser&fr=pc', {
+    method: 'POST',
+    body: { fid: fid, resolutions: 'normal,low,high,super,2k,4k', supports: 'fmp4,m3u8' }
+  });
+  const vlist = (jp.data && jp.data.video_list) || [];
+  const valid = vlist.filter(function (v) { return v && v.video_info && v.video_info.url; });
+  const order = [targetRes || 'super', 'super', 'high', 'low', 'normal', '2k', '4k'];
+
+  let pick = valid.find(function (v) { return v.resolution === targetRes && v.video_info.format === 'm3u8'; });
+  for (let i = 0; i < order.length && !pick; i++) {
+    pick = valid.find(function (v) { return v.resolution === order[i] && v.video_info.format === 'm3u8'; });
+  }
+  for (let i = 0; i < order.length && !pick; i++) {
+    pick = valid.find(function (v) { return v.resolution === order[i] && v.video_info.format === 'mp4'; });
+  }
+  for (let i = 0; i < order.length && !pick; i++) {
+    pick = valid.find(function (v) { return v.resolution === order[i]; });
+  }
+  if (!pick) pick = valid[0];
+  if (!pick || !pick.video_info || !pick.video_info.url) {
+    throw Object.assign(new Error('UC播放地址不可用，请切换清晰度或重试'), { code: 'UPSTREAM_ERROR' });
+  }
+
+  const fmt = String(pick.video_info.format || '').toLowerCase();
+  const isM3u8 = fmt === 'm3u8';
+  const isMkvUrl = /\.mkv([?#]|$)/i.test(String(pick.video_info.url || ''));
+  const needRemux = !isM3u8 && (fmt === 'mkv' || fmt === 'matroska' || isMkvUrl);
+  const audioCodec = String((pick.video_info.audio && pick.video_info.audio.codec) || '').toLowerCase();
+  const acodec = (!audioCodec || /^(aac|mp3|mp4a)/i.test(audioCodec)) ? 'copy' : 'aac';
+
+  return {
+    site: siteKey || 'builtin_uc', vod_id: vodId, flag: chosenFlag, ep: String(epIdx),
+    url: pick.video_info.url, type: isM3u8 ? 'm3u8' : 'mp4', remux: needRemux ? 'mp4' : '', acodec: acodec,
+    headers: hdrs, play_url: '', parse: 0, engine: 'uc',
+    selected_src: chosenFlag, selected_reason: 'requested', available_srcs: available
+  };
+}
+
+async function play(site, args) {
+  args = args || {};
+  const vodId = String(args.id || '');
+  const reqFlag = String(args.flag || 'UC超清');
+  const epIdx = Math.max(0, Number(args.ep) || 0);
+
+  if (!getEffectiveCookie()) {
+    return {
+      site: site ? site.key : 'builtin_uc', vod_id: vodId, flag: reqFlag, ep: String(epIdx),
+      url: '', type: 'proxy', headers: {}, play_url: '',
+      parse: 'pan_login', pan_provider: 'uc', pan_state: 'need_login', engine: 'uc'
+    };
+  }
+
+  const d = await detail(site, vodId);
+  const bySrc = d.episodes_by_src || {};
+  const available = Object.keys(bySrc).filter(function (k) { return (bySrc[k] || []).length > 0; });
+  const chosenFlag = bySrc[reqFlag] && bySrc[reqFlag].length ? reqFlag : (available[0] || 'UC超清');
+  const eps = bySrc[chosenFlag] || [];
+  const ep = eps[epIdx] || eps[0];
+  if (!ep) throw Object.assign(new Error('该目录下没有可播放的视频文件'), { code: 'NOT_FOUND' });
+
+  const parts = String(ep.url || '').split(':');
+  return playFid(parts[1], parts[2] || 'super', parts[0], site ? site.key : 'builtin_uc', vodId, chosenFlag, epIdx, available, ep.name);
+}
+
+function extractUcShare(raw) {
+  const s = String(raw || '');
+  const m = s.match(/https?:\/\/drive\.uc\.cn\/s\/([A-Za-z0-9]+)/i);
+  if (!m) return null;
+  let passcode = '';
+  const pm1 = s.match(/[?&#](?:pwd|passcode|code)=([A-Za-z0-9]{4,8})/i);
+  const pm2 = s.match(/(?:提取码|密码)[：:\s]*([A-Za-z0-9]{4,8})/i);
+  if (pm1) passcode = pm1[1];
+  else if (pm2) passcode = pm2[1];
+  return { pwd_id: m[1], passcode: passcode, url: m[0] };
+}
+
+async function resolveShareFiles(pwdId, passcode) {
+  const ck = String(pwdId) + '|' + String(passcode || '');
+  const cached = shareDetailCache.get(ck);
+  if (cached && (Date.now() - cached.at) < 10 * 60 * 1000) return cached.data;
+  let res;
+  try {
+    const tJson = await uFetch('/share/sharepage/token?pr=UCBrowser&fr=pc', {
+      method: 'POST',
+      body: { pwd_id: String(pwdId), passcode: String(passcode || '') }
+    });
+    const stoken = tJson.data && tJson.data.stoken;
+    if (!stoken) {
+      res = { ok: false, error: '未获取到UC分享 stoken' };
+    } else {
+      const files = [];
+      const title = (tJson.data && tJson.data.title) || ('UC分享 ' + pwdId);
+      const queue = ['0'];
+      let dirVisited = 0;
+      while (queue.length && dirVisited < 8 && files.length < 200) {
+        const pdir = queue.shift();
+        dirVisited += 1;
+        const dj = await uFetch(
+          '/share/sharepage/detail?pr=UCBrowser&fr=pc&pwd_id=' + encodeURIComponent(pwdId) +
+          '&stoken=' + encodeURIComponent(stoken) +
+          '&pdir_fid=' + encodeURIComponent(pdir) +
+          '&_page=1&_size=100&_fetch_banner=0&_fetch_share=1&_fetch_total=1&_sort=file_type:asc,file_name:asc'
+        );
+        const items = (dj.data && dj.data.list) || [];
+        items.forEach(function (it) {
+          if (it.dir) {
+            if (queue.length < 12) queue.push(String(it.fid));
+          } else if (isVideoItem(it)) {
+            files.push({
+              fid: String(it.fid),
+              file_name: String(it.file_name || it.fid),
+              size: Number(it.size) || 0,
+              share_fid_token: String(it.share_fid_token || '')
+            });
+          }
+        });
+      }
+      res = files.length
+        ? { ok: true, pwd_id: pwdId, stoken: stoken, title: title, files: files }
+        : { ok: false, error: '该UC分享里没有可播放的视频文件' };
+    }
+  } catch (e) {
+    const expired = e && (e.status === 404 || e.ucode === 41019 || e.ucode === 41010);
+    res = {
+      ok: false,
+      expired: expired,
+      needLogin: e && e.code === 'PAN_LOGIN_REQUIRED',
+      error: expired ? '该UC分享链接已失效或被取消' : ((e && e.message) || 'UC分享解析失败')
+    };
+  }
+  shareDetailCache.set(ck, { at: Date.now(), data: res });
+  return res;
+}
+
+async function ensureTempDir() {
+  if (cachedTempFid) return cachedTempFid;
+  const sortRes = await uFetch('/file/sort?pr=UCBrowser&fr=pc&pdir_fid=0&_page=1&_size=100&_fetch_total=1&_sort=file_type:asc,file_name:asc');
+  const list = (sortRes.data && sortRes.data.list) || [];
+  const hit = list.find(function (f) { return f.dir && f.file_name === 'WebTV_Temp'; });
+  if (hit && hit.fid) {
+    cachedTempFid = String(hit.fid);
+    return cachedTempFid;
+  }
+  const mk = await uFetch('/file?pr=UCBrowser&fr=pc', {
+    method: 'POST',
+    body: { pdir_fid: '0', file_name: 'WebTV_Temp', pdir_save_all: false, scene: '' }
+  });
+  const fid = (mk.data && mk.data.fid) || '';
+  if (!fid) throw Object.assign(new Error('创建UC临时转存目录 WebTV_Temp 失败'), { code: 'UPSTREAM_ERROR' });
+  cachedTempFid = String(fid);
+  return cachedTempFid;
+}
+
+async function cleanupTempDir(tempFid, keepCount) {
+  const keep = typeof keepCount === 'number' ? keepCount : 3;
+  try {
+    const sr = await uFetch('/file/sort?pr=UCBrowser&fr=pc&pdir_fid=' + encodeURIComponent(tempFid) +
+      '&_page=1&_size=100&_fetch_total=1&_sort=updated_at:desc');
+    const list = (sr.data && sr.data.list) || [];
+    if (list.length <= keep) return;
+    const toDelete = list.slice(keep).map(function (f) { return String(f.fid); }).filter(Boolean);
+    if (!toDelete.length) return;
+    await uFetch('/file/delete?pr=UCBrowser&fr=pc', {
+      method: 'POST',
+      body: { action_type: 2, filelist: toDelete, exclude_fids: [] }
+    });
+  } catch (e) {}
+}
+
+async function saveShareFile(pwdId, stoken, fid, shareFidToken, fileName) {
+  const sk = String(pwdId) + '|' + String(fid);
+  if (shareSavedMap.has(sk)) return shareSavedMap.get(sk);
+
+  const tempFid = await ensureTempDir();
+  async function trySaveWithStoken(activeStoken) {
+    return await uFetch('/share/sharepage/save?pr=UCBrowser&fr=pc', {
+      method: 'POST',
+      body: {
+        fid_list: [String(fid)],
+        fid_token_list: [String(shareFidToken || '')],
+        to_pdir_fid: tempFid,
+        pwd_id: String(pwdId),
+        stoken: String(activeStoken || ''),
+        pdir_fid: '0',
+        scene: 'link'
+      }
+    });
+  }
+
+  let sv;
+  try {
+    sv = await trySaveWithStoken(stoken);
+  } catch (e) {
+    if (/capacity|limit|容量|空间/i.test(String(e && e.message))) {
+      await cleanupTempDir(tempFid, 0);
+      try {
+        sv = await trySaveWithStoken(stoken);
+      } catch (e2) {
+        throw Object.assign(new Error('UC网盘剩余空间不足（超出可用容量），请清理UC网盘或切换夸克线路'), { code: 'UPSTREAM_ERROR' });
+      }
+    } else {
+      const tj = await uFetch('/share/sharepage/token?pr=UCBrowser&fr=pc', {
+        method: 'POST',
+        body: { pwd_id: String(pwdId), passcode: '' }
+      });
+      const freshStoken = (tj && tj.data && tj.data.stoken) || '';
+      if (!freshStoken) throw e;
+      sv = await trySaveWithStoken(freshStoken);
+    }
+  }
+
+  const taskId = sv.data && sv.data.task_id;
+  let savedFid = '';
+  if (taskId) {
+    for (let i = 0; i < 30; i++) {
+      await new Promise(function (r) { setTimeout(r, 400); });
+      const tj = await uFetch('/task?pr=UCBrowser&fr=pc&task_id=' + encodeURIComponent(taskId) + '&retry_index=' + i);
+      const st = tj.data && Number(tj.data.status);
+      if (st === 2) {
+        const topFids = tj.data && tj.data.save_as && tj.data.save_as.save_as_top_fids;
+        if (Array.isArray(topFids) && topFids[0]) savedFid = String(topFids[0]);
+        break;
+      }
+      if (st === 3) {
+        throw Object.assign(new Error((tj.data && tj.data.task_title) || 'UC分享转存失败'), { code: 'UPSTREAM_ERROR' });
+      }
+    }
+  }
+  if (!savedFid) {
+    const sr = await uFetch('/file/sort?pr=UCBrowser&fr=pc&pdir_fid=' + encodeURIComponent(tempFid) +
+      '&_page=1&_size=20&_fetch_total=1&_sort=updated_at:desc');
+    const list = (sr.data && sr.data.list) || [];
+    const matched = list.find(function (f) { return fileName && f.file_name === fileName; }) || list[0];
+    if (matched && matched.fid) {
+      cacheItem(matched);
+      savedFid = String(matched.fid);
+    }
+  }
+  if (!savedFid) throw Object.assign(new Error('UC分享转存成功但未找到文件 ID'), { code: 'UPSTREAM_ERROR' });
+  if (shareSavedMap.size > 500) shareSavedMap.clear();
+  shareSavedMap.set(sk, savedFid);
+  setImmediate(function () { cleanupTempDir(tempFid); });
+  return savedFid;
+}
+
+function tryParseJson(s) { try { return JSON.parse(String(s)); } catch (e) { return null; } }
+function tryDecodeB64Json(s) {
+  try {
+    const clean = String(s || '').trim().replace(/-/g, '+').replace(/_/g, '/');
+    return JSON.parse(Buffer.from(clean, 'base64').toString('utf8'));
+  } catch (e) { return null; }
+}
+
+function extractUcFilePayload(rawUrl, flag) {
+  const s = String(rawUrl || '').trim();
+  if (!s) return null;
+  const flagStr = String(flag || '');
+  const isUcFlag = /优汐|优视|(?<![a-z])uc(?![a-z])/i.test(flagStr);
+
+  if (s.indexOf('uc+') === 0) {
+    const p = s.split('+');
+    if (p.length >= 7 && p[1] && p[5]) {
+      return { fid: p[1], share_fid_token: p[2] || '', file_name: p[3] || '', pwd_id: p[5], stoken: p[6] || '' };
+    }
+  }
+
+  if (s.indexOf('uc@') === 0) {
+    const j = tryDecodeB64Json(s.slice(3));
+    if (j && j.fileId && j.shareId) {
+      return {
+        fid: String(j.fileId),
+        share_fid_token: String(j.fileToken || j.file_token || ''),
+        file_name: String(j.fileName || j.file_name || ''),
+        pwd_id: String(j.shareId || j.pwd_id),
+        stoken: String(j.stoken || j.sToken || '')
+      };
+    }
+  }
+
+  if (s[0] === '{') {
+    const j = tryParseJson(s);
+    const jFlag = String((j && j.flag) || '');
+    if (j && j.fid && (j.sId || j.pwd_id || j.shareId) && (isUcFlag || /优汐|优视|uc/i.test(jFlag))) {
+      return {
+        fid: String(j.fid),
+        share_fid_token: String(j.share_fid_token || j.fid_token || ''),
+        file_name: String(j.file_name || j.vodName || ''),
+        pwd_id: String(j.sId || j.pwd_id || j.shareId),
+        stoken: String(j.sToken || j.stoken || '')
+      };
+    }
+  }
+
+  if (/^[A-Za-z0-9+/=_-]{40,}$/.test(s)) {
+    const outer = tryDecodeB64Json(s);
+    if (outer && /^(uc|优汐)$/i.test(String(outer.a || '').trim()) && outer.b) {
+      const inner = typeof outer.b === 'string' ? tryParseJson(outer.b) : outer.b;
+      if (inner && inner.a && inner.c) {
+        return {
+          fid: String(inner.a),
+          share_fid_token: String(inner.b || ''),
+          file_name: String(inner.e || inner.name || ''),
+          pwd_id: String(inner.c),
+          stoken: String(inner.d || '')
+        };
+      }
+    }
+  }
+
+  if (s.indexOf('++') > 0 && isUcFlag) {
+    const p = s.split('++');
+    if (p.length >= 4 && /^[a-f0-9]{20,}$/i.test(p[0]) && /^[a-f0-9]{8,20}$/i.test(p[2])) {
+      return { fid: p[0], share_fid_token: p[1] || '', pwd_id: p[2], stoken: p[3] || '', file_name: p[5] || '' };
+    }
+  }
+  return null;
+}
+
+async function playUcFilePayload(payload, siteKey, vodId, chosenFlag, epIdx, available, epName) {
+  if (!getEffectiveCookie()) {
+    return {
+      site: siteKey || '', vod_id: vodId, flag: chosenFlag, ep: String(epIdx || 0),
+      url: '', type: 'proxy', headers: {}, play_url: '',
+      parse: 'pan_login', pan_provider: 'uc', pan_state: 'need_login', engine: 'uc'
+    };
+  }
+  const fName = payload.file_name || epName || '';
+  const savedFid = await saveShareFile(payload.pwd_id, payload.stoken, payload.fid, payload.share_fid_token, fName);
+  const wantHigh = /原画|4k|orig|super/i.test(String(chosenFlag || ''));
+  const targetRes = wantHigh ? 'super' : 'high';
+  try {
+    return await playFid(savedFid, targetRes, 'uc_play', siteKey, vodId, chosenFlag, epIdx, available, fName);
+  } catch (e) {
+    return await playFid(savedFid, targetRes, 'uc_dl', siteKey, vodId, chosenFlag, epIdx, available, fName);
+  }
+}
+
+async function playShareToken(tokenStr, siteKey, vodId, chosenFlag, epIdx, available, epName) {
+  if (!getEffectiveCookie()) {
+    return {
+      site: siteKey || '', vod_id: vodId, flag: chosenFlag, ep: String(epIdx || 0),
+      url: '', type: 'proxy', headers: {}, play_url: '',
+      parse: 'pan_login', pan_provider: 'uc', pan_state: 'need_login', engine: 'uc'
+    };
+  }
+  const body = String(tokenStr || '').replace(/^uc_share:/, '');
+  const parts = body.split('|');
+  const pwdId = parts[0] || '';
+  const stoken = decodeURIComponent(parts[1] || '');
+  const fid = parts[2] || '';
+  const shareTok = decodeURIComponent(parts[3] || '');
+  const modeAndRes = (parts[4] || 'super').split(':');
+  const mode = modeAndRes[0] === 'dl' ? 'uc_dl' : 'uc_play';
+  const targetRes = modeAndRes[1] || modeAndRes[0] || 'super';
+  const savedFid = await saveShareFile(pwdId, stoken, fid, shareTok, epName);
+  return playFid(savedFid, targetRes, mode, siteKey, vodId, chosenFlag, epIdx, available, epName);
+}
+
+async function playShareUrl(shareUrl, siteKey, vodId, chosenFlag, epIdx) {
+  const info = extractUcShare(shareUrl);
+  if (!info) return null;
+  if (!getEffectiveCookie()) {
+    return {
+      site: siteKey || '', vod_id: vodId, flag: chosenFlag, ep: String(epIdx || 0),
+      url: shareUrl, type: 'proxy', headers: {}, play_url: shareUrl,
+      parse: 'pan_login', pan_provider: 'uc', pan_state: 'need_login', engine: 'uc'
+    };
+  }
+  const resolved = await resolveShareFiles(info.pwd_id, info.passcode);
+  if (!resolved.ok) throw Object.assign(new Error(resolved.error || 'UC分享不可用'), { code: 'UPSTREAM_ERROR' });
+  const idx = Math.max(0, Math.min(Number(epIdx) || 0, resolved.files.length - 1));
+  const f = resolved.files[idx];
+  const savedFid = await saveShareFile(resolved.pwd_id, resolved.stoken, f.fid, f.share_fid_token, f.file_name);
+  return playFid(savedFid, 'super', 'uc_play', siteKey, vodId, chosenFlag || 'UC超清', idx, ['UC超清', 'UC高清', 'UC原画'], f.file_name);
+}
+
+async function expandDetailUcShares(out) {
+  if (!out) return out;
+  const shareHits = [];
+  const seenPwd = new Set();
+  function scanEp(ep) {
+    if (!ep || !ep.url) return;
+    const info = extractUcShare(ep.url);
+    if (info && !seenPwd.has(info.pwd_id)) {
+      seenPwd.add(info.pwd_id);
+      shareHits.push({ info: info, epName: ep.name || '' });
+    }
+  }
+  Object.keys(out.episodes_by_src || {}).forEach(function (src) { (out.episodes_by_src[src] || []).forEach(scanEp); });
+  (out.episodes || []).forEach(scanEp);
+  if (!shareHits.length) return out;
+
+  if (!getEffectiveCookie()) {
+    const loginFlag = 'UC网盘(点击扫码登录)';
+    const loginEps = shareHits.map(function (h, idx) {
+      return { name: h.epName || ('UC分享 #' + (idx + 1)), url: h.info.url, flag: loginFlag };
+    });
+    out.episodes_by_src = Object.assign({ [loginFlag]: loginEps }, out.episodes_by_src || {});
+    out.flags = out.episodes_by_src;
+    out.play_from = [loginFlag].concat((out.play_from || []).filter(function (f) { return f !== loginFlag; }));
+    return out;
+  }
+
+  const resolvedList = await Promise.all(shareHits.slice(0, 5).map(function (h) {
+    return resolveShareFiles(h.info.pwd_id, h.info.passcode);
+  }));
+  const valid = resolvedList.filter(function (r) { return r && r.ok && r.files && r.files.length; });
+  if (!valid.length) return out;
+
+  const newBySrc = {};
+  const newPlayFrom = [];
+  valid.forEach(function (res, sIdx) {
+    const suffix = valid.length > 1 ? ('#' + (sIdx + 1)) : '';
+    const fSuper = 'UC超清' + suffix;
+    const fHigh = 'UC高清' + suffix;
+    newBySrc[fSuper] = [];
+    newBySrc[fHigh] = [];
+    newPlayFrom.push(fSuper, fHigh);
+    res.files.forEach(function (f) {
+      const baseTok = 'uc_share:' + res.pwd_id + '|' + encodeURIComponent(res.stoken) + '|' +
+        f.fid + '|' + encodeURIComponent(f.share_fid_token || '');
+      newBySrc[fSuper].push({ name: f.file_name, url: baseTok + '|play:super', flag: fSuper });
+      newBySrc[fHigh].push({ name: f.file_name, url: baseTok + '|play:high', flag: fHigh });
+    });
+  });
+
+  const mergedBySrc = Object.assign({}, newBySrc, out.episodes_by_src || {});
+  const oldFrom = (out.play_from || []).filter(function (f) { return !newBySrc[f]; });
+  out.episodes_by_src = mergedBySrc;
+  out.flags = mergedBySrc;
+  out.play_from = newPlayFrom.concat(oldFrom);
+  const firstFlag = newPlayFrom[0];
+  if (firstFlag && mergedBySrc[firstFlag]) {
+    out.episodes_src = firstFlag;
+    out.episodes = mergedBySrc[firstFlag];
+  }
+  return out;
+}
+
+module.exports = {
+  UA_PC,
+  getEffectiveCookie,
+  mergeSetCookies,
+  extractUcShare,
+  extractUcFilePayload,
+  resolveShareFiles,
+  playShareToken,
+  playShareUrl,
+  playUcFilePayload,
+  expandDetailUcShares,
+  home,
+  category,
+  detail,
+  search,
+  play
+};

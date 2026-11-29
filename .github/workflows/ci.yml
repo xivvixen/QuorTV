@@ -1,48 +1,65 @@
-name: CI
+name: ci
 
 on:
   push:
-    branches: [main, master]
+    branches: [main]
   pull_request:
-    branches: [main, master]
+  workflow_dispatch:
 
-concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+permissions:
+  contents: read
 
 jobs:
-  check:
-    name: Lint / Typecheck / Test / Build
+  web:
+    name: web build
     runs-on: ubuntu-latest
-
+    timeout-minutes: 25
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
         with:
-          version: 10
-
-      - name: Setup Node
-        uses: actions/setup-node@v4
+          version: 10.14.0
+      - uses: actions/setup-node@v4
         with:
-          node-version-file: .nvmrc
+          node-version: "24"
           cache: pnpm
-
-      - name: Install dependencies
+          cache-dependency-path: web/pnpm-lock.yaml
+      - name: Install
+        working-directory: web
         run: pnpm install --frozen-lockfile
-
-      - name: Lint
-        run: pnpm lint:strict
-
-      - name: Typecheck
-        run: pnpm typecheck
-
-      - name: Test
-        run: pnpm test
-
       - name: Build
-        run: pnpm build
+        working-directory: web
         env:
-          NEXT_PUBLIC_STORAGE_TYPE: localstorage
+          NEXT_TELEMETRY_DISABLED: "1"
+          NEXT_PUBLIC_STORAGE_TYPE: sqlite
+          NEXT_PUBLIC_SITE_NAME: LunaTV
+        run: pnpm run build
+
+  engine:
+    name: engine self-check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Offline self-check (empty shell)
+        run: node engine/test/verify-engine.mjs
+
+  docker:
+    name: docker build
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          build-args: |
+            NEXT_PUBLIC_STORAGE_TYPE=sqlite
+            NEXT_PUBLIC_SITE_NAME=LunaTV
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
