@@ -1,0 +1,12 @@
+name: runner-probe
+on: workflow_dispatch
+
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-13, macos-14, macos-15, macos-latest, windows-2022, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "probe ${{ matrix.os }}"
