@@ -109,7 +109,7 @@ docker run -d --name lunatv-box \
 | `NEXT_PUBLIC_STORAGE_TYPE` | `sqlite` | `sqlite` 或 `localstorage`（单机试用） |
 | `TVBOX_DATA_DIR` | `/data` | 数据目录 |
 | `TVBOX_ENGINE_URL` | `http://127.0.0.1:3002` | 引擎地址 |
-| `TVBOX_PORT` | `3002` | 引擎端口 |
+| `TVBOX_PORT` | `3002` | 引擎端口（与 Web 的 `PORT` 相互独立） |
 
 更多部署细节（反向代理、HTTPS、备份、排障）见 [docs/DEPLOY.md](docs/DEPLOY.md)。
 
@@ -173,7 +173,7 @@ cat > .env.local <<'EOF'
 NEXT_PUBLIC_STORAGE_TYPE=sqlite
 NEXT_PUBLIC_SITE_NAME=LunaTV
 USERNAME=admin
-PASSWORD=admin123
+PASSWORD=change-me
 TVBOX_ENGINE_URL=http://127.0.0.1:3002
 TVBOX_DATA_DIR=../data
 PORT=3001
@@ -206,9 +206,11 @@ node scripts/e2e-web.mjs
 | macOS | `flutter build macos --release` | `build/macos/Build/Products/Release/Selene.app` |
 | Linux | `flutter build linux --release` | `build/linux/x64/release/bundle` |
 | Windows | `flutter build windows --release` | `build/windows/x64/runner/Release` |
-| ReDroid 桥接 | `cd clients/tvbox-android-bridge && ./gradlew assembleRelease` | `app/build/outputs/apk/release/app-release.apk` |
+| ReDroid 桥接 | `cd clients/tvbox-android-bridge && gradle assembleRelease`（Gradle 8.7+，仓库未带 wrapper） | `app/build/outputs/apk/release/app-release.apk` |
 
 细节与已知坑（media_kit 的 mimalloc MD5、Windows 的 mpv 7z、Linux 的安装前缀）见 [docs/CLIENTS.md](docs/CLIENTS.md)。
+
+> Android 客户端未配置 `key.properties` 时自动回退 debug 签名，产物可直接安装；iOS 产物为未签名 IPA。想用正式证书，见 [docs/RELEASE.md](docs/RELEASE.md)。
 
 客户端不内置服务器地址：首次启动在登录页填写 `http://<你的服务器>:3001`。
 
@@ -241,6 +243,18 @@ git push origin v1.0.0
 - 容器镜像 `ghcr.io/xivvixen/lunatv-box`（`latest` + 版本号）
 
 默认用 debug 证书 / 未签名方式产出（免开发者账号）。要正式签名，在仓库 Secrets 里配置 `ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`，详见 [docs/RELEASE.md](docs/RELEASE.md)。
+
+---
+
+## 文档索引
+
+| 文档 | 内容 |
+|---|---|
+| [docs/DEPLOY.md](docs/DEPLOY.md) | 部署、环境变量、HTTPS 反代、备份、排障 |
+| [docs/SOURCES.md](docs/SOURCES.md) | 源怎么导入、源包格式、四道验源闸门 |
+| [docs/CLIENTS.md](docs/CLIENTS.md) | 七端客户端构建与已知坑 |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 进程、请求链路、数据布局、接口 |
+| [docs/RELEASE.md](docs/RELEASE.md) | CI、发版、签名、GHCR |
 
 ---
 
