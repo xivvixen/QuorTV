@@ -404,6 +404,40 @@ jobs:
           for f in LunaTV-Selene-android.apk LunaTV-Selene-TV-arm64-v8a.apk LunaTV-Selene-TV-armeabi-v7a.apk LunaTV-Selene-ios-unsigned.ipa LunaTV-Selene-macos-arm64.dmg LunaTV-Selene-macos-arm64.zip LunaTV-Selene-macos-intel.zip LunaTV-Selene-linux-x64.tar.gz LunaTV-Selene-windows-x64.zip tvbox-android-bridge.apk; do
             if [ -f "artifacts/$f" ]; then echo "OK   $f"; else echo "MISS $f"; fi
           done
+      - name: Prune stale release assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          tag="${{ needs.meta.outputs.tag }}"
+          api="https://api.github.com/repos/${{ github.repository }}/releases/tags/$tag"
+          json=$(curl -sS -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "$api" || true)
+          if [ -z "$(echo "$json" | jq -r '.id // empty')" ]; then
+            echo "release $tag 尚不存在，跳过清理"
+            exit 0
+          fi
+          cat > /tmp/want.txt <<'WANT'
+          LunaTV-Selene-android.apk
+          LunaTV-Selene-TV-arm64-v8a.apk
+          LunaTV-Selene-TV-armeabi-v7a.apk
+          LunaTV-Selene-ios-unsigned.ipa
+          LunaTV-Selene-macos-arm64.dmg
+          LunaTV-Selene-macos-arm64.zip
+          LunaTV-Selene-macos-intel.zip
+          LunaTV-Selene-linux-x64.tar.gz
+          LunaTV-Selene-windows-x64.zip
+          tvbox-android-bridge.apk
+          WANT
+          echo "$json" | jq -r '.assets[].name' > /tmp/have.txt
+          while IFS= read -r name; do
+            [ -z "$name" ] && continue
+            if ! grep -qxF "$name" /tmp/want.txt; then
+              aid=$(echo "$json" | jq -r --arg n "$name" '.assets[] | select(.name==$n) | .id')
+              echo "删除过期产物 $name (id=$aid)"
+              curl -sS -X DELETE -H "Authorization: Bearer $GH_TOKEN" \
+                "https://api.github.com/repos/${{ github.repository }}/releases/assets/$aid" || true
+            fi
+          done < /tmp/have.txt
       - name: Create release
         uses: softprops/action-gh-release@v2
         with:
