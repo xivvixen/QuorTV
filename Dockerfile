@@ -1,4 +1,3 @@
-# syntax=docker/dockerfile:1
 # ============================================================
 # LunaTV-Box 一体化镜像：Next.js 前端(3001) + TVBox 源引擎(3002)
 # 构建：docker build -t lunatv-box .
