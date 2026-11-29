@@ -184,7 +184,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libmpv-dev mpv zip
+            clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libmpv-dev mpv zip \
+            libasound2-dev libpulse-dev
       - name: Build
         working-directory: clients/selene
         run: |
