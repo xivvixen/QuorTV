@@ -54,12 +54,12 @@ zip -qry ../../../../LunaTV-Selene-ios-unsigned.ipa Payload
 cd clients/selene
 flutter build macos --release
 APP=build/macos/Build/Products/Release/Selene.app
-ditto -c -k --sequesterRsrc --keepParent "$APP" LunaTV-Selene-macos-arm64.zip
+ditto -c -k --sequesterRsrc --keepParent "$APP" LunaTV-Selene-macos-x64.zip
 
 mkdir -p dmgroot
 cp -R "$APP" dmgroot/
 ln -s /Applications dmgroot/Applications
-hdiutil create -volname "LunaTV Selene" -srcfolder dmgroot -ov -format UDZO LunaTV-Selene-macos-arm64.dmg
+hdiutil create -volname "LunaTV Selene" -srcfolder dmgroot -ov -format UDZO LunaTV-Selene-macos-x64.dmg
 ```
 
 - Flutter 的 macOS 产物是**单架构**（在 Apple Silicon 上就是 arm64）。要 Universal 需分别构建再用 `lipo` 合并，CI 默认不做。
@@ -70,25 +70,37 @@ hdiutil create -volname "LunaTV Selene" -srcfolder dmgroot -ov -format UDZO Luna
 ```bash
 sudo apt install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libmpv-dev mpv
 cd clients/selene
+flutter pub get
+python3 ../../scripts/fix-media-kit-linux.py   # 必须：修 media_kit 的 mimalloc 上游 bug
 flutter build linux --release
 ```
 
 产物在 `build/linux/x64/release/bundle`（本仓库的 CMakeLists 已把 install prefix 指到 bundle）。
 
-**已知坑：mimalloc MD5 漂移。** `media_kit_libs_linux` 会下载 `mimalloc-2.1.2.tar.gz` 并校验 MD5，GitHub 重新打包后哈希会变：
+**已知坑：media_kit 的 mimalloc 静态库有两个叠加的上游 bug，不修必失败。**
 
-```text
-CMakeLists 期望   eca2941e7ef96fa31521a2dbc499cf8c
-GitHub 现在生成   5179c8f5cf1237d2300e2d8559a7bc55
-```
+1. **MD5 漂移**：`media_kit_libs_linux` 下载 `mimalloc-2.1.2.tar.gz` 后校验 MD5，插件里写死的是 GitHub 旧包的哈希，重新打包后对不上：
 
-修复（CI 里也这么做）：
+   ```text
+   CMakeLists 期望   eca2941e7ef96fa31521a2dbc499cf8c
+   GitHub 现在生成   5179c8f5cf1237d2300e2d8559a7bc55
+   ```
+
+2. **`cd out/release` 是空操作**：插件把 `cd out/release` 写成独立的 `COMMAND`，而 CMake 的 `COMMAND` 之间既不共享工作目录也不经过 shell，于是 cmake/make 实际没在 `out/release` 下执行，ninja 随后报：
+
+   ```text
+   ninja: error: 'mimalloc/out/release/mimalloc.o', needed by
+   'plugins/media_kit_libs_linux/CMakeFiles/MIMALLOC_TARGET', missing and no known rule to make it
+   ```
+
+两个 bug 由仓库脚本一次性修好（幂等，可重复执行，CI 里也用它）：
 
 ```bash
-P=$(ls -d ~/.pub-cache/hosted/pub.dev/media_kit_libs_linux-*/linux/CMakeLists.txt | head -1)
-cp "$P" "$P.orig"
-sed -i 's/eca2941e7ef96fa31521a2dbc499cf8c/5179c8f5cf1237d2300e2d8559a7bc55/' "$P"
+python3 scripts/fix-media-kit-linux.py                       # 自动定位 ~/.pub-cache 下的插件 CMakeLists
+python3 scripts/fix-media-kit-linux.py path/to/linux/CMakeLists.txt   # 也可显式指定
 ```
+
+脚本只做三件事：把 `MIMALLOC_MD5` 换成当前哈希、把解压后的构建块改成 `cmake -S … -B …/out/release` + `cmake --build …/out/release`、其余内容保持原样。如果之前已经构建失败过一次，先 `rm -rf build/linux/x64/release/mimalloc*` 再重来。
 
 打包：
 
@@ -131,8 +143,8 @@ cd clients/tvbox-android-bridge
 LunaTV-Selene-android.apk
 LunaTV-Selene-TV-android.apk
 LunaTV-Selene-ios-unsigned.ipa
-LunaTV-Selene-macos-arm64.zip
-LunaTV-Selene-macos-arm64.dmg
+LunaTV-Selene-macos-x64.zip
+LunaTV-Selene-macos-x64.dmg
 LunaTV-Selene-linux-x64.tar.gz
 LunaTV-Selene-windows-x64.zip
 tvbox-android-bridge.apk

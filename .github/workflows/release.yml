@@ -99,17 +99,40 @@ jobs:
           keyAlias=${{ secrets.ANDROID_KEY_ALIAS }}
           keyPassword=${{ secrets.ANDROID_KEY_PASSWORD }}
           EOF
+      - name: Preinstall NDK
+        run: |
+          # selene 声明 ndkVersion 29.0.14033849，bridge 用 27.0.12077973，先显式装好避免 gradle 自动下载失败
+          for v in 29.0.14033849 27.0.12077973; do
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$v" >/dev/null 2>&1 || echo "warn: ndk $v install failed"
+          done
+          ls "$ANDROID_HOME/ndk"
+      - name: Log helper
+        shell: bash
+        run: |
+          cat > "$RUNNER_TEMP/run.sh" <<'SH'
+          #!/usr/bin/env bash
+          # 把失败步骤的最后 3000 字符塞进 GitHub annotation，方便看不到日志时定位
+          set -o pipefail
+          "$@" 2>&1 | tee "$RUNNER_TEMP/step.log"
+          st=${PIPESTATUS[0]}
+          if [ "$st" -ne 0 ]; then
+            msg=$(tail -c 3000 "$RUNNER_TEMP/step.log" | sed -e 's/%/%25/g' | tr -d '\r' | awk '{printf "%s%%0A", $0}')
+            echo "::error title=step failed::${msg}"
+          fi
+          exit $st
+          SH
+          chmod +x "$RUNNER_TEMP/run.sh"
       - name: Phone APK
         working-directory: clients/selene
         run: |
-          flutter pub get
-          flutter build apk --release
+          "$RUNNER_TEMP/run.sh" flutter pub get
+          "$RUNNER_TEMP/run.sh" flutter build apk --release
           cp build/app/outputs/flutter-apk/app-release.apk "$GITHUB_WORKSPACE/LunaTV-Selene-android.apk"
       - name: TV APK
         working-directory: clients/selene-tv
         run: |
-          flutter pub get
-          flutter build apk --release
+          "$RUNNER_TEMP/run.sh" flutter pub get
+          "$RUNNER_TEMP/run.sh" flutter build apk --release
           cp build/app/outputs/flutter-apk/app-release.apk "$GITHUB_WORKSPACE/LunaTV-Selene-TV-android.apk"
       - uses: gradle/actions/setup-gradle@v4
         with:
@@ -118,7 +141,7 @@ jobs:
         working-directory: clients/tvbox-android-bridge
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.0.12077973" >/dev/null 2>&1 || true
-          gradle assembleRelease --no-daemon
+          "$RUNNER_TEMP/run.sh" gradle assembleRelease --no-daemon
           cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/tvbox-android-bridge.apk"
       - uses: actions/upload-artifact@v4
         with:
@@ -141,6 +164,22 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           cache: true
+      - name: Log helper
+        shell: bash
+        run: |
+          cat > "$RUNNER_TEMP/run.sh" <<'SH'
+          #!/usr/bin/env bash
+          # 把失败步骤的最后 3000 字符塞进 GitHub annotation，方便看不到日志时定位
+          set -o pipefail
+          "$@" 2>&1 | tee "$RUNNER_TEMP/step.log"
+          st=${PIPESTATUS[0]}
+          if [ "$st" -ne 0 ]; then
+            msg=$(tail -c 3000 "$RUNNER_TEMP/step.log" | sed -e 's/%/%25/g' | tr -d '\r' | awk '{printf "%s%%0A", $0}')
+            echo "::error title=step failed::${msg}"
+          fi
+          exit $st
+          SH
+          chmod +x "$RUNNER_TEMP/run.sh"
       - name: System deps
         run: |
           sudo apt-get update
@@ -149,13 +188,10 @@ jobs:
       - name: Build
         working-directory: clients/selene
         run: |
-          flutter pub get
-          # media_kit 下载的 mimalloc tar.gz 被上游重新打包，MD5 与包内写死的不一致
-          P=$(ls -d "$HOME"/.pub-cache/hosted/pub.dev/media_kit_libs_linux-*/linux/CMakeLists.txt 2>/dev/null | head -1 || true)
-          if [ -n "$P" ]; then
-            sed -i "s/eca2941e7ef96fa31521a2dbc499cf8c/5179c8f5cf1237d2300e2d8559a7bc55/g" "$P" || true
-          fi
-          flutter build linux --release
+          "$RUNNER_TEMP/run.sh" flutter pub get
+          # media_kit 的 mimalloc 静态库有两个上游 bug（MD5 漂移 + cd 空操作），用仓库脚本修
+          "$RUNNER_TEMP/run.sh" python3 "$GITHUB_WORKSPACE/scripts/fix-media-kit-linux.py"
+          "$RUNNER_TEMP/run.sh" flutter build linux --release
           tar czf "$GITHUB_WORKSPACE/LunaTV-Selene-linux-x64.tar.gz" -C build/linux/x64/release/bundle .
       - uses: actions/upload-artifact@v4
         with:
@@ -166,7 +202,8 @@ jobs:
   macos:
     name: macos (app + dmg + ios)
     needs: meta
-    runs-on: macos-14
+    # macos-14（arm64）在本账号下报 "configuration not supported"，改用 macos-13（x86_64）
+    runs-on: macos-13
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -175,25 +212,41 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           cache: true
+      - name: Log helper
+        shell: bash
+        run: |
+          cat > "$RUNNER_TEMP/run.sh" <<'SH'
+          #!/usr/bin/env bash
+          # 把失败步骤的最后 3000 字符塞进 GitHub annotation，方便看不到日志时定位
+          set -o pipefail
+          "$@" 2>&1 | tee "$RUNNER_TEMP/step.log"
+          st=${PIPESTATUS[0]}
+          if [ "$st" -ne 0 ]; then
+            msg=$(tail -c 3000 "$RUNNER_TEMP/step.log" | sed -e 's/%/%25/g' | tr -d '\r' | awk '{printf "%s%%0A", $0}')
+            echo "::error title=step failed::${msg}"
+          fi
+          exit $st
+          SH
+          chmod +x "$RUNNER_TEMP/run.sh"
       - name: macOS app
         working-directory: clients/selene
         run: |
-          flutter pub get
-          flutter build macos --release
+          "$RUNNER_TEMP/run.sh" flutter pub get
+          "$RUNNER_TEMP/run.sh" flutter build macos --release
           APP=$(ls -d build/macos/Build/Products/Release/*.app | head -1)
           echo "APP=$APP" >> "$GITHUB_ENV"
-          ditto -c -k --sequesterRsrc --keepParent "$APP" "$GITHUB_WORKSPACE/LunaTV-Selene-macos-arm64.zip"
+          ditto -c -k --sequesterRsrc --keepParent "$APP" "$GITHUB_WORKSPACE/LunaTV-Selene-macos-x64.zip"
       - name: DMG
         working-directory: clients/selene
         run: |
           rm -rf dmgroot && mkdir -p dmgroot
           cp -R "$APP" dmgroot/
           ln -s /Applications dmgroot/Applications
-          hdiutil create -volname "LunaTV Selene" -srcfolder dmgroot -ov -format UDZO "$GITHUB_WORKSPACE/LunaTV-Selene-macos-arm64.dmg"
+          hdiutil create -volname "LunaTV Selene" -srcfolder dmgroot -ov -format UDZO "$GITHUB_WORKSPACE/LunaTV-Selene-macos-x64.dmg"
       - name: iOS unsigned ipa
         working-directory: clients/selene
         run: |
-          flutter build ios --release --no-codesign
+          "$RUNNER_TEMP/run.sh" flutter build ios --release --no-codesign
           cd build/ios/iphoneos
           rm -rf Payload && mkdir Payload
           cp -R Runner.app Payload/
@@ -203,8 +256,8 @@ jobs:
           name: macos
           if-no-files-found: warn
           path: |
-            LunaTV-Selene-macos-arm64.zip
-            LunaTV-Selene-macos-arm64.dmg
+            LunaTV-Selene-macos-x64.zip
+            LunaTV-Selene-macos-x64.dmg
             LunaTV-Selene-ios-unsigned.ipa
 
   windows:
@@ -256,6 +309,14 @@ jobs:
         run: |
           git tag "$TAG" 2>/dev/null || true
           git push origin "$TAG" || true
+      - name: List artifacts
+        run: |
+          echo "=== downloaded artifacts ==="
+          ls -la artifacts 2>/dev/null || echo "artifacts/ 不存在：上游 job 未产出任何文件"
+          echo "=== 期望 8 个文件 ==="
+          for f in LunaTV-Selene-android.apk LunaTV-Selene-TV-android.apk LunaTV-Selene-ios-unsigned.ipa LunaTV-Selene-macos-x64.dmg LunaTV-Selene-macos-x64.zip LunaTV-Selene-linux-x64.tar.gz LunaTV-Selene-windows-x64.zip tvbox-android-bridge.apk; do
+            if [ -f "artifacts/$f" ]; then echo "OK   $f"; else echo "MISS $f"; fi
+          done
       - name: Create release
         uses: softprops/action-gh-release@v2
         with:
@@ -284,7 +345,8 @@ jobs:
             | LunaTV-Selene-android.apk | Android 手机 / 平板 |
             | LunaTV-Selene-TV-android.apk | Android TV |
             | LunaTV-Selene-ios-unsigned.ipa | iOS（未签名，需自签或 TrollStore） |
-            | LunaTV-Selene-macos-arm64.dmg | macOS（Apple Silicon） |
+            | LunaTV-Selene-macos-x64.dmg | macOS（Intel，Apple Silicon 走 Rosetta） |
+            | LunaTV-Selene-macos-x64.zip | macOS 压缩包（同上，免挂载） |
             | LunaTV-Selene-linux-x64.tar.gz | Linux x64 |
             | LunaTV-Selene-windows-x64.zip | Windows x64 |
             | tvbox-android-bridge.apk | ReDroid 加固 JAR 中转（可选工具） |
