@@ -244,7 +244,7 @@ git push origin v1.0.0
 - `tvbox-android-bridge.apk`
 - 容器镜像 `ghcr.io/xivvixen/lunatv-box`（`latest` + 版本号）
 
-默认用 debug 证书 / 未签名方式产出（免开发者账号）。要正式签名，在仓库 Secrets 里配置 `ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`，详见 [docs/RELEASE.md](docs/RELEASE.md)。
+TV 端仓库内已带一份公开测试签名（`clients/selene-tv/key.jks`，alias `lunatv`），CI 用它签名，产物可覆盖升级；手机/桌面/iOS 默认用 debug 证书或未签名（免开发者账号）。手机端要正式签名，在仓库 Secrets 里配置 `ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`，详见 [docs/RELEASE.md](docs/RELEASE.md)。
 
 ---
 
