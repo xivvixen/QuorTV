@@ -14,9 +14,10 @@ permissions:
   contents: write
   packages: write
 
+# 同一 tag 重复触发时取消旧运行，避免上一次卡住的运行把新的 release 一直挡在 waiting
 concurrency:
   group: release-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 env:
   FLUTTER_VERSION: "3.38.5"
