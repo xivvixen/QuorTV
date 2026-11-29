@@ -9,6 +9,7 @@
 | JDK | **17** | 只认 `JAVA_HOME`；21/25 会让 Gradle 报 `Unsupported class file major version` |
 | Android SDK | API 35 | 含 build-tools、platform-tools |
 | NDK | 27.0.12077973（bridge）/ 29.0.14033849（selene） | 版本写在各自 `build.gradle` |
+| Gradle | 9.3.1（selene-tv 自带 wrapper）/ 8.7（bridge） | selene-tv 用 AGP 9.1，必须 Gradle 9，别用系统 gradle |
 
 ```bash
 export PATH=/opt/flutter/bin:$PATH
@@ -24,16 +25,22 @@ flutter pub get
 flutter build apk --release
 # 产物：build/app/outputs/flutter-apk/app-release.apk
 
+# TV 端是 Kotlin + Compose for TV 工程（基于官方 Selene-TV 源码二次开发），不是 Flutter
 cd ../selene-tv
-flutter pub get
-flutter build apk --release
+chmod +x gradlew
+./gradlew :app:assembleRelease
+# 产物按 ABI 分包：
+#   app/build/outputs/apk/release/app-arm64-v8a-release.apk
+#   app/build/outputs/apk/release/app-armeabi-v7a-release.apk
 ```
 
 说明：
 
 - 没有 `android/key.properties` 时，Gradle 自动回退到 debug 签名，产物可直接安装（自用足够）
-- 手机版与 TV 版**包名相同**（`org.moontechlab.selene`），同一台设备只能装一个
-- TV 版靠 leanback launcher 出现在电视桌面；校验：`aapt2 dump xmltree app-release.apk --file AndroidManifest.xml | grep -i leanback`
+- 手机版与 TV 版**包名不同**（`org.moontechlab.selene` / `org.moontechlab.selenetv`），可以同机共存
+- TV 版靠 leanback launcher 出现在电视桌面；校验：`aapt2 dump xmltree app-arm64-v8a-release.apk --file AndroidManifest.xml | grep -i leanback`
+- **签名**：仓库提交了 `clients/selene-tv/key.jks` + `key.properties`（口令 `lunatv2024`，公开构建密钥），保证每次 CI 产物签名一致、可直接覆盖升级；要换成自己的，替换这两个文件即可
+- **与官方 Selene-TV 冲突**：applicationId 相同但签名不同，装机前先卸载官方版
 
 ## 2. iOS（未签名）
 
@@ -142,7 +149,8 @@ cd clients/tvbox-android-bridge
 
 ```text
 LunaTV-Selene-android.apk
-LunaTV-Selene-TV-android.apk
+LunaTV-Selene-TV-arm64-v8a.apk
+LunaTV-Selene-TV-armeabi-v7a.apk
 LunaTV-Selene-ios-unsigned.ipa
 LunaTV-Selene-macos-arm64.zip
 LunaTV-Selene-macos-arm64.dmg

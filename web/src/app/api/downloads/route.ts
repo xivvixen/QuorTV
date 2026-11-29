@@ -47,29 +47,35 @@ const ARTIFACT_META: Record<string, ArtifactMeta> = {
     note: '直接安装到 Android 手机或平板。',
     order: 7,
   },
-  'LunaTV-Selene-TV-android.apk': {
-    platform: 'Android TV / 电视盒子',
-    arch: 'Universal APK',
-    note: '适配电视遥控器焦点的 TV 端客户端。',
+  'LunaTV-Selene-TV-arm64-v8a.apk': {
+    platform: 'Android TV / 电视盒子（官方 Selene-TV 二次开发）',
+    arch: 'arm64-v8a',
+    note: '绝大多数电视盒子 / 智能电视用这个。遥控器焦点导航，内置应用内更新。',
     order: 8,
+  },
+  'LunaTV-Selene-TV-armeabi-v7a.apk': {
+    platform: 'Android TV / 电视盒子（官方 Selene-TV 二次开发）',
+    arch: 'armeabi-v7a',
+    note: '老款 32 位电视盒子用这个；arm64 设备请优先装上一项。',
+    order: 9,
   },
   'LunaTV-Selene-linux-x64.tar.gz': {
     platform: 'Linux 桌面端',
     arch: 'x86_64',
     note: '解压后运行 ./Selene 即可启动（需安装 libmpv 运行库）。',
-    order: 9,
+    order: 10,
   },
   'LunaTV-Selene-windows-x64.zip': {
     platform: 'Windows 桌面端',
     arch: 'x64',
     note: '解压后运行 selene.exe；若提示缺少运行库，安装 Microsoft Visual C++ 2015-2022 x64 运行库即可。',
-    order: 10,
+    order: 11,
   },
   'tvbox-android-bridge.apk': {
     platform: 'ReDroid JAR 桥接服务',
     arch: 'ARM64',
     note: '仅用于 ReDroid / Android 容器内运行 TVBox JAR 爬虫中转，普通用户无需安装。',
-    order: 11,
+    order: 12,
   },
 };
 

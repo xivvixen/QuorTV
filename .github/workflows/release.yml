@@ -71,7 +71,7 @@ jobs:
             --push .
 
   android:
-    name: android (phone + tv + bridge)
+    name: android (phone + bridge)
     needs: meta
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -128,12 +128,6 @@ jobs:
           "$RUNNER_TEMP/run.sh" flutter pub get
           "$RUNNER_TEMP/run.sh" flutter build apk --release
           cp build/app/outputs/flutter-apk/app-release.apk "$GITHUB_WORKSPACE/LunaTV-Selene-android.apk"
-      - name: TV APK
-        working-directory: clients/selene-tv
-        run: |
-          "$RUNNER_TEMP/run.sh" flutter pub get
-          "$RUNNER_TEMP/run.sh" flutter build apk --release
-          cp build/app/outputs/flutter-apk/app-release.apk "$GITHUB_WORKSPACE/LunaTV-Selene-TV-android.apk"
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.7"
@@ -149,8 +143,57 @@ jobs:
           if-no-files-found: warn
           path: |
             LunaTV-Selene-android.apk
-            LunaTV-Selene-TV-android.apk
             tvbox-android-bridge.apk
+
+  tv:
+    name: android tv (kotlin compose)
+    needs: meta
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Log helper
+        shell: bash
+        run: |
+          cat > "$RUNNER_TEMP/run.sh" <<'SH'
+          #!/usr/bin/env bash
+          set -o pipefail
+          "$@" 2>&1 | tee "$RUNNER_TEMP/step.log"
+          st=${PIPESTATUS[0]}
+          if [ "$st" -ne 0 ]; then
+            msg=$(tail -c 3000 "$RUNNER_TEMP/step.log" | sed -e 's/%/%25/g' | tr -d '\r' | awk '{printf "%s%%0A", $0}')
+            echo "::error title=step failed::${msg}"
+          fi
+          exit $st
+          SH
+          chmod +x "$RUNNER_TEMP/run.sh"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build TV release APKs
+        working-directory: clients/selene-tv
+        run: |
+          chmod +x gradlew
+          "$RUNNER_TEMP/run.sh" ./gradlew :app:assembleRelease --no-daemon --stacktrace
+      - name: Collect APKs
+        working-directory: clients/selene-tv
+        run: |
+          set -e
+          ls -la app/build/outputs/apk/release
+          # 按 ABI 分包产物重命名，资产名必须带 ABI 串，客户端 UpdateLogic 才认得出
+          cp app/build/outputs/apk/release/app-arm64-v8a-release.apk "$GITHUB_WORKSPACE/LunaTV-Selene-TV-arm64-v8a.apk"
+          if [ -f app/build/outputs/apk/release/app-armeabi-v7a-release.apk ]; then
+            cp app/build/outputs/apk/release/app-armeabi-v7a-release.apk "$GITHUB_WORKSPACE/LunaTV-Selene-TV-armeabi-v7a.apk"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tv
+          if-no-files-found: warn
+          path: |
+            LunaTV-Selene-TV-arm64-v8a.apk
+            LunaTV-Selene-TV-armeabi-v7a.apk
 
   linux:
     name: linux x64
@@ -337,7 +380,7 @@ jobs:
 
   release:
     name: publish github release
-    needs: [meta, android, linux, macos, macos-intel, windows]
+    needs: [meta, android, tv, linux, macos, macos-intel, windows]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -357,8 +400,8 @@ jobs:
         run: |
           echo "=== downloaded artifacts ==="
           ls -la artifacts 2>/dev/null || echo "artifacts/ 不存在：上游 job 未产出任何文件"
-          echo "=== 期望 8 个文件 ==="
-          for f in LunaTV-Selene-android.apk LunaTV-Selene-TV-android.apk LunaTV-Selene-ios-unsigned.ipa LunaTV-Selene-macos-arm64.dmg LunaTV-Selene-macos-arm64.zip LunaTV-Selene-macos-intel.zip LunaTV-Selene-linux-x64.tar.gz LunaTV-Selene-windows-x64.zip tvbox-android-bridge.apk; do
+          echo "=== 期望 10 个文件 ==="
+          for f in LunaTV-Selene-android.apk LunaTV-Selene-TV-arm64-v8a.apk LunaTV-Selene-TV-armeabi-v7a.apk LunaTV-Selene-ios-unsigned.ipa LunaTV-Selene-macos-arm64.dmg LunaTV-Selene-macos-arm64.zip LunaTV-Selene-macos-intel.zip LunaTV-Selene-linux-x64.tar.gz LunaTV-Selene-windows-x64.zip tvbox-android-bridge.apk; do
             if [ -f "artifacts/$f" ]; then echo "OK   $f"; else echo "MISS $f"; fi
           done
       - name: Create release
@@ -387,7 +430,8 @@ jobs:
             | 文件 | 平台 |
             |---|---|
             | LunaTV-Selene-android.apk | Android 手机 / 平板 |
-            | LunaTV-Selene-TV-android.apk | Android TV |
+            | LunaTV-Selene-TV-arm64-v8a.apk | Android TV（arm64，绝大多数电视盒子） |
+            | LunaTV-Selene-TV-armeabi-v7a.apk | Android TV（armv7，老机型） |
             | LunaTV-Selene-ios-unsigned.ipa | iOS（未签名，需自签或 TrollStore） |
             | LunaTV-Selene-macos-arm64.dmg | macOS Apple Silicon（M 系列）安装包 |
             | LunaTV-Selene-macos-arm64.zip | macOS Apple Silicon 免安装压缩包 |

@@ -48,6 +48,9 @@ engine/runtimes/jvm/url_*.meta
 **/android/key.properties
 **/*.keystore
 **/*.jks
+# Android TV 端用公开构建密钥，保证 CI 产物签名一致（不是谁的私钥）
+!clients/selene-tv/key.jks
+!clients/selene-tv/key.properties
 **/ios/Flutter/Generated.xcconfig
 **/ios/Flutter/flutter_export_environment.sh
 **/macos/Flutter/Flutter-Generated.xcconfig

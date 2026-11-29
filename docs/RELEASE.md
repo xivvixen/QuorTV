@@ -23,7 +23,8 @@ git push origin main --tags
 | Release 文件 | 来源 job | 说明 |
 |---|---|---|
 | `LunaTV-Selene-android.apk` | android | 手机 / 平板通用 APK |
-| `LunaTV-Selene-TV-android.apk` | android | Android TV |
+| `LunaTV-Selene-TV-arm64-v8a.apk` | tv | Android TV（官方 Selene-TV 二次开发，arm64） |
+| `LunaTV-Selene-TV-armeabi-v7a.apk` | tv | Android TV（老款 32 位盒子） |
 | `tvbox-android-bridge.apk` | android | ReDroid 加固 JAR 中转 |
 | `LunaTV-Selene-ios-unsigned.ipa` | macos | 未签名，TrollStore/自签 |
 | `LunaTV-Selene-macos-arm64.zip` | macos | arm64（Apple Silicon）免安装包 |

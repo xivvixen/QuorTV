@@ -20,12 +20,12 @@ LunaTV-Box 把三件事装进一个仓库：
 |---|---|---|
 | Web 前端 / 管理后台 | Next.js 14 + Tailwind + TypeScript | 浏览、搜索、播放、收藏、后台配置 |
 | 源引擎（sidecar） | 零依赖 Node 24 | 把 TVBox 生态的四类爬虫（CMS / JS / Python / JAR）统一成一套 HTTP 协议 |
-| 客户端 | Flutter（手机 + TV） | Android / Android TV / iOS / macOS / Linux / Windows |
+| 客户端 | Flutter（手机/桌面）+ Kotlin Compose（Android TV） | Android / Android TV / iOS / macOS / Linux / Windows |
 
 **它是什么**：一个可以自己部署、自己导入源、自己编译客户端的完整骨架。
 **它不是什么**：不含任何片源、直播源、订阅链接、数据库或账号数据。**开箱是空壳**，内容由部署者自行提供。
 
-> 仓库从上游 [MoonTechLab/LunaTV](https://github.com/MoonTechLab/LunaTV) 二次开发而来，客户端基于 [MoonTechLab/Selene](https://github.com/MoonTechLab/Selene)。
+> 仓库从上游 [MoonTechLab/LunaTV](https://github.com/MoonTechLab/LunaTV) 二次开发而来，手机/桌面客户端基于 [MoonTechLab/Selene](https://github.com/MoonTechLab/Selene)，Android TV 客户端基于官方 [MoonTechLab/Selene-TV](https://github.com/MoonTechLab/Selene-TV)（源码仓 Selene-TV-source）二次开发。
 
 ---
 
@@ -144,7 +144,7 @@ LunaTV-Box/
 │   └── test/               离线自检
 ├── clients/
 │   ├── selene/             Flutter 手机 / 桌面端
-│   ├── selene-tv/          Flutter Android TV 端
+│   ├── selene-tv/          Android TV 端（Kotlin + Compose for TV，官方 Selene-TV 二次开发）
 │   └── tvbox-android-bridge/  ReDroid 加固 JAR 中转（原生 Android）
 ├── scripts/                开发与运维脚本（E2E、ReDroid）
 ├── docker/                 entrypoint
@@ -201,7 +201,7 @@ node scripts/e2e-web.mjs
 | 平台 | 命令 | 产物 |
 |---|---|---|
 | Android 手机 | `cd clients/selene && flutter build apk --release` | `build/app/outputs/flutter-apk/app-release.apk` |
-| Android TV | `cd clients/selene-tv && flutter build apk --release` | 同上 |
+| Android TV | `cd clients/selene-tv && ./gradlew :app:assembleRelease`（JDK 17，自带 wrapper，AGP 9 需要 Gradle 9） | `app/build/outputs/apk/release/app-arm64-v8a-release.apk`、`app-armeabi-v7a-release.apk` |
 | iOS（未签名） | `flutter build ios --release --no-codesign` | `build/ios/iphoneos/Runner.app` → 打成 `Payload/Runner.app` 的 ipa |
 | macOS | `flutter build macos --release` | `build/macos/Build/Products/Release/Selene.app` |
 | Linux | `flutter build linux --release` | `build/linux/x64/release/bundle` |
@@ -213,6 +213,8 @@ node scripts/e2e-web.mjs
 > Android 客户端未配置 `key.properties` 时自动回退 debug 签名，产物可直接安装；iOS 产物为未签名 IPA。想用正式证书，见 [docs/RELEASE.md](docs/RELEASE.md)。
 
 客户端不内置服务器地址：首次启动在登录页填写 `http://<你的服务器>:3001`。
+
+两端客户端的「检查更新」都指向本仓库的 Release（`xivvixen/LunaTV-Box`）：手机/桌面端读 `releases/latest` 拿版本号，TV 端按设备 ABI 选 `LunaTV-Selene-TV-<abi>.apk` 下载安装。TV 端与官方 Selene-TV 的包名相同但签名不同，**装之前先卸载官方版**。
 
 把构建好的产物放进 `dist/`（文件名见 `web/src/app/api/downloads/route.ts` 的 `ARTIFACT_META`），后台即可直接分发下载。
 
@@ -234,7 +236,7 @@ git push origin v1.0.0
 
 工作流会产出：
 
-- `LunaTV-Selene-android.apk`、`LunaTV-Selene-TV-android.apk`
+- `LunaTV-Selene-android.apk`、`LunaTV-Selene-TV-arm64-v8a.apk`、`LunaTV-Selene-TV-armeabi-v7a.apk`
 - `LunaTV-Selene-ios-unsigned.ipa`
 - `LunaTV-Selene-macos-arm64.zip` / `.dmg`（Apple Silicon）、`LunaTV-Selene-macos-intel.zip`（Intel Mac）
 - `LunaTV-Selene-linux-x64.tar.gz`
@@ -312,6 +314,7 @@ A：安装 `libmpv2`（Debian/Ubuntu：`apt install libmpv2`）。
 - 本项目沿用上游 **CC BY-NC-SA 4.0**（非商业 + 相同方式共享），见 [LICENSE](LICENSE)。
 - Web 端上游：[MoonTechLab/LunaTV](https://github.com/MoonTechLab/LunaTV)
 - 客户端上游：[MoonTechLab/Selene](https://github.com/MoonTechLab/Selene)
+- TV 客户端上游：[MoonTechLab/Selene-TV](https://github.com/MoonTechLab/Selene-TV)（Kotlin + Compose for TV）
 - 源引擎协议参考：[FongMi/TV](https://github.com/FongMi/TV)、[FongMi/CatVodSpider](https://github.com/FongMi/CatVodSpider)
 - 播放器：[ArtPlayer](https://github.com/zhw2590582/ArtPlayer)、[hls.js](https://github.com/video-dev/hls.js)
 
