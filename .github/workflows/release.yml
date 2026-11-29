@@ -201,10 +201,10 @@ jobs:
           path: LunaTV-Selene-linux-x64.tar.gz
 
   macos:
-    name: macos (app + dmg + ios)
+    name: macos arm64 (app + dmg + ios)
     needs: meta
-    # macos-14（arm64）在本账号下报 "configuration not supported"，改用 macos-13（x86_64）
-    runs-on: macos-13
+    # macos-14 在本账号下报 "configuration not supported"；macos-15 实测 arm64 + macOS 15.8 可用
+    runs-on: macos-15
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -236,14 +236,14 @@ jobs:
           "$RUNNER_TEMP/run.sh" flutter build macos --release
           APP=$(ls -d build/macos/Build/Products/Release/*.app | head -1)
           echo "APP=$APP" >> "$GITHUB_ENV"
-          ditto -c -k --sequesterRsrc --keepParent "$APP" "$GITHUB_WORKSPACE/LunaTV-Selene-macos-x64.zip"
+          ditto -c -k --sequesterRsrc --keepParent "$APP" "$GITHUB_WORKSPACE/LunaTV-Selene-macos-arm64.zip"
       - name: DMG
         working-directory: clients/selene
         run: |
           rm -rf dmgroot && mkdir -p dmgroot
           cp -R "$APP" dmgroot/
           ln -s /Applications dmgroot/Applications
-          hdiutil create -volname "LunaTV Selene" -srcfolder dmgroot -ov -format UDZO "$GITHUB_WORKSPACE/LunaTV-Selene-macos-x64.dmg"
+          hdiutil create -volname "LunaTV Selene" -srcfolder dmgroot -ov -format UDZO "$GITHUB_WORKSPACE/LunaTV-Selene-macos-arm64.dmg"
       - name: iOS unsigned ipa
         working-directory: clients/selene
         run: |
@@ -257,9 +257,52 @@ jobs:
           name: macos
           if-no-files-found: warn
           path: |
-            LunaTV-Selene-macos-x64.zip
-            LunaTV-Selene-macos-x64.dmg
+            LunaTV-Selene-macos-arm64.zip
+            LunaTV-Selene-macos-arm64.dmg
             LunaTV-Selene-ios-unsigned.ipa
+
+  macos-intel:
+    name: macos intel (zip)
+    needs: meta
+    # Intel 版单独跑 macos-15-intel（x86_64），给还在用 Intel Mac 的用户
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: Log helper
+        shell: bash
+        run: |
+          cat > "$RUNNER_TEMP/run.sh" <<'SH'
+          #!/usr/bin/env bash
+          # 把失败步骤的最后 3000 字符塞进 GitHub annotation，方便看不到日志时定位
+          set -o pipefail
+          "$@" 2>&1 | tee "$RUNNER_TEMP/step.log"
+          st=${PIPESTATUS[0]}
+          if [ "$st" -ne 0 ]; then
+            msg=$(tail -c 3000 "$RUNNER_TEMP/step.log" | sed -e 's/%/%25/g' | tr -d '\r' | awk '{printf "%s%%0A", $0}')
+            echo "::error title=step failed::${msg}"
+          fi
+          exit $st
+          SH
+          chmod +x "$RUNNER_TEMP/run.sh"
+      - name: macOS app (x86_64)
+        working-directory: clients/selene
+        run: |
+          "$RUNNER_TEMP/run.sh" flutter pub get
+          "$RUNNER_TEMP/run.sh" flutter build macos --release
+          APP=$(ls -d build/macos/Build/Products/Release/*.app | head -1)
+          echo "APP=$APP" >> "$GITHUB_ENV"
+          ditto -c -k --sequesterRsrc --keepParent "$APP" "$GITHUB_WORKSPACE/LunaTV-Selene-macos-intel.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-intel
+          if-no-files-found: warn
+          path: LunaTV-Selene-macos-intel.zip
 
   windows:
     name: windows x64
@@ -294,7 +337,7 @@ jobs:
 
   release:
     name: publish github release
-    needs: [meta, android, linux, macos, windows]
+    needs: [meta, android, linux, macos, macos-intel, windows]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -315,7 +358,7 @@ jobs:
           echo "=== downloaded artifacts ==="
           ls -la artifacts 2>/dev/null || echo "artifacts/ 不存在：上游 job 未产出任何文件"
           echo "=== 期望 8 个文件 ==="
-          for f in LunaTV-Selene-android.apk LunaTV-Selene-TV-android.apk LunaTV-Selene-ios-unsigned.ipa LunaTV-Selene-macos-x64.dmg LunaTV-Selene-macos-x64.zip LunaTV-Selene-linux-x64.tar.gz LunaTV-Selene-windows-x64.zip tvbox-android-bridge.apk; do
+          for f in LunaTV-Selene-android.apk LunaTV-Selene-TV-android.apk LunaTV-Selene-ios-unsigned.ipa LunaTV-Selene-macos-arm64.dmg LunaTV-Selene-macos-arm64.zip LunaTV-Selene-macos-intel.zip LunaTV-Selene-linux-x64.tar.gz LunaTV-Selene-windows-x64.zip tvbox-android-bridge.apk; do
             if [ -f "artifacts/$f" ]; then echo "OK   $f"; else echo "MISS $f"; fi
           done
       - name: Create release
@@ -346,8 +389,9 @@ jobs:
             | LunaTV-Selene-android.apk | Android 手机 / 平板 |
             | LunaTV-Selene-TV-android.apk | Android TV |
             | LunaTV-Selene-ios-unsigned.ipa | iOS（未签名，需自签或 TrollStore） |
-            | LunaTV-Selene-macos-x64.dmg | macOS（Intel，Apple Silicon 走 Rosetta） |
-            | LunaTV-Selene-macos-x64.zip | macOS 压缩包（同上，免挂载） |
+            | LunaTV-Selene-macos-arm64.dmg | macOS Apple Silicon（M 系列）安装包 |
+            | LunaTV-Selene-macos-arm64.zip | macOS Apple Silicon 免安装压缩包 |
+            | LunaTV-Selene-macos-intel.zip | macOS Intel（x86_64）压缩包 |
             | LunaTV-Selene-linux-x64.tar.gz | Linux x64 |
             | LunaTV-Selene-windows-x64.zip | Windows x64 |
             | tvbox-android-bridge.apk | ReDroid 加固 JAR 中转（可选工具） |

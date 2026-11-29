@@ -54,15 +54,16 @@ zip -qry ../../../../LunaTV-Selene-ios-unsigned.ipa Payload
 cd clients/selene
 flutter build macos --release
 APP=build/macos/Build/Products/Release/Selene.app
-ditto -c -k --sequesterRsrc --keepParent "$APP" LunaTV-Selene-macos-x64.zip
+ditto -c -k --sequesterRsrc --keepParent "$APP" LunaTV-Selene-macos-arm64.zip
 
 mkdir -p dmgroot
 cp -R "$APP" dmgroot/
 ln -s /Applications dmgroot/Applications
-hdiutil create -volname "LunaTV Selene" -srcfolder dmgroot -ov -format UDZO LunaTV-Selene-macos-x64.dmg
+hdiutil create -volname "LunaTV Selene" -srcfolder dmgroot -ov -format UDZO LunaTV-Selene-macos-arm64.dmg
 ```
 
-- Flutter 的 macOS 产物是**单架构**（在 Apple Silicon 上就是 arm64）。要 Universal 需分别构建再用 `lipo` 合并，CI 默认不做。
+- Flutter 的 macOS 产物是**单架构**（在 Apple Silicon 上就是 arm64）。要 Universal 需分别构建再用 `lipo` 合并，CI 不做 Universal，而是分两个 job：`macos`（`runs-on: macos-15`，arm64）出 `.zip` + `.dmg`，`macos-intel`（`runs-on: macos-15-intel`，x86_64）出 `LunaTV-Selene-macos-intel.zip`。
+- 顺带一提：本账号下 `macos-14` 会报 `configuration macos-14-arm64-us-default is not supported`，`macos-13` 排队长到近乎卡死，实测可用的组合就是上面两个。
 - 未签名应用首次启动：右键「打开」，或 `xattr -dr com.apple.quarantine Selene.app`
 
 ## 4. Linux
@@ -143,8 +144,8 @@ cd clients/tvbox-android-bridge
 LunaTV-Selene-android.apk
 LunaTV-Selene-TV-android.apk
 LunaTV-Selene-ios-unsigned.ipa
-LunaTV-Selene-macos-x64.zip
-LunaTV-Selene-macos-x64.dmg
+LunaTV-Selene-macos-arm64.zip
+LunaTV-Selene-macos-arm64.dmg
 LunaTV-Selene-linux-x64.tar.gz
 LunaTV-Selene-windows-x64.zip
 tvbox-android-bridge.apk

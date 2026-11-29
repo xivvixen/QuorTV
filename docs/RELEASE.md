@@ -26,8 +26,9 @@ git push origin main --tags
 | `LunaTV-Selene-TV-android.apk` | android | Android TV |
 | `tvbox-android-bridge.apk` | android | ReDroid 加固 JAR 中转 |
 | `LunaTV-Selene-ios-unsigned.ipa` | macos | 未签名，TrollStore/自签 |
-| `LunaTV-Selene-macos-x64.zip` | macos | x86_64（Apple Silicon 走 Rosetta） |
-| `LunaTV-Selene-macos-x64.dmg` | macos | x86_64 安装包 |
+| `LunaTV-Selene-macos-arm64.zip` | macos | arm64（Apple Silicon）免安装包 |
+| `LunaTV-Selene-macos-arm64.dmg` | macos | arm64 安装包 |
+| `LunaTV-Selene-macos-intel.zip` | macos-intel | x86_64（Intel Mac）免安装包 |
 | `LunaTV-Selene-linux-x64.tar.gz` | linux | 解压即用（需 libmpv） |
 | `LunaTV-Selene-windows-x64.zip` | windows | 解压即用 |
 | `ghcr.io/xivvixen/lunatv-box:latest` | docker | 容器镜像 |

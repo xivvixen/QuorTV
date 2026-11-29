@@ -236,7 +236,7 @@ git push origin v1.0.0
 
 - `LunaTV-Selene-android.apk`、`LunaTV-Selene-TV-android.apk`
 - `LunaTV-Selene-ios-unsigned.ipa`
-- `LunaTV-Selene-macos-x64.zip` / `.dmg`
+- `LunaTV-Selene-macos-arm64.zip` / `.dmg`（Apple Silicon）、`LunaTV-Selene-macos-intel.zip`（Intel Mac）
 - `LunaTV-Selene-linux-x64.tar.gz`
 - `LunaTV-Selene-windows-x64.zip`
 - `tvbox-android-bridge.apk`
