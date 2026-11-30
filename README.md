@@ -244,7 +244,7 @@ git push origin v1.0.0
 
 - `QuorTV-android.apk`、`QuorTV-TV-arm64-v8a.apk`、`QuorTV-TV-armeabi-v7a.apk`
 - `QuorTV-ios-unsigned.ipa`
-- `QuorTV-macos-arm64.zip` / `.dmg`（Apple Silicon）、`QuorTV-macos-intel.zip`（Intel Mac）
+- `QuorTV-macos-universal.zip` / `.dmg`（通用：Apple Silicon + Intel）、`QuorTV-macos-intel.zip`（Intel 专用）
 - `QuorTV-linux-x64.tar.gz`
 - `QuorTV-windows-x64.zip`
 - `tvbox-android-bridge.apk`

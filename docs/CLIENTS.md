@@ -65,12 +65,12 @@ zip -qry ../../../../QuorTV-ios-unsigned.ipa Payload
 cd clients/selene
 flutter build macos --release
 APP=build/macos/Build/Products/Release/Selene.app
-ditto -c -k --sequesterRsrc --keepParent "$APP" QuorTV-macos-arm64.zip
+ditto -c -k --sequesterRsrc --keepParent "$APP" QuorTV-macos-universal.zip
 
 mkdir -p dmgroot
 cp -R "$APP" dmgroot/
 ln -s /Applications dmgroot/Applications
-hdiutil create -volname "QuorTV" -srcfolder dmgroot -ov -format UDZO QuorTV-macos-arm64.dmg
+hdiutil create -volname "QuorTV" -srcfolder dmgroot -ov -format UDZO QuorTV-macos-universal.dmg
 ```
 
 - Flutter 的 macOS 产物是**单架构**（在 Apple Silicon 上就是 arm64）。要 Universal 需分别构建再用 `lipo` 合并，CI 不做 Universal，而是分两个 job：`macos`（`runs-on: macos-15`，arm64）出 `.zip` + `.dmg`，`macos-intel`（`runs-on: macos-15-intel`，x86_64）出 `QuorTV-macos-intel.zip`。
@@ -156,8 +156,8 @@ QuorTV-android.apk
 QuorTV-TV-arm64-v8a.apk
 QuorTV-TV-armeabi-v7a.apk
 QuorTV-ios-unsigned.ipa
-QuorTV-macos-arm64.zip
-QuorTV-macos-arm64.dmg
+QuorTV-macos-universal.zip
+QuorTV-macos-universal.dmg
 QuorTV-linux-x64.tar.gz
 QuorTV-windows-x64.zip
 tvbox-android-bridge.apk

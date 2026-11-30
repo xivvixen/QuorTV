@@ -17,22 +17,22 @@ interface ArtifactMeta {
 }
 
 const ARTIFACT_META: Record<string, ArtifactMeta> = {
-  'QuorTV-macos-arm64.dmg': {
+  'QuorTV-macos-universal.dmg': {
     platform: 'macOS 安装包 (DMG)',
-    arch: 'arm64（Apple Silicon M1/M2/M3/M4）',
+    arch: 'universal（Apple Silicon + Intel）',
     note: '双击打开后拖入 Applications 即可；若提示无法验证开发者，右键「打开」或系统设置允许一次。',
     order: 3,
   },
-  'QuorTV-macos-arm64.zip': {
+  'QuorTV-macos-universal.zip': {
     platform: 'macOS 免安装压缩包 (APP)',
-    arch: 'arm64（Apple Silicon M1/M2/M3/M4）',
-    note: '解压后直接将 Selene.app 拖入「应用程序」；首次打开需右键「打开」。',
+    arch: 'universal（Apple Silicon + Intel）',
+    note: '解压后直接将 QuorTV.app 拖入「应用程序」；首次打开需右键「打开」。',
     order: 4,
   },
   'QuorTV-macos-intel.zip': {
     platform: 'macOS 免安装压缩包 (APP)',
     arch: 'x86_64（Intel Mac）',
-    note: 'Intel 机型专用；Apple Silicon 请用 arm64 版本。解压后首次打开需右键「打开」。',
+    note: 'Intel 机型专用；Apple Silicon 与 Intel 也可直接用上面的 universal 版本。解压后首次打开需右键「打开」。',
     order: 5,
   },
   'QuorTV-ios-unsigned.ipa': {

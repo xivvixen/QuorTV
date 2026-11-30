@@ -248,10 +248,11 @@ jobs:
           path: QuorTV-linux-x64.tar.gz
 
   macos:
-    name: macos arm64 (app + dmg + ios)
+    name: macos universal (app + dmg + ios)
     needs: meta
-    # macos-14 在本账号下报 "configuration not supported"；macos-15 实测 arm64 + macOS 15.8 可用
-    runs-on: macos-latest
+    # Apple Silicon 的 hosted runner 长期分配不到（"job was not acquired by Runner of type hosted"）。
+    # 改为 macos-15-intel 交叉编译通用二进制（ARCHS="arm64 x86_64"，实测 lipo 含两架构）。
+    runs-on: macos-15-intel
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -276,21 +277,24 @@ jobs:
           exit $st
           SH
           chmod +x "$RUNNER_TEMP/run.sh"
-      - name: macOS app
+      - name: macOS app (universal)
+        env:
+          ARCHS: arm64 x86_64
+          ONLY_ACTIVE_ARCH: "NO"
         working-directory: clients/selene
         run: |
           "$RUNNER_TEMP/run.sh" flutter pub get
           "$RUNNER_TEMP/run.sh" flutter build macos --release
           APP=$(ls -d build/macos/Build/Products/Release/*.app | head -1)
           echo "APP=$APP" >> "$GITHUB_ENV"
-          ditto -c -k --sequesterRsrc --keepParent "$APP" "$GITHUB_WORKSPACE/QuorTV-macos-arm64.zip"
+          ditto -c -k --sequesterRsrc --keepParent "$APP" "$GITHUB_WORKSPACE/QuorTV-macos-universal.zip"
       - name: DMG
         working-directory: clients/selene
         run: |
           rm -rf dmgroot && mkdir -p dmgroot
           cp -R "$APP" dmgroot/
           ln -s /Applications dmgroot/Applications
-          hdiutil create -volname "QuorTV" -srcfolder dmgroot -ov -format UDZO "$GITHUB_WORKSPACE/QuorTV-macos-arm64.dmg"
+          hdiutil create -volname "QuorTV" -srcfolder dmgroot -ov -format UDZO "$GITHUB_WORKSPACE/QuorTV-macos-universal.dmg"
       - name: iOS unsigned ipa
         working-directory: clients/selene
         run: |
@@ -304,8 +308,8 @@ jobs:
           name: macos
           if-no-files-found: warn
           path: |
-            QuorTV-macos-arm64.zip
-            QuorTV-macos-arm64.dmg
+            QuorTV-macos-universal.zip
+            QuorTV-macos-universal.dmg
             QuorTV-ios-unsigned.ipa
 
   macos-intel:
@@ -405,7 +409,7 @@ jobs:
           echo "=== downloaded artifacts ==="
           ls -la artifacts 2>/dev/null || echo "artifacts/ 不存在：上游 job 未产出任何文件"
           echo "=== 期望 10 个文件 ==="
-          for f in QuorTV-android.apk QuorTV-TV-arm64-v8a.apk QuorTV-TV-armeabi-v7a.apk QuorTV-ios-unsigned.ipa QuorTV-macos-arm64.dmg QuorTV-macos-arm64.zip QuorTV-macos-intel.zip QuorTV-linux-x64.tar.gz QuorTV-windows-x64.zip tvbox-android-bridge.apk; do
+          for f in QuorTV-android.apk QuorTV-TV-arm64-v8a.apk QuorTV-TV-armeabi-v7a.apk QuorTV-ios-unsigned.ipa QuorTV-macos-universal.dmg QuorTV-macos-universal.zip QuorTV-macos-intel.zip QuorTV-linux-x64.tar.gz QuorTV-windows-x64.zip tvbox-android-bridge.apk; do
             if [ -f "artifacts/$f" ]; then echo "OK   $f"; else echo "MISS $f"; fi
           done
       - name: Prune stale release assets
@@ -425,8 +429,8 @@ jobs:
           QuorTV-TV-arm64-v8a.apk
           QuorTV-TV-armeabi-v7a.apk
           QuorTV-ios-unsigned.ipa
-          QuorTV-macos-arm64.dmg
-          QuorTV-macos-arm64.zip
+          QuorTV-macos-universal.dmg
+          QuorTV-macos-universal.zip
           QuorTV-macos-intel.zip
           QuorTV-linux-x64.tar.gz
           QuorTV-windows-x64.zip
@@ -471,8 +475,8 @@ jobs:
             | QuorTV-TV-arm64-v8a.apk | Android TV（arm64，绝大多数电视盒子） |
             | QuorTV-TV-armeabi-v7a.apk | Android TV（armv7，老机型） |
             | QuorTV-ios-unsigned.ipa | iOS（未签名，需自签或 TrollStore） |
-            | QuorTV-macos-arm64.dmg | macOS Apple Silicon（M 系列）安装包 |
-            | QuorTV-macos-arm64.zip | macOS Apple Silicon 免安装压缩包 |
+            | QuorTV-macos-universal.dmg | macOS 通用安装包（Apple Silicon + Intel） |
+            | QuorTV-macos-universal.zip | macOS 通用免安装压缩包（Apple Silicon + Intel） |
             | QuorTV-macos-intel.zip | macOS Intel（x86_64）压缩包 |
             | QuorTV-linux-x64.tar.gz | Linux x64 |
             | QuorTV-windows-x64.zip | Windows x64 |

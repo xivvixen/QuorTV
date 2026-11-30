@@ -27,8 +27,8 @@ git push origin main --tags
 | `QuorTV-TV-armeabi-v7a.apk` | tv | Android TV（老款 32 位盒子） |
 | `tvbox-android-bridge.apk` | android | ReDroid 加固 JAR 中转 |
 | `QuorTV-ios-unsigned.ipa` | macos | 未签名，TrollStore/自签 |
-| `QuorTV-macos-arm64.zip` | macos | arm64（Apple Silicon）免安装包 |
-| `QuorTV-macos-arm64.dmg` | macos | arm64 安装包 |
+| `QuorTV-macos-universal.zip` | macos | 通用（Apple Silicon + Intel）免安装包 |
+| `QuorTV-macos-universal.dmg` | macos | 通用安装包 |
 | `QuorTV-macos-intel.zip` | macos-intel | x86_64（Intel Mac）免安装包 |
 | `QuorTV-linux-x64.tar.gz` | linux | 解压即用（需 libmpv） |
 | `QuorTV-windows-x64.zip` | windows | 解压即用 |
