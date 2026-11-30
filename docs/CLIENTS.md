@@ -73,7 +73,10 @@ ln -s /Applications dmgroot/Applications
 hdiutil create -volname "QuorTV" -srcfolder dmgroot -ov -format UDZO QuorTV-macos-universal.dmg
 ```
 
-- Flutter 的 macOS 产物是**单架构**（在 Apple Silicon 上就是 arm64）。要 Universal 需分别构建再用 `lipo` 合并，CI 不做 Universal，而是分两个 job：`macos`（`runs-on: macos-15`，arm64）出 `.zip` + `.dmg`，`macos-intel`（`runs-on: macos-15-intel`，x86_64）出 `QuorTV-macos-intel.zip`。
+- GitHub 的 Apple Silicon hosted runner 经常分配不到（报 `The job was not acquired by Runner of type hosted`），因此 macOS 产物改在 **macos-15-intel** 上交叉编译：
+  `ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO flutter build macos --release`，产出通用二进制（`lipo -archs` 实测同时含 `x86_64 arm64`），打包成 `QuorTV-macos-universal.zip` / `.dmg`；
+  另有一个 `macos-intel` job 出纯 Intel 版 `QuorTV-macos-intel.zip`（runs-on: macos-15-intel）。
+- iOS 未签名 ipa 也在同一个 macOS job 里出（Intel 主机可以正常交叉编译 iOS arm64）。
 - 顺带一提：本账号下 `macos-14` 会报 `configuration macos-14-arm64-us-default is not supported`，`macos-13` 排队长到近乎卡死，实测可用的组合就是上面两个。
 - 未签名应用首次启动：右键「打开」，或 `xattr -dr com.apple.quarantine Selene.app`
 
