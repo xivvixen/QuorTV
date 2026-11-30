@@ -164,3 +164,34 @@ tvbox-android-bridge.apk
 ```
 
 文件名与文案的映射在 `web/src/app/api/downloads/route.ts` 的 `ARTIFACT_META`；新增产物记得同步加一条。
+
+## 8. 线路优选（类 OpenClash Smart）
+
+目标是"越用越顺手"：常用的、起播快的线路自动排到前面，不用每次手动挑。
+
+统计口径（客户端与服务端一致）：
+
+```text
+score = 成功率 × 0.45 + 起播速度 × 0.25 + 使用偏好 × 0.20 + 新鲜度 × 0.10
+```
+
+- 成功率：`ok / (ok + fail)`，取详情/首页取址的成功与失败次数
+- 起播速度：`1 - avg(ms) / 8000`（超过 8 秒记 0 分）
+- 使用偏好：`min(1, plays / 10)`
+- 新鲜度：最近一次成功使用距今 7 天内线性衰减
+- 没有任何记录的线路给 0.5，避免新线路永远排在最后
+
+数据放在两处，互不冲突：
+
+| 位置 | 谁写 | 用途 |
+| --- | --- | --- |
+| 客户端 SharedPreferences（TV）/ 本地存储（手机） | 客户端自己 | 离线也能排序，切仓库时自动选分最高的线路 |
+| 服务端 `<dataDir>/line_stats.json` | 源引擎（home/category/detail 耗时）+ 客户端播放上报 | 聚合搜索时的线路并发顺序、跨线路兜底选源 |
+
+接口：
+
+- `GET /api/tvbox/lines/rank` → 全量线路分数（带 `?site=xxx` 查单条）
+- `POST /api/tvbox/lines/record` → `{ site, ok, ms, plays }`，客户端播放成功后上报一次
+
+客户端上报入口：TV 端 `TvboxLibraryService.reportPlay(siteKey, elapsedMs)`（打开影片成功后调用），手机端 `TvboxService.reportPlay(siteKey, ok:, ms:)`（解析惰性播放地址时调用）。上报失败一律静默，不影响播放。
+

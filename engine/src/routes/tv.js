@@ -94,8 +94,23 @@ async function linesRank(req, res, ctx) {
   return { lines: lineStats.snapshot() };
 }
 
+/** 读取并解析 JSON 请求体（引擎的 ctx 不带 body，需要自己收流） */
+function readJsonBody(req) {
+  return new Promise((resolve) => {
+    let raw = '';
+    req.on('data', (chunk) => {
+      raw += chunk;
+      if (raw.length > 1024 * 1024) req.destroy();
+    });
+    req.on('end', () => {
+      try { resolve(JSON.parse(raw || '{}')); } catch (_) { resolve({}); }
+    });
+    req.on('error', () => resolve({}));
+  });
+}
+
 async function linesRecord(req, res, ctx) {
-  const body = ctx.body || {};
+  const body = await readJsonBody(req);
   const site = String(body.site || '');
   if (!site) throw Object.assign(new Error('缺少 site'), { code: 'BAD_REQUEST' });
   lineStats.record(site, {
