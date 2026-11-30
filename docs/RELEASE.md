@@ -61,7 +61,8 @@ iOS 正式签名需要 Apple 开发者账号与证书，工作流默认不做（
 
 | 现象 | 原因 | 处理 |
 |---|---|---|
-| Android 报 `Unsupported class file major version` | runner 默认 JDK 21/25 | 工作流里 `setup-java 17` 并设 `JAVA_HOME` |
+| Android 报 `Unsupported class file major version` | runner 默认 JDK 21/25 | Flutter 端工作流里 `setup-java 17` 并设 `JAVA_HOME` |
+| TV job 46 秒失败、只看到 daemon 栈 | `clients/selene-tv` 的 Gradle 9.3.1 + `gradle-daemon-jvm.properties` 要求 JDK 21，工作流却给 17 | TV job 用 `java-version: "21"`（已修） |
 | Linux 构建 `mimalloc Integrity check failed` | 上游 tar.gz 重新打包导致 MD5 漂移 | 工作流会在 `flutter pub get` 后自动改 pub-cache 里的 MD5 |
 | Windows 产物只有 exe | install prefix 指到 Program Files | 工作流会同时检查两处目录，找不到完整产物就失败 |
 | macOS job 慢 | 首次 `pod install` + Xcode 索引 | 正常，后续有缓存 |

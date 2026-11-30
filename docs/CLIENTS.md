@@ -6,14 +6,16 @@
 |---|---|---|
 | Flutter | **3.38.5** | 与 `clients/*/.dart_tool/version` 对齐 |
 | Dart | 3.10.x | 随 Flutter |
-| JDK | **17** | 只认 `JAVA_HOME`；21/25 会让 Gradle 报 `Unsupported class file major version` |
+| JDK | Flutter 端 **17**，Kotlin TV 端 **21** | Flutter 的 Gradle 插件在 21/25 下会报 `Unsupported class file major version`；`clients/selene-tv` 的 wrapper 是 Gradle 9.3.1 且 `gradle/gradle-daemon-jvm.properties` 指定 daemon JVM **21**，用 17 会在配置阶段直接失败 |
 | Android SDK | API 35 | 含 build-tools、platform-tools |
 | NDK | 27.0.12077973（bridge）/ 29.0.14033849（selene） | 版本写在各自 `build.gradle` |
 | Gradle | 9.3.1（selene-tv 自带 wrapper）/ 8.7（bridge） | selene-tv 用 AGP 9.1，必须 Gradle 9，别用系统 gradle |
 
 ```bash
 export PATH=/opt/flutter/bin:$PATH
-export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
+export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64   # Flutter 客户端
+# Kotlin TV 端用另一个 JDK：
+# export JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64
 flutter --version
 ```
 
