@@ -486,6 +486,8 @@ fun DetailScreen(entry: DetailEntry, onBack: () -> Unit, onGoToSearch: (String) 
     // 播放页覆盖层入口（内存覆盖层，不销毁详情）。launchPlayer 由选集/继续/播放触发。
     var playerLaunch by remember { mutableStateOf<PlayerLaunch?>(null) }
     var playerEverOpened by remember { mutableStateOf(false) }
+    // 离线缓存选集弹窗
+    var cachePickerVisible by remember { mutableStateOf(false) }
     // 退出播放页后把焦点交回主动作按钮（播放页持有焦点，移除后详情页无落点会丢焦）。
     // 等淡出动画(240ms)结束、PlayerScreen 释放焦点后再请求。
     LaunchedEffect(playerLaunch == null) {
@@ -834,6 +836,8 @@ fun DetailScreen(entry: DetailEntry, onBack: () -> Unit, onGoToSearch: (String) 
                                 // 当前源无记录、且本片其他源有可迁移记录时显示「迁移记录」
                                 showMigrate = hasSource && !hasRecord && migrateCandidates.isNotEmpty(),
                                 onMigrate = { migratePickerEverOpened = true; migratePickerVisible = true },
+                                showCache = hasSource,
+                                onCache = { cachePickerVisible = true },
                             )
                             }
                     }
@@ -921,6 +925,32 @@ fun DetailScreen(entry: DetailEntry, onBack: () -> Unit, onGoToSearch: (String) 
                 onDismiss = {
                     state = state.copy(episodePickerVisible = false)
                     // 弹窗里被聚焦的剧集 chip 随之销毁，详情页会丢焦；把焦点交回主操作按钮。
+                    scope.launch {
+                        kotlinx.coroutines.delay(50)
+                        try { primaryFocus.requestFocus() } catch (_: Exception) {}
+                    }
+                },
+            )
+        }
+
+        state.selectedSource?.let { source ->
+            org.moontechlab.selenetv.screen.detail.CachePickerDialog(
+                visible = cachePickerVisible,
+                title = state.heroInfo?.title?.takeIf { it.isNotBlank() } ?: state.entry.title,
+                episodeCount = source.episodes.size,
+                episodesTitles = source.episodesTitles,
+                alreadyCached = org.moontechlab.selenetv.service.OfflineCacheManager.snapshot()
+                    .filter { it.source == source.source && it.vodId == source.id }
+                    .map { it.episodeIndex }
+                    .toSet(),
+                onConfirm = { indexes ->
+                    val added = org.moontechlab.selenetv.service.OfflineCacheManager.enqueue(source, indexes)
+                    org.moontechlab.selenetv.ui.MoonToast.show(
+                        if (added > 0) "已加入离线缓存 " + added + " 集" else "这些集数已在队列中"
+                    )
+                },
+                onDismiss = {
+                    cachePickerVisible = false
                     scope.launch {
                         kotlinx.coroutines.delay(50)
                         try { primaryFocus.requestFocus() } catch (_: Exception) {}

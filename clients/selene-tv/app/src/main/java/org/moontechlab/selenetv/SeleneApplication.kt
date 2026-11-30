@@ -5,6 +5,7 @@ import android.util.Log
 import coil.EventListener
 import org.moontechlab.selenetv.data.local.LocalStore
 import org.moontechlab.selenetv.service.AppDataService
+import org.moontechlab.selenetv.service.OfflineCacheManager
 import org.moontechlab.selenetv.server.RemoteControlServer
 import coil.ImageLoader
 import coil.ImageLoaderFactory
@@ -40,6 +41,8 @@ class SeleneApplication : Application(), ImageLoaderFactory {
         // 初始化 AppDataService
         AppDataService.init(this)
         LocalStore.init(this)
+        // 离线下载：加载索引、按策略清理、拉起调度循环（CACHING 状态会转回 QUEUED 断点续跑）
+        OfflineCacheManager.init(this)
 
         Log.d("SeleneApplication", "Application initialized")
         

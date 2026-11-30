@@ -35,7 +35,7 @@ docker compose logs -f
 | `PORT` | 3001 | 运行期 | Web 端口（容器内） |
 | `USERNAME` | admin | 运行期 | owner 用户名 |
 | `PASSWORD` | - | 运行期 | owner 密码；改完重启容器生效 |
-| `NEXT_PUBLIC_SITE_NAME` | LunaTV | **构建期** | 站点名；改了要 `--build` |
+| `NEXT_PUBLIC_SITE_NAME` | LunaTV-Box | **构建期** | 站点名；改了要 `--build` |
 | `NEXT_PUBLIC_STORAGE_TYPE` | sqlite | **构建期** | `sqlite` / `localstorage` |
 | `TVBOX_DATA_DIR` | /data | 运行期 | 数据目录 |
 | `TVBOX_ENGINE_URL` | http://127.0.0.1:3002 | 运行期 | 引擎地址 |

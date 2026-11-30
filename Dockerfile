@@ -19,7 +19,7 @@ COPY --from=deps /app/web/node_modules ./node_modules
 COPY web/ ./
 # NEXT_PUBLIC_* 会被内联进前端产物，必须在 build 阶段给
 ARG NEXT_PUBLIC_STORAGE_TYPE=sqlite
-ARG NEXT_PUBLIC_SITE_NAME=LunaTV
+ARG NEXT_PUBLIC_SITE_NAME=LunaTV-Box
 ENV NEXT_PUBLIC_STORAGE_TYPE=${NEXT_PUBLIC_STORAGE_TYPE} \
     NEXT_PUBLIC_SITE_NAME=${NEXT_PUBLIC_SITE_NAME} \
     NODE_ENV=production \

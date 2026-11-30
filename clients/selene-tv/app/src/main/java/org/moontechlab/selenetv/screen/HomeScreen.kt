@@ -26,9 +26,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavDestination.Companion.hasRoute
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
+import org.moontechlab.selenetv.data.cache.CacheEntry
 import org.moontechlab.selenetv.model.AggregatedSearchResult
+import org.moontechlab.selenetv.model.SearchResult
 import org.moontechlab.selenetv.model.VideoInfo
+import org.moontechlab.selenetv.screen.detail.sourceKey
 import org.moontechlab.selenetv.screen.player.LivePlayerScreen
+import org.moontechlab.selenetv.screen.player.PlayerLaunch
+import org.moontechlab.selenetv.screen.player.PlayerScreen
 import org.moontechlab.selenetv.screen.tab.*
 import org.moontechlab.selenetv.ui.AnimatedTabContent
 import org.moontechlab.selenetv.ui.TabSwitcher
@@ -47,6 +52,9 @@ fun HomeScreen(navController: androidx.navigation.NavController) {
     var detailEntry by remember { mutableStateOf<DetailEntry?>(null) }
 
     var liveLaunch by remember { mutableStateOf<org.moontechlab.selenetv.screen.player.LiveLaunch?>(null) }
+
+    // 离线缓存条目直接播放（本地文件，走后端播放器）
+    var offlinePlay by remember { mutableStateOf<CacheEntry?>(null) }
 
     // 详情关闭后把焦点确定性还原到来源卡片
     val detailReturn = remember { DetailReturnFocusState() }
@@ -84,6 +92,7 @@ fun HomeScreen(navController: androidx.navigation.NavController) {
     val animeCategoryFocusRequester = remember { FocusRequester() }
     val showCategoryFocusRequester = remember { FocusRequester() }
     val liveFocusRequester = remember { FocusRequester() }
+    val downloadsFocusRequester = remember { FocusRequester() }
     val settingsFocusRequester = remember { FocusRequester() }
     
     // TabSwitcher 的 FocusRequester
@@ -228,6 +237,7 @@ fun HomeScreen(navController: androidx.navigation.NavController) {
                             "anime" -> animeCategoryFocusRequester.requestFocus()
                             "show" -> showCategoryFocusRequester.requestFocus()
                             "live" -> liveFocusRequester.requestFocus()
+                            "downloads" -> downloadsFocusRequester.requestFocus()
                             "settings" -> settingsFocusRequester.requestFocus()
                         }
                     },
@@ -286,6 +296,11 @@ fun HomeScreen(navController: androidx.navigation.NavController) {
                     scrollState = scrollState,
                     onChannelClick = { liveLaunch = it },
                 )
+                "downloads" -> DownloadsTab(
+                    focusRequester = downloadsFocusRequester,
+                    scrollState = scrollState,
+                    onPlay = { offlinePlay = it },
+                )
                 "settings" -> key(homeRefreshKey) {
                     SettingsTab(
                         focusRequester = settingsFocusRequester,
@@ -337,6 +352,40 @@ fun HomeScreen(navController: androidx.navigation.NavController) {
         ) {
             retainedLiveLaunch.value?.let { launch ->
                 LivePlayerScreen(launch = launch, onExit = { liveLaunch = null })
+            }
+        }
+
+        // 离线缓存播放：与详情页一致用 Dialog 建独立焦点域，播放器会自行处理返回键
+        offlinePlay?.let { entry ->
+            val localSrc = remember(entry.id) {
+                SearchResult(
+                    id = entry.vodId,
+                    title = entry.title,
+                    poster = entry.poster,
+                    episodes = listOf(entry.localPath),
+                    episodesTitles = listOf(entry.episodeTitle),
+                    source = entry.source,
+                    sourceName = entry.sourceName,
+                )
+            }
+            androidx.compose.ui.window.Dialog(
+                onDismissRequest = { offlinePlay = null },
+                properties = androidx.compose.ui.window.DialogProperties(
+                    usePlatformDefaultWidth = false,
+                    dismissOnBackPress = false,
+                    dismissOnClickOutside = false,
+                ),
+            ) {
+                PlayerScreen(
+                    launch = PlayerLaunch(
+                        title = entry.title,
+                        heroInfo = null,
+                        sources = listOf(localSrc),
+                        selectedSourceKey = sourceKey(localSrc),
+                        episodeIndex = 0,
+                    ),
+                    onExit = { offlinePlay = null },
+                )
             }
         }
     }

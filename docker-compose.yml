@@ -8,7 +8,7 @@ services:
       context: .
       args:
         NEXT_PUBLIC_STORAGE_TYPE: sqlite
-        NEXT_PUBLIC_SITE_NAME: ${SITE_NAME:-LunaTV}
+        NEXT_PUBLIC_SITE_NAME: ${SITE_NAME:-LunaTV-Box}
     image: ghcr.io/xivvixen/lunatv-box:latest
     container_name: lunatv-box
     restart: unless-stopped
@@ -18,7 +18,7 @@ services:
       USERNAME: ${ADMIN_USERNAME:-admin}
       PASSWORD: ${ADMIN_PASSWORD:-admin123}
       NEXT_PUBLIC_STORAGE_TYPE: sqlite
-      NEXT_PUBLIC_SITE_NAME: ${SITE_NAME:-LunaTV}
+      NEXT_PUBLIC_SITE_NAME: ${SITE_NAME:-LunaTV-Box}
       TVBOX_DATA_DIR: /data
     volumes:
       # 源包 / 订阅 / SQLite / 第三方登录态都落在这里，备份只备份这个目录

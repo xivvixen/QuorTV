@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.PlayArrow
@@ -86,6 +87,9 @@ fun DetailActionButtons(
     // 当前源无播放记录、但其他源有可迁移记录时显示「迁移记录」。点击打开记录选择弹窗。
     showMigrate: Boolean = false,
     onMigrate: () -> Unit = {},
+    // 离线缓存（下载）入口：仅在当前源有集数时显示
+    showCache: Boolean = false,
+    onCache: () -> Unit = {},
     // 详情 hero 已出但播放源仍在解析：无任何动作按钮可承接焦点。此时在主按钮槽位放一个等高的
     // 加载占位胶囊（承接 primaryFocus），既给焦点落点/明确反馈，又预留行高，源就绪后原位替换、零跳变。
     sourcesLoading: Boolean = false,
@@ -127,6 +131,13 @@ fun DetailActionButtons(
                 text = "迁移记录",
                 icon = Icons.Default.SwapHoriz,
                 onClick = onMigrate,
+            )
+        }
+        if (showCache) {
+            PillActionButton(
+                text = "离线缓存",
+                icon = Icons.Default.Download,
+                onClick = onCache,
             )
         }
         if (showDelete) {

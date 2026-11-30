@@ -41,6 +41,7 @@ chmod +x gradlew
 - TV 版靠 leanback launcher 出现在电视桌面；校验：`aapt2 dump xmltree app-arm64-v8a-release.apk --file AndroidManifest.xml | grep -i leanback`
 - **签名**：仓库提交了 `clients/selene-tv/key.jks` + `key.properties`（口令 `lunatv2024`，公开构建密钥），保证每次 CI 产物签名一致、可直接覆盖升级；要换成自己的，替换这两个文件即可
 - **与官方 Selene-TV 冲突**：applicationId 相同但签名不同，装机前先卸载官方版
+- **TV 端离线缓存**：详情页 →「离线缓存」多选集数入队（已缓存集自动标记且不重复入队）；首页「下载」tab 查看进度、暂停/继续/重试/删除、直接播放本地文件；「缓存设置」可调并发数（1-4）、保留天数（7/14/30/90）、单机容量上限（2/4/8/16 GB）与启动自动清理。HLS 支持主列表选最高码率、`#EXT-X-KEY` AES-128 解密、`#EXT-X-MAP` 初始化段与断点续传，直链走流式写盘。缓存文件在应用私有目录 `filesDir/offline/<id>/`，卸载即清
 
 ## 2. iOS（未签名）
 

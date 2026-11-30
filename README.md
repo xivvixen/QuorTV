@@ -39,6 +39,7 @@ LunaTV-Box 把三件事装进一个仓库：
 - 管理后台：片源 / 订阅 / 直播源 / 分类 / 用户 / 数据导入导出 / 客户端下载
 - PWA：可安装到桌面与手机主屏
 - 多端客户端：同一套 API，首次启动填服务器地址即可
+- 离线缓存（TV 端）：详情页「离线缓存」选集入队，支持 m3u8/HLS（AES-128 解密）与直链下载、断点续传、并发数/保留天数/容量上限设置，未下完可暂停继续，下载页可直接播放本地文件
 
 ---
 
@@ -105,7 +106,7 @@ docker run -d --name lunatv-box \
 |---|---|---|
 | `PORT` | `3001` | Web 对外端口（容器内） |
 | `USERNAME` / `PASSWORD` | `admin` / - | 首次启动自动创建的 owner 账号 |
-| `NEXT_PUBLIC_SITE_NAME` | `LunaTV` | 站点名，写入 PWA manifest 与标题（**构建期**生效） |
+| `NEXT_PUBLIC_SITE_NAME` | `LunaTV-Box` | 站点名，写入 PWA manifest 与标题（**构建期**生效） |
 | `NEXT_PUBLIC_STORAGE_TYPE` | `sqlite` | `sqlite` 或 `localstorage`（单机试用） |
 | `TVBOX_DATA_DIR` | `/data` | 数据目录 |
 | `TVBOX_ENGINE_URL` | `http://127.0.0.1:3002` | 引擎地址 |
@@ -171,7 +172,7 @@ cd web
 pnpm install
 cat > .env.local <<'EOF'
 NEXT_PUBLIC_STORAGE_TYPE=sqlite
-NEXT_PUBLIC_SITE_NAME=LunaTV
+NEXT_PUBLIC_SITE_NAME=LunaTV-Box
 USERNAME=admin
 PASSWORD=change-me
 TVBOX_ENGINE_URL=http://127.0.0.1:3002
