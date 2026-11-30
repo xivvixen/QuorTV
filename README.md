@@ -1,4 +1,4 @@
-# QuorTV
+# <img src="docs/assets/icon.png" width="72" align="top" /> QuorTV
 
 > 自建影视聚合后端 + 全平台客户端的一体化「空壳」项目。
 > Web 管理后台、TVBox 源引擎、Flutter 客户端、Docker 一键部署、GitHub Actions 自动发版。
