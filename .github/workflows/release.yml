@@ -251,7 +251,7 @@ jobs:
     name: macos arm64 (app + dmg + ios)
     needs: meta
     # macos-14 在本账号下报 "configuration not supported"；macos-15 实测 arm64 + macOS 15.8 可用
-    runs-on: macos-15
+    runs-on: macos-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
