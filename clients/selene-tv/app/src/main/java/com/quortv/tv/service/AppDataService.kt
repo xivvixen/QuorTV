@@ -178,7 +178,7 @@ object AppDataService {
         normalizeServerUrl(prefs.getString(KEY_SERVER_URL, null))
     }
 
-    /** 老版本可能只存了 "192.168.0.6:3001"（没有协议），这里统一补 http://，避免 URL() 解析失败 */
+    /** 老版本可能只存了 "192.168.1.10:3001"（没有协议），这里统一补 http://，避免 URL() 解析失败 */
     private fun normalizeServerUrl(raw: String?): String? {
         val value = raw?.trim().orEmpty()
         if (value.isEmpty()) return null
