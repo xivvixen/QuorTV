@@ -276,6 +276,14 @@ fun PlayerScreen(launch: PlayerLaunch, onExit: () -> Unit, modifier: Modifier = 
     fun playEpisode(index: Int, startMs: Long) {
         val src = launch.sources.firstOrNull { sourceKey(it) == currentSourceKey } ?: launch.selectedSource
         val raw = src?.episodes?.getOrNull(index) ?: return
+        // 已离线缓存完成 → 直接放本地文件，免流量、免源站不稳
+        val cached = src?.let {
+            org.moontechlab.selenetv.service.OfflineCacheManager.localPathOf(it.source, it.id, index)
+        }
+        if (!cached.isNullOrEmpty()) {
+            controller.load(cached, startMs)
+            return
+        }
         scope.launch {
             val proxy = org.moontechlab.selenetv.service.AppDataService.getM3u8ProxyUrl()
             controller.load(PlayProgress.buildPlayUrl(raw, proxy), startMs)
