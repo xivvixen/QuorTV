@@ -67,7 +67,7 @@ fun DownloadsTab(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(scrollState)
-            .padding(horizontal = 48.dp, vertical = 32.dp),
+            .padding(start = 48.dp, end = 48.dp, top = 96.dp, bottom = 32.dp),
     ) {
         Text(
             text = "离线下载",
