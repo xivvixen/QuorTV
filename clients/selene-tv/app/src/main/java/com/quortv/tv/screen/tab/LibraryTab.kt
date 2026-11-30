@@ -3,11 +3,16 @@ package com.quortv.tv.screen.tab
 import android.util.Log
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -25,7 +30,13 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -46,6 +57,7 @@ private const val TAG = "LibraryTab"
 private const val ALL_KEY = "__all__"
 private const val RECOMMEND_KEY = "__recommend__"
 private const val REFRESH_KEY = "__refresh__"
+private const val RANK_KEY = "__rank__"
 
 /**
  * 片库页的游走状态：切到别的 tab、进详情再返回时用来恢复「仓库 / 线路 / 分类」，
@@ -103,6 +115,7 @@ fun LibraryTab(
     var isOpening by remember { mutableStateOf(false) }
     var isRefreshing by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var showRank by remember { mutableStateOf(false) }
 
     val contentFocusRequester = remember { FocusRequester() }
     val subRepoFocusRequester = remember { FocusRequester() }
@@ -426,6 +439,7 @@ fun LibraryTab(
     val repoOptions = remember(repos, isRefreshing) {
         buildList {
             add(FilterOption(REFRESH_KEY, if (isRefreshing) "刷新中…" else "⟳ 刷新"))
+            add(FilterOption(RANK_KEY, "📊 线路排行"))
             add(FilterOption(ALL_KEY, "全部仓库"))
             repos.forEach { add(FilterOption(it.id, it.name)) }
         }
@@ -516,6 +530,8 @@ fun LibraryTab(
                                 if (key == REFRESH_KEY) {
                                     loadReposAndSites(forceRefresh = true)
                                     MoonToast.show("正在刷新片库…")
+                                } else if (key == RANK_KEY) {
+                                    showRank = true
                                 } else {
                                     rootRepoId = key
                                     subRepoId = ALL_KEY
@@ -635,4 +651,63 @@ fun LibraryTab(
             }
         },
     )
+
+    // 线路排行：当前仓库内按健康分（成功率/取址速度/偏好/新鲜度）排序，纯本地统计
+    if (showRank) {
+        val ranked = filteredSites()
+            .map { it to TvboxLibraryService.healthOf(it.key) }
+            .sortedByDescending { it.second.score }
+            .take(12)
+        Dialog(onDismissRequest = { showRank = false }) {
+            Column(
+                modifier = Modifier
+                    .width(620.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(Color(0xFF161616))
+                    .padding(24.dp),
+            ) {
+                androidx.tv.material3.Text(
+                    text = "线路排行（本机统计）",
+                    color = Color.White,
+                    fontSize = 20.sp,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                )
+                androidx.tv.material3.Text(
+                    text = "成功率 45% · 取址速度 25% · 使用偏好 20% · 新鲜度 10%",
+                    color = Color(0xFF9E9E9E),
+                    fontSize = 12.sp,
+                )
+                androidx.compose.foundation.layout.Spacer(Modifier.height(14.dp))
+                if (ranked.isEmpty()) {
+                    androidx.tv.material3.Text(text = "暂无线路记录", color = Color(0xFF9E9E9E), fontSize = 14.sp)
+                }
+                ranked.forEachIndexed { i, (site, h) ->
+                    androidx.compose.foundation.layout.Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                    ) {
+                        androidx.tv.material3.Text(
+                            text = (i + 1).toString() + ". " + site.name,
+                            color = Color.White,
+                            fontSize = 14.sp,
+                            modifier = Modifier.weight(1f),
+                        )
+                        androidx.tv.material3.Text(
+                            text = "成功 " + (h.successRate * 100).toInt() + "% · " +
+                                (if (h.avgMs > 0) h.avgMs.toString() + "ms" else "-") + " · " +
+                                String.format("%.2f", h.score),
+                            color = Color(0xFF9E9E9E),
+                            fontSize = 12.sp,
+                        )
+                    }
+                }
+                androidx.compose.foundation.layout.Spacer(Modifier.height(16.dp))
+                androidx.tv.material3.Text(
+                    text = "按返回键关闭",
+                    color = Color(0xFF6E6E6E),
+                    fontSize = 12.sp,
+                )
+            }
+        }
+    }
 }

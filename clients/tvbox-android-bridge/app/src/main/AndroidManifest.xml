@@ -11,7 +11,9 @@
     <application
         android:name=".BridgeApp"
         android:allowBackup="false"
-        android:label="TVBox Android Bridge"
+        android:label="QuorTV Bridge"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
         android:usesCleartextTraffic="true"
         android:networkSecurityConfig="@xml/network_security_config">
         <activity

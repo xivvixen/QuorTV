@@ -15,6 +15,7 @@ object OfflineCacheSettings {
     private const val KEY_MAX_TOTAL_MB = "max_total_mb"
     private const val KEY_AUTO_CLEAN_DAYS = "auto_clean_days"
     private const val KEY_CLEAN_ON_START = "clean_on_start"
+    private const val KEY_PRELOAD_NEXT = "preload_next_enabled"
 
     const val MIN_CONCURRENCY = 1
     const val MAX_CONCURRENCY = 4
@@ -40,4 +41,8 @@ object OfflineCacheSettings {
 
     fun cleanOnStart(): Boolean = prefs.getBoolean(KEY_CLEAN_ON_START, true)
     fun setCleanOnStart(v: Boolean) = prefs.edit().putBoolean(KEY_CLEAN_ON_START, v).apply()
+
+    /** 播放时自动预缓存下一集（默认开启，与手机端 preload_next_enabled 一致） */
+    fun preloadNextEnabled(): Boolean = prefs.getBoolean(KEY_PRELOAD_NEXT, true)
+    fun setPreloadNextEnabled(v: Boolean) = prefs.edit().putBoolean(KEY_PRELOAD_NEXT, v).apply()
 }

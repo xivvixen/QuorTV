@@ -2,6 +2,7 @@
 'use client';
 
 import {
+  Activity,
   ChevronLeft,
   ChevronRight,
   Compass,
@@ -71,6 +72,9 @@ export default function SourcesPage() {
   const [sites, setSites] = useState<SiteItem[]>([]);
   const [activeSiteKey, setActiveSiteKey] = useState<string>('');
   const [hasQuark, setHasQuark] = useState(false);
+  const [rankOpen, setRankOpen] = useState(false);
+  const [rankRows, setRankRows] = useState<any[]>([]);
+  const [rankNames, setRankNames] = useState<Record<string, string>>({});
 
   const [loadingRepos, setLoadingRepos] = useState(true);
   const [loadingVod, setLoadingVod] = useState(false);
@@ -389,6 +393,30 @@ export default function SourcesPage() {
     return norm;
   };
 
+  const openRank = useCallback(async () => {
+    setRankOpen(true);
+    try {
+      const [r, sRes] = await Promise.all([
+        fetch('/api/tvbox/lines/rank', { cache: 'no-store' }),
+        fetch('/api/tvbox/sites?enabled=1', { cache: 'no-store' }),
+      ]);
+      const j = await r.json();
+      setRankRows(Array.isArray(j?.data?.lines) ? j.data.lines : []);
+      const sJson = await sRes.json().catch(() => null);
+      const map: Record<string, string> = {};
+      const siteList = sJson?.ok && Array.isArray(sJson.data) ? sJson.data : [];
+      for (const it of siteList) {
+        if (it?.key) map[String(it.key)] = String(it.name || it.key);
+      }
+      setRankNames(map);
+    } catch {
+      setRankRows([]);
+    }
+  }, []);
+
+  const siteDisplayName = (key: string) =>
+    rankNames[key] || sites.find((s) => s.key === key)?.name || key;
+
   const openVod = (v: VodItem) => {
     router.push(
       `/play?source=${encodeURIComponent(`tvbox:${activeSiteKey}`)}&id=${encodeURIComponent(v.vod_id)}&title=${encodeURIComponent(v.vod_name)}`
@@ -425,6 +453,15 @@ export default function SourcesPage() {
                 </button>
               </form>
             )}
+            <button
+              type='button'
+              onClick={openRank}
+              className='inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-full bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-200'
+              title='线路排行（本机统计）'
+            >
+              <Activity className='w-3.5 h-3.5' />
+              线路排行
+            </button>
             <Link
               href='/admin'
               className='inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-full bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-200'
@@ -434,6 +471,53 @@ export default function SourcesPage() {
             </Link>
           </div>
         </div>
+
+        {/* 线路排行（服务端 line_stats 统计） */}
+        {rankOpen && (
+          <div
+            className='fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4'
+            onClick={() => setRankOpen(false)}
+          >
+            <div
+              className='max-h-[70vh] w-full max-w-md space-y-3 overflow-auto rounded-2xl bg-white p-5 dark:bg-gray-900'
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className='flex items-center justify-between'>
+                <h3 className='text-base font-semibold text-gray-900 dark:text-gray-100'>
+                  线路排行（服务端统计）
+                </h3>
+                <button
+                  type='button'
+                  onClick={() => setRankOpen(false)}
+                  className='text-xs text-gray-500 hover:text-gray-700 dark:hover:text-gray-300'
+                >
+                  关闭
+                </button>
+              </div>
+              <p className='text-[11px] text-gray-500 dark:text-gray-400'>
+                成功率 45% · 取址速度 25% · 使用偏好 20% · 新鲜度 10%
+              </p>
+              {rankRows.length === 0 ? (
+                <p className='text-sm text-gray-500 dark:text-gray-400'>
+                  暂无统计，先去播几部片就会开始累计。
+                </p>
+              ) : (
+                rankRows.slice(0, 15).map((r: any, i: number) => (
+                  <div key={r?.site || i} className='flex items-center gap-2 text-xs'>
+                    <span className='w-5 font-bold text-green-500'>{i + 1}</span>
+                    <span className='flex-1 truncate text-gray-800 dark:text-gray-200'>
+                      {siteDisplayName(String(r?.site || ''))}
+                    </span>
+                    <span className='text-gray-500 dark:text-gray-400'>
+                      {Math.round(Number(r?.success_rate ?? 0) * 100)}% · {Number(r?.avg_ms ?? 0)}ms · 播
+                      {Number(r?.plays ?? 0)} · {Number(r?.score ?? 0).toFixed(2)}
+                    </span>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        )}
 
         {/* 空壳状态引导 */}
         {!loadingRepos && repos.length === 0 && !hasQuark && (

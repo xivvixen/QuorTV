@@ -341,6 +341,82 @@ class _SourcesScreenState extends State<SourcesScreen> {
     }
   }
 
+  /// 线路排行：服务端统计综合分（成功率 45% / 取址速度 25% / 偏好 20% / 新鲜度 10%）
+  Future<void> _showLineRank(bool isDark) async {
+    final rows = await TvboxService.getLineRank();
+    if (!mounted) return;
+    final nameOf = <String, String>{};
+    for (final s in _allSites) {
+      nameOf[s.key] = s.name;
+    }
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: isDark ? const Color(0xFF1E1E1E) : Colors.white,
+        title: Text(
+          '线路排行（服务端统计）',
+          style: FontUtils.poppins(fontWeight: FontWeight.w600, fontSize: 18),
+        ),
+        content: SizedBox(
+          width: 460,
+          child: rows.isEmpty
+              ? const Text('暂无统计，先去播几部片就会开始累计。')
+              : ListView.builder(
+                  shrinkWrap: true,
+                  itemCount: rows.length > 20 ? 20 : rows.length,
+                  itemBuilder: (c, i) {
+                    final r = rows[i];
+                    final key = (r['site'] ?? '').toString();
+                    final name = nameOf[key] ?? key;
+                    final rate = ((r['success_rate'] as num?)?.toDouble() ?? 0) * 100;
+                    final ms = (r['avg_ms'] as num?)?.toInt() ?? 0;
+                    final score = (r['score'] as num?)?.toDouble() ?? 0;
+                    final plays = (r['plays'] as num?)?.toInt() ?? 0;
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 5),
+                      child: Row(
+                        children: [
+                          SizedBox(
+                            width: 26,
+                            child: Text(
+                              '${i + 1}',
+                              style: FontUtils.poppins(
+                                fontWeight: FontWeight.w700,
+                                color: _accent,
+                              ),
+                            ),
+                          ),
+                          Expanded(
+                            child: Text(
+                              name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 13),
+                            ),
+                          ),
+                          Text(
+                            '${rate.toStringAsFixed(0)}% · ${ms}ms · 播$plays · ${score.toStringAsFixed(2)}',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: isDark ? Colors.grey[400] : Colors.grey[600],
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('关闭'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _showImportDialog(bool isDark) async {
     final urlCtrl = TextEditingController();
     final nameCtrl = TextEditingController();
@@ -537,6 +613,15 @@ class _SourcesScreenState extends State<SourcesScreen> {
                     color: isDark ? Colors.white : const Color(0xFF2C3E50),
                   ),
                 ),
+              ),
+              IconButton(
+                onPressed: () => _showLineRank(isDark),
+                icon: Icon(
+                  Icons.speed,
+                  size: 20,
+                  color: isDark ? Colors.grey[300] : Colors.grey[700],
+                ),
+                tooltip: '线路排行',
               ),
               IconButton(
                 onPressed: _loadingRepos

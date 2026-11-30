@@ -17,6 +17,9 @@ const { resolveDataDir } = require('../lib/db');
 
 const HOME_TTL_MS = 5 * 60 * 1000;
 const CATEGORY_TTL_MS = 3 * 60 * 1000;
+// 详情（不含播放地址解析）短缓存：同一影片反复点进点出不再打上游；
+// 直链本身由 /play 实时解析，所以这里缓存 90s 不会拿到过期地址。
+const DETAIL_TTL_MS = 90 * 1000;
 
 function getSiteOrVirtual(ctx, key) {
   if (key === 'builtin_quark' && PA.getCookie('quark')) {
@@ -198,7 +201,13 @@ async function detail(req, res, ctx) {
   const id = String(ctx.query.id || ctx.query.ids || ctx.query.vod_id || '');
   if (!key || !id) throw Object.assign(new Error('缺少 site 或 id 参数'), { code: 'BAD_REQUEST' });
   const site = getSiteOrVirtual(ctx, key);
-  return await resolveDetailInternal(ctx, site, id);
+  const noCache = ctx.query.nocache === '1' || ctx.query.refresh === '1';
+  if (noCache) return await resolveDetailInternal(ctx, site, id);
+  return await responseCache.wrap(
+    'detail:' + site.key + ':' + id,
+    DETAIL_TTL_MS,
+    () => resolveDetailInternal(ctx, site, id)
+  );
 }
 
 async function tryPanEngines(rawUrl, siteKey, id, chosenFlag, epIdx, avail, epName) {

@@ -272,6 +272,16 @@ fun PlayerScreen(launch: PlayerLaunch, onExit: () -> Unit, modifier: Modifier = 
         return if (rec.index - 1 == index) rec.playTime * 1000 else 0L
     }
 
+    /** 播这一集的同时把下一集缓存到本地，切集时零等待（对齐手机端 NextEpisodePreloader）。 */
+    fun preloadNext(src: com.quortv.tv.model.SearchResult?, index: Int) {
+        val s = src ?: return
+        scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                com.quortv.tv.service.OfflineCacheManager.preloadNextEpisode(s, index + 1)
+            }
+        }
+    }
+
     // 载入指定集；startMs 为续播位置（切集默认 0，进入时用 launch.startPositionMs）
     fun playEpisode(index: Int, startMs: Long) {
         val src = launch.sources.firstOrNull { sourceKey(it) == currentSourceKey } ?: launch.selectedSource
@@ -282,11 +292,13 @@ fun PlayerScreen(launch: PlayerLaunch, onExit: () -> Unit, modifier: Modifier = 
         }
         if (!cached.isNullOrEmpty()) {
             controller.load(cached, startMs)
+            preloadNext(src, index)
             return
         }
         scope.launch {
             val proxy = com.quortv.tv.service.AppDataService.getM3u8ProxyUrl()
             controller.load(PlayProgress.buildPlayUrl(raw, proxy), startMs)
+            preloadNext(src, index)
         }
     }
 

@@ -503,6 +503,32 @@ class TvboxService {
     return norm;
   }
 
+  /// 线路排行：服务端 line_stats 统计（成功率/取址速度/使用偏好/新鲜度加权），按综合分降序
+  static Future<List<Map<String, dynamic>>> getLineRank() async {
+    try {
+      final resp = await ApiService.get<dynamic>(
+        '/api/tvbox/lines/rank',
+        fromJson: (dynamic raw) {
+          final body = raw is Map ? raw : const {};
+          final inner = body['data'];
+          final lines = inner is Map ? inner['lines'] : null;
+          if (lines is List) {
+            return lines
+                .whereType<Map>()
+                .map((e) => Map<String, dynamic>.from(e))
+                .toList();
+          }
+          return <Map<String, dynamic>>[];
+        },
+      );
+      final data = resp.data;
+      if (!resp.success || data is! List) return const [];
+      return data.cast<Map<String, dynamic>>();
+    } catch (_) {
+      return const [];
+    }
+  }
+
   /// 调用后端 `/api/tvbox/probe-stream` 快速检测延迟、速率与真实分辨率
   static Future<Map<String, dynamic>?> probeStream({
     String? siteKey,

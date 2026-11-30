@@ -4,7 +4,9 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -21,6 +23,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.*
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Devices
 import androidx.compose.ui.tooling.preview.Preview
@@ -86,6 +90,23 @@ fun TabSwitcher(
     
     // 当前聚焦的标签 ID（用于自动切换逻辑）
     var focusedTabId by remember { mutableStateOf<String?>(null) }
+
+    // 顶栏横向滚动：窄屏（720 宽）时不再把文字挤到折行，而是让标签条跟着焦点滚动
+    val tabScroll = rememberScrollState()
+    val tabBounds = remember { mutableStateMapOf<Int, Pair<Float, Float>>() }
+    LaunchedEffect(focusedTabId) {
+        val idx = tabs.indexOfFirst { it.id == focusedTabId }
+        if (idx < 0) return@LaunchedEffect
+        val b = tabBounds[idx] ?: return@LaunchedEffect
+        val viewport = tabScroll.viewportSize
+        if (viewport <= 0) return@LaunchedEffect
+        val left = b.first - tabScroll.value
+        val right = left + b.second
+        when {
+            left < 0f -> tabScroll.animateScrollTo(b.first.toInt().coerceAtLeast(0))
+            right > viewport -> tabScroll.animateScrollTo((b.first + b.second - viewport).toInt().coerceAtLeast(0))
+        }
+    }
     
     // TabSwitcher 是否有任何焦点（任何 tab 被聚焦）
     val hasAnyFocus = focusedTabId != null
@@ -153,11 +174,15 @@ fun TabSwitcher(
                     wasFocused = focusState.hasFocus
                 }
                 .focusGroup()
-                .focusRestorer(selectedTabFocusRequester),
+                .focusRestorer(selectedTabFocusRequester)
+                .horizontalScroll(tabScroll),
             horizontalArrangement = Arrangement.spacedBy(0.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             tabs.forEachIndexed { index, tab ->
+                Box(Modifier.onGloballyPositioned { coords ->
+                    tabBounds[index] = coords.positionInParent().x to coords.size.width.toFloat()
+                }) {
                 TabButton(
                     tab = tab,
                     isSelected = tab.id == selectedTabId,
@@ -182,6 +207,7 @@ fun TabSwitcher(
                         }
                     }
                 )
+                }
             }
         }
     }

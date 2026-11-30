@@ -86,13 +86,30 @@ object OfflineCacheManager {
         stat.availableBytes / (1024L * 1024L)
     }.getOrDefault(0L)
 
+    /**
+     * 智能预缓存下一集：播放第 i 集时后台把第 i+1 集下到本地（对齐手机端 selene 的
+     * NextEpisodePreloader）。命中已有条目（排队/进行中/已完成）就不重复入队。
+     */
+    fun preloadNextEpisode(source: SearchResult, index: Int): Boolean {
+        if (!started) return false
+        if (!OfflineCacheSettings.preloadNextEnabled()) return false
+        if (index < 0 || index >= source.episodes.size) return false
+        if (find(source.source, source.id, index) != null) return false
+        return enqueue(source, setOf(index), auto = true) > 0
+    }
+
     // ==================== 入队 ====================
 
     /**
      * 批量入队某源的全部选中集（按集数升序执行）。
      * 返回实际新增条数（已存在或越界的跳过）。
      */
-    fun enqueue(source: SearchResult, indexes: Set<Int>, titleOverride: String? = null): Int {
+    fun enqueue(
+        source: SearchResult,
+        indexes: Set<Int>,
+        titleOverride: String? = null,
+        auto: Boolean = false,
+    ): Int {
         if (!started) return 0
         val now = System.currentTimeMillis()
         val title = titleOverride?.takeIf { it.isNotBlank() } ?: source.title
@@ -116,6 +133,7 @@ object OfflineCacheManager {
                 sourceName = source.sourceName,
                 poster = source.poster,
                 url = source.episodes[idx],
+                auto = auto,
                 createdAt = now,
                 updatedAt = now,
             )

@@ -274,6 +274,18 @@ fun DownloadsTab(
                 OfflineCacheSettings.setMaxTotalMb(it)
                 settingsTick++
             }
+            var preloadNext by remember {
+                mutableIntStateOf(if (OfflineCacheSettings.preloadNextEnabled()) 1 else 0)
+            }
+            ChoiceRow(
+                label = "播放时预缓存下一集",
+                value = if (preloadNext == 1) "开启" else "关闭",
+                options = listOf("开启" to 1, "关闭" to 0),
+            ) {
+                preloadNext = it
+                OfflineCacheSettings.setPreloadNextEnabled(it == 1)
+                settingsTick++
+            }
             Spacer(Modifier.height(12.dp))
             DialogButton(text = "关闭", onClick = close, modifier = Modifier.fillMaxWidth())
         }
@@ -341,7 +353,7 @@ private fun DownloadRow(
                 )
                 Spacer(Modifier.width(10.dp))
                 Text(
-                    text = entry.episodeTitle,
+                    text = (if (entry.auto) "预缓存 · " else "") + entry.episodeTitle,
                     fontSize = 13.sp,
                     color = TextDim,
                     maxLines = 1,

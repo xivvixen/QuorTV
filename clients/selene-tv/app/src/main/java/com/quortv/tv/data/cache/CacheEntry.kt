@@ -29,6 +29,8 @@ data class CacheEntry(
     /** 完成后指向本地文件（video.ts / video.mp4） */
     val localPath: String = "",
     val error: String = "",
+    /** true = 播放时自动预缓存的下一集（不是用户手动选择的离线下载） */
+    val auto: Boolean = false,
     val createdAt: Long = 0L,
     val updatedAt: Long = 0L,
 ) {

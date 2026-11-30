@@ -198,3 +198,24 @@ score = 成功率 × 0.45 + 起播速度 × 0.25 + 使用偏好 × 0.20 + 新鲜
 
 客户端上报入口：TV 端 `TvboxLibraryService.reportPlay(siteKey, elapsedMs)`（打开影片成功后调用），手机端 `TvboxService.reportPlay(siteKey, ok:, ms:)`（解析惰性播放地址时调用）。上报失败一律静默，不影响播放。
 
+### 排行入口（三端一致）
+
+| 端 | 入口 | 数据来源 |
+| --- | --- | --- |
+| TV | 片库 → 仓库行「📊 线路排行」 | 本地 `TvboxLibraryService.healthOf()`，按当前仓库内线路排序 |
+| 手机 | 片库头部 ⏱ 图标 | 服务端 `GET /api/tvbox/lines/rank` |
+| Web | `/sources` 顶部「线路排行」按钮 | 同服务端接口，弹层显示成功率 / 平均取址耗时 / 播放次数 / 综合分 |
+
+### 详情缓存
+
+引擎对 `/detail` 做 90 秒内存缓存（`DETAIL_TTL_MS`），首页 5 分钟、分类 3 分钟；任一端带 `?nocache=1` 或 `?refresh=1` 可绕过。同一部片重复点开不再重复取源站的详情页。
+
+### 本地冒烟脚本
+
+```bash
+# Web(3001) + 引擎(3002) 已启动时
+PASSWORD=<部署口令> ./scripts/smoke-local.sh
+```
+
+依次校验引擎健康、站点名/版本、登录、线路清单、`lines/rank`、`lines/record` 写路径、首页缓存二次提速，任一失败即以非 0 退出，可直接接进 CI 或本地回归。
+
