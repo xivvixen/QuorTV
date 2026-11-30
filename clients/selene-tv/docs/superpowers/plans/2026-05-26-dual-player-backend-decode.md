@@ -21,22 +21,22 @@ Co-Authored-By: Claude Opus 4.7 (1M context) <noreply@anthropic.com>
 ## Task 1: AppDataService 新增 PlayerType / DecodeMode 偏好
 
 **Files:**
-- Test: `app/src/test/java/org/moontechlab/selenetv/service/PlayerPrefsEnumTest.kt`
-- Modify: `app/src/main/java/org/moontechlab/selenetv/service/AppDataService.kt`
+- Test: `app/src/test/java/com/quortv/tv/service/PlayerPrefsEnumTest.kt`
+- Modify: `app/src/main/java/com/quortv/tv/service/AppDataService.kt`
 
 枚举的 `fromKey/fromDisplayName` 是纯函数（不触碰 `lateinit prefs`），可直接单测。
 
 - [ ] **Step 1: 写失败测试**
 
-Create `app/src/test/java/org/moontechlab/selenetv/service/PlayerPrefsEnumTest.kt`:
+Create `app/src/test/java/com/quortv/tv/service/PlayerPrefsEnumTest.kt`:
 
 ```kotlin
-package org.moontechlab.selenetv.service
+package com.quortv.tv.service
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
-import org.moontechlab.selenetv.service.AppDataService.PlayerType
-import org.moontechlab.selenetv.service.AppDataService.DecodeMode
+import com.quortv.tv.service.AppDataService.PlayerType
+import com.quortv.tv.service.AppDataService.DecodeMode
 
 class PlayerPrefsEnumTest {
     @Test fun playerType_fromKey_roundTrip() {
@@ -66,7 +66,7 @@ class PlayerPrefsEnumTest {
 
 - [ ] **Step 2: 运行测试确认失败**
 
-Run: `./gradlew testDebugUnitTest --tests "org.moontechlab.selenetv.service.PlayerPrefsEnumTest"`
+Run: `./gradlew testDebugUnitTest --tests "com.quortv.tv.service.PlayerPrefsEnumTest"`
 Expected: 编译失败（`PlayerType` / `DecodeMode` 未定义）。
 
 - [ ] **Step 3: 加枚举 + key 常量**
@@ -108,7 +108,7 @@ In `AppDataService.kt`，在 key 常量区（`KEY_SESSION_TOKEN = "session_token
 
 - [ ] **Step 4: 运行测试确认通过**
 
-Run: `./gradlew testDebugUnitTest --tests "org.moontechlab.selenetv.service.PlayerPrefsEnumTest"`
+Run: `./gradlew testDebugUnitTest --tests "com.quortv.tv.service.PlayerPrefsEnumTest"`
 Expected: PASS（6 个测试）。
 
 - [ ] **Step 5: 加 save / get / sync 方法**
@@ -143,8 +143,8 @@ Run: `./gradlew :app:compileDebugKotlin`
 Expected: BUILD SUCCESSFUL
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/service/AppDataService.kt \
-        app/src/test/java/org/moontechlab/selenetv/service/PlayerPrefsEnumTest.kt
+git add app/src/main/java/com/quortv/tv/service/AppDataService.kt \
+        app/src/test/java/com/quortv/tv/service/PlayerPrefsEnumTest.kt
 git commit -m "feat: AppDataService 新增 PlayerType/DecodeMode 偏好"
 ```
 
@@ -153,14 +153,14 @@ git commit -m "feat: AppDataService 新增 PlayerType/DecodeMode 偏好"
 ## Task 2: 定义 VideoPlayer 接口
 
 **Files:**
-- Create: `app/src/main/java/org/moontechlab/selenetv/screen/player/VideoPlayer.kt`
+- Create: `app/src/main/java/com/quortv/tv/screen/player/VideoPlayer.kt`
 
 仅新增文件，不接线，编译应通过（暂无使用者）。
 
 - [ ] **Step 1: 创建接口**
 
 ```kotlin
-package org.moontechlab.selenetv.screen.player
+package com.quortv.tv.screen.player
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -205,7 +205,7 @@ Run: `./gradlew :app:compileDebugKotlin`
 Expected: BUILD SUCCESSFUL
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/screen/player/VideoPlayer.kt
+git add app/src/main/java/com/quortv/tv/screen/player/VideoPlayer.kt
 git commit -m "feat: 新增 VideoPlayer 播放器抽象接口"
 ```
 
@@ -214,13 +214,13 @@ git commit -m "feat: 新增 VideoPlayer 播放器抽象接口"
 ## Task 3: 软解码器选择器（纯逻辑 + 单测）
 
 **Files:**
-- Test: `app/src/test/java/org/moontechlab/selenetv/screen/player/SoftwareCodecTest.kt`
-- Create: `app/src/main/java/org/moontechlab/selenetv/screen/player/SoftwareCodec.kt`
+- Test: `app/src/test/java/com/quortv/tv/screen/player/SoftwareCodecTest.kt`
+- Create: `app/src/main/java/com/quortv/tv/screen/player/SoftwareCodec.kt`
 
 - [ ] **Step 1: 写失败测试**
 
 ```kotlin
-package org.moontechlab.selenetv.screen.player
+package com.quortv.tv.screen.player
 
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -242,13 +242,13 @@ class SoftwareCodecTest {
 
 - [ ] **Step 2: 运行测试确认失败**
 
-Run: `./gradlew testDebugUnitTest --tests "org.moontechlab.selenetv.screen.player.SoftwareCodecTest"`
+Run: `./gradlew testDebugUnitTest --tests "com.quortv.tv.screen.player.SoftwareCodecTest"`
 Expected: 编译失败（`isSoftwareCodec` 未定义）。
 
 - [ ] **Step 3: 实现 predicate + selector**
 
 ```kotlin
-package org.moontechlab.selenetv.screen.player
+package com.quortv.tv.screen.player
 
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
@@ -271,14 +271,14 @@ val SoftwareFirstSelector = MediaCodecSelector { mimeType, requiresSecureDecoder
 
 - [ ] **Step 4: 运行测试确认通过**
 
-Run: `./gradlew testDebugUnitTest --tests "org.moontechlab.selenetv.screen.player.SoftwareCodecTest"`
+Run: `./gradlew testDebugUnitTest --tests "com.quortv.tv.screen.player.SoftwareCodecTest"`
 Expected: PASS（2 个测试）。
 
 - [ ] **Step 5: 提交**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/screen/player/SoftwareCodec.kt \
-        app/src/test/java/org/moontechlab/selenetv/screen/player/SoftwareCodecTest.kt
+git add app/src/main/java/com/quortv/tv/screen/player/SoftwareCodec.kt \
+        app/src/test/java/com/quortv/tv/screen/player/SoftwareCodecTest.kt
 git commit -m "feat: 软解码器选择器 SoftwareFirstSelector + isSoftwareCodec"
 ```
 
@@ -287,7 +287,7 @@ git commit -m "feat: 软解码器选择器 SoftwareFirstSelector + isSoftwareCod
 ## Task 4: PlayerController 实现 VideoPlayer（VideoSurface + error 抽象 + 解码）
 
 **Files:**
-- Modify: `app/src/main/java/org/moontechlab/selenetv/screen/player/PlayerController.kt`
+- Modify: `app/src/main/java/com/quortv/tv/screen/player/PlayerController.kt`
 
 本任务保持类名 `PlayerController` 与 `exo` 公开可见，避免破坏两屏；仅让它实现接口、改 error 类型、内置 VideoSurface、接收解码模式。两屏暂不改动仍可编译（error 仅被 null 判定）。
 
@@ -296,7 +296,7 @@ git commit -m "feat: 软解码器选择器 SoftwareFirstSelector + isSoftwareCod
 完整替换文件内容为：
 
 ```kotlin
-package org.moontechlab.selenetv.screen.player
+package com.quortv.tv.screen.player
 
 import android.content.Context
 import androidx.annotation.MainThread
@@ -314,8 +314,8 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
-import org.moontechlab.selenetv.service.AppDataService
-import org.moontechlab.selenetv.service.MediaHttp
+import com.quortv.tv.service.AppDataService
+import com.quortv.tv.service.MediaHttp
 
 /**
  * 封装 ExoPlayer，实现 VideoPlayer。位置/时长用毫秒。位置由调用方周期 [syncProgress] 拉取。
@@ -418,7 +418,7 @@ class PlayerController(
         AndroidView(
             factory = { ctx ->
                 (android.view.LayoutInflater.from(ctx)
-                    .inflate(org.moontechlab.selenetv.R.layout.player_view_texture, null) as PlayerView)
+                    .inflate(com.quortv.tv.R.layout.player_view_texture, null) as PlayerView)
                     .apply {
                         useController = false
                         player = exo
@@ -464,9 +464,9 @@ Expected: BUILD SUCCESSFUL
 - [ ] **Step 6: 提交**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/screen/player/PlayerController.kt \
-        app/src/main/java/org/moontechlab/selenetv/screen/player/PlayerScreen.kt \
-        app/src/main/java/org/moontechlab/selenetv/screen/player/LivePlayerScreen.kt
+git add app/src/main/java/com/quortv/tv/screen/player/PlayerController.kt \
+        app/src/main/java/com/quortv/tv/screen/player/PlayerScreen.kt \
+        app/src/main/java/com/quortv/tv/screen/player/LivePlayerScreen.kt
 git commit -m "refactor: PlayerController 实现 VideoPlayer，两屏改用 VideoSurface/抽象 error"
 ```
 
@@ -475,19 +475,19 @@ git commit -m "refactor: PlayerController 实现 VideoPlayer，两屏改用 Vide
 ## Task 5: PlayerFactory（运行时门控，纯逻辑单测）
 
 **Files:**
-- Test: `app/src/test/java/org/moontechlab/selenetv/screen/player/PlayerFactoryGateTest.kt`
-- Create: `app/src/main/java/org/moontechlab/selenetv/screen/player/PlayerFactory.kt`
+- Test: `app/src/test/java/com/quortv/tv/screen/player/PlayerFactoryGateTest.kt`
+- Create: `app/src/main/java/com/quortv/tv/screen/player/PlayerFactory.kt`
 
 门控决策抽成纯函数 `resolveEffectivePlayerType(requested, sdkInt)` 以便单测。
 
 - [ ] **Step 1: 写失败测试**
 
 ```kotlin
-package org.moontechlab.selenetv.screen.player
+package com.quortv.tv.screen.player
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
-import org.moontechlab.selenetv.service.AppDataService.PlayerType
+import com.quortv.tv.service.AppDataService.PlayerType
 
 class PlayerFactoryGateTest {
     @Test fun mpv_allowedOnApi26AndAbove() {
@@ -507,20 +507,20 @@ class PlayerFactoryGateTest {
 
 - [ ] **Step 2: 运行测试确认失败**
 
-Run: `./gradlew testDebugUnitTest --tests "org.moontechlab.selenetv.screen.player.PlayerFactoryGateTest"`
+Run: `./gradlew testDebugUnitTest --tests "com.quortv.tv.screen.player.PlayerFactoryGateTest"`
 Expected: 编译失败（`resolveEffectivePlayerType` 未定义）。
 
 - [ ] **Step 3: 实现工厂 + 纯门控函数**
 
 ```kotlin
-package org.moontechlab.selenetv.screen.player
+package com.quortv.tv.screen.player
 
 import android.content.Context
 import android.os.Build
 import androidx.media3.datasource.DataSource
-import org.moontechlab.selenetv.service.AppDataService
-import org.moontechlab.selenetv.service.AppDataService.PlayerType
-import org.moontechlab.selenetv.service.MediaHttp
+import com.quortv.tv.service.AppDataService
+import com.quortv.tv.service.AppDataService.PlayerType
+import com.quortv.tv.service.MediaHttp
 
 /** libmpv 要求 API 26+；低于 26 时把 MPV 降级为 ExoPlayer（.so 永不加载）。 */
 const val MPV_MIN_SDK = 26
@@ -566,7 +566,7 @@ object PlayerFactory {
 
 - [ ] **Step 4: 运行测试确认通过**
 
-Run: `./gradlew testDebugUnitTest --tests "org.moontechlab.selenetv.screen.player.PlayerFactoryGateTest"`
+Run: `./gradlew testDebugUnitTest --tests "com.quortv.tv.screen.player.PlayerFactoryGateTest"`
 Expected: PASS（3 个测试）。
 
 - [ ] **Step 5: 两屏改用工厂构造**
@@ -598,10 +598,10 @@ Expected: BUILD SUCCESSFUL；所有单测 PASS。
 - [ ] **Step 7: 提交**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/screen/player/PlayerFactory.kt \
-        app/src/test/java/org/moontechlab/selenetv/screen/player/PlayerFactoryGateTest.kt \
-        app/src/main/java/org/moontechlab/selenetv/screen/player/PlayerScreen.kt \
-        app/src/main/java/org/moontechlab/selenetv/screen/player/LivePlayerScreen.kt
+git add app/src/main/java/com/quortv/tv/screen/player/PlayerFactory.kt \
+        app/src/test/java/com/quortv/tv/screen/player/PlayerFactoryGateTest.kt \
+        app/src/main/java/com/quortv/tv/screen/player/PlayerScreen.kt \
+        app/src/main/java/com/quortv/tv/screen/player/LivePlayerScreen.kt
 git commit -m "feat: PlayerFactory 按设置+SDK 门控选择播放器后端，两屏接入"
 ```
 
@@ -671,8 +671,8 @@ git commit -m "build: 引入 dev.jdtech.mpv:libmpv:1.0.0 + overrideLibrary 门�
 ## Task 7: MpvPlayerController 实现
 
 **Files:**
-- Create: `app/src/main/java/org/moontechlab/selenetv/screen/player/MpvPlayerController.kt`
-- Modify: `app/src/main/java/org/moontechlab/selenetv/screen/player/PlayerFactory.kt`
+- Create: `app/src/main/java/com/quortv/tv/screen/player/MpvPlayerController.kt`
+- Modify: `app/src/main/java/com/quortv/tv/screen/player/PlayerFactory.kt`
 
 > 本任务无单元测试（依赖原生 + Surface，仅能真机验证，见 Task 10）。
 
@@ -685,7 +685,7 @@ git commit -m "build: 引入 dev.jdtech.mpv:libmpv:1.0.0 + overrideLibrary 门�
 > **实测 API（1.0.0，已落地）：** `MPVLib` 是**实例式**而非静态——`val mpv = MPVLib.create(context)!!`（`create` 返回平台可空），其余 `init/destroy/attachSurface/command/setOptionString/setPropertyString/observeProperty/addObserver` 都在实例 `mpv.` 上调用。格式/事件常量在嵌套对象：`MPVLib.MpvFormat.MPV_FORMAT_DOUBLE/FLAG`、`MPVLib.MpvEvent.MPV_EVENT_END_FILE`。`EventObserver` 6 个抽象方法与下方一致。下方为结构示意，实际用实例调用。
 
 ```kotlin
-package org.moontechlab.selenetv.screen.player
+package com.quortv.tv.screen.player
 
 import android.content.Context
 import android.os.Handler
@@ -700,8 +700,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import dev.jdtech.mpv.MPVLib
-import org.moontechlab.selenetv.service.AppDataService
-import org.moontechlab.selenetv.service.MediaHttp
+import com.quortv.tv.service.AppDataService
+import com.quortv.tv.service.MediaHttp
 
 /**
  * 基于 libmpv 的 VideoPlayer 实现。仅在 API>=26 由 PlayerFactory 构造。
@@ -871,8 +871,8 @@ Expected: BUILD SUCCESSFUL。若报 MPVLib 方法名不符，按 Step 1 核对�
 - [ ] **Step 5: 提交**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/screen/player/MpvPlayerController.kt \
-        app/src/main/java/org/moontechlab/selenetv/screen/player/PlayerFactory.kt
+git add app/src/main/java/com/quortv/tv/screen/player/MpvPlayerController.kt \
+        app/src/main/java/com/quortv/tv/screen/player/PlayerFactory.kt
 git commit -m "feat: MpvPlayerController（libmpv）实现并接入工厂"
 ```
 
@@ -881,7 +881,7 @@ git commit -m "feat: MpvPlayerController（libmpv）实现并接入工厂"
 ## Task 8: 设置页加「播放器」「解码」两行
 
 **Files:**
-- Modify: `app/src/main/java/org/moontechlab/selenetv/screen/tab/SettingsTab.kt`
+- Modify: `app/src/main/java/com/quortv/tv/screen/tab/SettingsTab.kt`
 
 参照既有「豆瓣数据源」行（状态 + LaunchedEffect 加载 + SettingRow + AnimatedSelectDialog + SourceSelectDialogContent）。
 
@@ -904,7 +904,7 @@ FocusRequester 区（`doubanDataSourceFocusRequester` 附近）加：
 ```
 另外取一次系统版本用于门控：
 ```kotlin
-    val mpvSupported = android.os.Build.VERSION.SDK_INT >= org.moontechlab.selenetv.screen.player.MPV_MIN_SDK
+    val mpvSupported = android.os.Build.VERSION.SDK_INT >= com.quortv.tv.screen.player.MPV_MIN_SDK
 ```
 
 - [ ] **Step 2: LaunchedEffect 加载当前值**
@@ -991,7 +991,7 @@ Expected: BUILD SUCCESSFUL
 - [ ] **Step 6: 提交**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/screen/tab/SettingsTab.kt
+git add app/src/main/java/com/quortv/tv/screen/tab/SettingsTab.kt
 git commit -m "feat: 设置页新增「播放器」「解码」两行（MPV 按 SDK 门控）"
 ```
 

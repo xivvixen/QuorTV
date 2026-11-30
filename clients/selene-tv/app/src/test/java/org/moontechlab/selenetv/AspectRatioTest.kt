@@ -1,11 +1,11 @@
-package org.moontechlab.selenetv
+package com.quortv.tv
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
-import org.moontechlab.selenetv.screen.player.DefaultAspectOptions
-import org.moontechlab.selenetv.screen.player.VideoResizeMode
-import org.moontechlab.selenetv.screen.player.aspectLabel
-import org.moontechlab.selenetv.screen.player.aspectPillLabel
+import com.quortv.tv.screen.player.DefaultAspectOptions
+import com.quortv.tv.screen.player.VideoResizeMode
+import com.quortv.tv.screen.player.aspectLabel
+import com.quortv.tv.screen.player.aspectPillLabel
 
 class AspectRatioTest {
 

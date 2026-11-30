@@ -1,10 +1,10 @@
-package org.moontechlab.selenetv.screen.player
+package com.quortv.tv.screen.player
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
-import org.moontechlab.selenetv.model.DanmakuComment
-import org.moontechlab.selenetv.service.danmaku.DanmakuRenderSettings
-import org.moontechlab.selenetv.ui.danmaku.DanmakuMode
+import com.quortv.tv.model.DanmakuComment
+import com.quortv.tv.service.danmaku.DanmakuRenderSettings
+import com.quortv.tv.ui.danmaku.DanmakuMode
 
 class DanmakuMappingTest {
 

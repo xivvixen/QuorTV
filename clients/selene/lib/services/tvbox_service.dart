@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'api_service.dart';
 import 'user_data_service.dart';
@@ -382,6 +384,19 @@ class TvboxService {
         .toList();
   }
 
+  /// 上报一次播放：线路键、解析耗时、一次偏好计数。
+  /// 服务端按成功率/速度/偏好/新鲜度加权，下次自动选线与搜索结果排序会更偏向这条线路。
+  /// 失败一律静默，绝不影响播放。
+  static void reportPlay(String siteKey, {bool ok = true, int ms = 0}) {
+    if (siteKey.isEmpty) return;
+    unawaited(
+      ApiService.post<dynamic>(
+        '/api/tvbox/lines/record',
+        body: {'site': siteKey, 'ok': ok, 'ms': ms, 'plays': ok ? 1 : 0},
+      ).catchError((_) => ApiResponse<dynamic>(success: false, message: '')),
+    );
+  }
+
   static bool isLazyPlayUrl(String rawUrl) {
     return rawUrl.startsWith('/api/tvbox/play') ||
         rawUrl.contains('/api/tvbox/play?');
@@ -403,10 +418,20 @@ class TvboxService {
       endpoint = rawUrl.substring(idx);
     }
 
-    final resp = await ApiService.get<dynamic>(endpoint);
+    final stopwatch = Stopwatch()..start();
+    final siteKey = Uri.tryParse(endpoint)?.queryParameters['site'] ?? '';
+    final ApiResponse<dynamic> resp;
+    try {
+      resp = await ApiService.get<dynamic>(endpoint);
+    } catch (e) {
+      reportPlay(siteKey, ok: false);
+      rethrow;
+    }
     if (!resp.success || resp.data == null) {
+      reportPlay(siteKey, ok: false);
       throw Exception(resp.message ?? '解析播放地址失败');
     }
+    reportPlay(siteKey, ok: true, ms: stopwatch.elapsedMilliseconds);
     final data = _unwrap(resp.data) as Map<String, dynamic>;
     final directUrl = (data['url'] ?? '').toString();
     final proxyUrl = (data['proxy_url'] ?? '').toString();

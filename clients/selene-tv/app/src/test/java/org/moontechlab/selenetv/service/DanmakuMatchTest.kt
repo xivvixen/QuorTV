@@ -1,10 +1,10 @@
-package org.moontechlab.selenetv.service
+package com.quortv.tv.service
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
-import org.moontechlab.selenetv.service.danmaku.DanmakuEpisode
-import org.moontechlab.selenetv.service.danmaku.DanmakuMedia
+import com.quortv.tv.service.danmaku.DanmakuEpisode
+import com.quortv.tv.service.danmaku.DanmakuMedia
 
 /**
  * DanmakuService.pickBestMatch 的标题匹配回归。

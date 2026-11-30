@@ -34,7 +34,7 @@
 
 ## 架构
 
-新包 `org.moontechlab.selenetv.ui.danmaku/`，四层，核心层零 Android-View 依赖以便 JVM 单测。
+新包 `com.quortv.tv.ui.danmaku/`，四层，核心层零 Android-View 依赖以便 JVM 单测。
 
 ### 单元与职责
 

@@ -4747,7 +4747,7 @@ const LiveSourceConfig = ({
 
       {/* 兼容说明 */}
       <div className='bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg p-3.5 text-xs text-blue-800 dark:text-blue-200'>
-        <strong>兼容说明：</strong>TVBox 仓库导入的直播源（M3U 与 TXT <code className='px-1 py-0.5 bg-blue-100 dark:bg-blue-800 rounded'>#genre#</code> 格式）与 LunaTV-Box 直播源格式完全兼容；「直播」页面已自动合并展示下方 TVBox 可用直播源与上方自定义直播源，也可一键转存到上方进行定制排序/EPG。
+        <strong>兼容说明：</strong>TVBox 仓库导入的直播源（M3U 与 TXT <code className='px-1 py-0.5 bg-blue-100 dark:bg-blue-800 rounded'>#genre#</code> 格式）与 QuorTV 直播源格式完全兼容；「直播」页面已自动合并展示下方 TVBox 可用直播源与上方自定义直播源，也可一键转存到上方进行定制排序/EPG。
       </div>
 
       {/* 保存排序按钮 */}
@@ -4846,11 +4846,11 @@ const LiveSourceConfig = ({
                                 epg: l.epg || '',
                               })
                             );
-                            showSuccess(`已将「${l.name}」转存至 LunaTV-Box 直播源`, showAlert);
+                            showSuccess(`已将「${l.name}」转存至 QuorTV 直播源`, showAlert);
                           }}
                           className={alreadyImported ? buttonStyles.roundedSecondary : buttonStyles.roundedPrimary}
                         >
-                          {alreadyImported ? '已转存' : '转存到 LunaTV-Box'}
+                          {alreadyImported ? '已转存' : '转存到 QuorTV'}
                         </button>
                       </td>
                     </tr>

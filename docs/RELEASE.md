@@ -22,17 +22,17 @@ git push origin main --tags
 
 | Release 文件 | 来源 job | 说明 |
 |---|---|---|
-| `LunaTV-Selene-android.apk` | android | 手机 / 平板通用 APK |
-| `LunaTV-Selene-TV-arm64-v8a.apk` | tv | Android TV（官方 Selene-TV 二次开发，arm64） |
-| `LunaTV-Selene-TV-armeabi-v7a.apk` | tv | Android TV（老款 32 位盒子） |
+| `QuorTV-android.apk` | android | 手机 / 平板通用 APK |
+| `QuorTV-TV-arm64-v8a.apk` | tv | Android TV（官方 Selene-TV 二次开发，arm64） |
+| `QuorTV-TV-armeabi-v7a.apk` | tv | Android TV（老款 32 位盒子） |
 | `tvbox-android-bridge.apk` | android | ReDroid 加固 JAR 中转 |
-| `LunaTV-Selene-ios-unsigned.ipa` | macos | 未签名，TrollStore/自签 |
-| `LunaTV-Selene-macos-arm64.zip` | macos | arm64（Apple Silicon）免安装包 |
-| `LunaTV-Selene-macos-arm64.dmg` | macos | arm64 安装包 |
-| `LunaTV-Selene-macos-intel.zip` | macos-intel | x86_64（Intel Mac）免安装包 |
-| `LunaTV-Selene-linux-x64.tar.gz` | linux | 解压即用（需 libmpv） |
-| `LunaTV-Selene-windows-x64.zip` | windows | 解压即用 |
-| `ghcr.io/xivvixen/lunatv-box:latest` | docker | 容器镜像 |
+| `QuorTV-ios-unsigned.ipa` | macos | 未签名，TrollStore/自签 |
+| `QuorTV-macos-arm64.zip` | macos | arm64（Apple Silicon）免安装包 |
+| `QuorTV-macos-arm64.dmg` | macos | arm64 安装包 |
+| `QuorTV-macos-intel.zip` | macos-intel | x86_64（Intel Mac）免安装包 |
+| `QuorTV-linux-x64.tar.gz` | linux | 解压即用（需 libmpv） |
+| `QuorTV-windows-x64.zip` | windows | 解压即用 |
+| `ghcr.io/xivvixen/quortv:latest` | docker | 容器镜像 |
 
 单个平台失败不会阻塞 Release：release job 用 `if: always()` 收集已成功的产物。缺哪个就去对应 job 的日志里看。
 

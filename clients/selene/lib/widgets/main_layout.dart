@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
-import 'package:selene/services/search_service.dart';
-import 'package:selene/services/user_data_service.dart';
+import 'package:quortv/services/search_service.dart';
+import 'package:quortv/services/user_data_service.dart';
 import '../services/cache_telemetry.dart';
 import '../services/device_env_service.dart';
 import '../services/theme_service.dart';
@@ -479,7 +479,7 @@ class _MainLayoutState extends State<MainLayout> {
               onTap: widget.onHomeTap,
               behavior: HitTestBehavior.opaque,
               child: Text(
-                'LunaTV-Box',
+                'QuorTV',
                 style: FontUtils.sourceCodePro(
                   fontSize: 24,
                   fontWeight: FontWeight.w400,

@@ -1,8 +1,8 @@
-package org.moontechlab.selenetv.service
+package com.quortv.tv.service
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
-import org.moontechlab.selenetv.model.SkipType
+import com.quortv.tv.model.SkipType
 
 class IntroSkipServiceTest {
 
@@ -48,7 +48,7 @@ class IntroSkipServiceTest {
 
     @Test
     fun mergeSegments_fillsMissingTypesGatedByConfidence() {
-        val tidb = listOf(org.moontechlab.selenetv.model.SkipSegment(SkipType.INTRO, 0, 90000))
+        val tidb = listOf(com.quortv.tv.model.SkipSegment(SkipType.INTRO, 0, 90000))
         val cands = listOf(
             IntroSkipService.IntroDbCandidate(SkipType.INTRO, 1, 2, 1.0, 5),   // 重复类型→忽略
             IntroSkipService.IntroDbCandidate(SkipType.OUTRO, 100, 200, 0.6, 1), // conf≥0.5→采纳
@@ -69,8 +69,8 @@ class IntroSkipServiceTest {
     @Test
     fun pickActiveSegment_matchesPositionAndClampsSentinel() {
         val segs = listOf(
-            org.moontechlab.selenetv.model.SkipSegment(SkipType.INTRO, 1000, 5000),
-            org.moontechlab.selenetv.model.SkipSegment(SkipType.OUTRO, 60000, Long.MAX_VALUE),
+            com.quortv.tv.model.SkipSegment(SkipType.INTRO, 1000, 5000),
+            com.quortv.tv.model.SkipSegment(SkipType.OUTRO, 60000, Long.MAX_VALUE),
         )
         assertEquals(SkipType.INTRO, IntroSkipService.pickActiveSegment(segs, 2000, 90000)?.type)
         assertEquals(null, IntroSkipService.pickActiveSegment(segs, 5000, 90000))        // end 排他

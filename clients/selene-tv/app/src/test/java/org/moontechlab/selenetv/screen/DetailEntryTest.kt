@@ -1,9 +1,9 @@
-package org.moontechlab.selenetv.screen
+package com.quortv.tv.screen
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.moontechlab.selenetv.model.VideoInfo
+import com.quortv.tv.model.VideoInfo
 
 class DetailEntryTest {
     private fun video(

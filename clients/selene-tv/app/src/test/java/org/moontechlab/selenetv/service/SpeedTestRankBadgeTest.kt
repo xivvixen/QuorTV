@@ -1,10 +1,10 @@
-package org.moontechlab.selenetv.service
+package com.quortv.tv.service
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.moontechlab.selenetv.model.SourceSpeed
-import org.moontechlab.selenetv.model.SpeedTestState
+import com.quortv.tv.model.SourceSpeed
+import com.quortv.tv.model.SpeedTestState
 
 class SpeedTestRankBadgeTest {
 

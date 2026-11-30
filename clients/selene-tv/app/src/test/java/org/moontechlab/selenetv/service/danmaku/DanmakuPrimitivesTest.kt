@@ -1,4 +1,4 @@
-package org.moontechlab.selenetv.service.danmaku
+package com.quortv.tv.service.danmaku
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals

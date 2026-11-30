@@ -1,16 +1,16 @@
-# LunaTV-Box 一键部署
+# QuorTV 一键部署
 # 1) cp .env.example .env  并改掉 ADMIN_PASSWORD
 # 2) docker compose up -d --build
 # 3) 打开 http://<主机IP>:3001
 services:
-  lunatv-box:
+  quortv:
     build:
       context: .
       args:
         NEXT_PUBLIC_STORAGE_TYPE: sqlite
-        NEXT_PUBLIC_SITE_NAME: ${SITE_NAME:-LunaTV-Box}
-    image: ghcr.io/xivvixen/lunatv-box:latest
-    container_name: lunatv-box
+        NEXT_PUBLIC_SITE_NAME: ${SITE_NAME:-QuorTV}
+    image: ghcr.io/xivvixen/quortv:latest
+    container_name: quortv
     restart: unless-stopped
     ports:
       - "${PORT:-3001}:3001"
@@ -18,7 +18,7 @@ services:
       USERNAME: ${ADMIN_USERNAME:-admin}
       PASSWORD: ${ADMIN_PASSWORD:-admin123}
       NEXT_PUBLIC_STORAGE_TYPE: sqlite
-      NEXT_PUBLIC_SITE_NAME: ${SITE_NAME:-LunaTV-Box}
+      NEXT_PUBLIC_SITE_NAME: ${SITE_NAME:-QuorTV}
       TVBOX_DATA_DIR: /data
     volumes:
       # 源包 / 订阅 / SQLite / 第三方登录态都落在这里，备份只备份这个目录

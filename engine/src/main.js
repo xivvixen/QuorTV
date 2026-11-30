@@ -1,6 +1,6 @@
 'use strict';
 /**
- * LunaTV-Box 空壳 TVBox 引擎侧车入口（默认 127.0.0.1:3002）
+ * QuorTV 空壳 TVBox 引擎侧车入口（默认 127.0.0.1:3002）
  *
  * 环境变量：
  *   TVBOX_PORT=3002
@@ -109,7 +109,7 @@ server.headersTimeout = 70000;
 
 server.listen(PORT, HOST, function () {
   const counts = db.stats();
-  log('LunaTV-Box engine sidecar v' + VERSION + ' listening on http://' + HOST + ':' + PORT);
+  log('QuorTV engine sidecar v' + VERSION + ' listening on http://' + HOST + ':' + PORT);
   log('data_dir=' + db.dataDir + '  repos=' + counts.repos_total + '  sites=' + counts.sites_total);
   log('engines=' + JSON.stringify(spider.engines()));
 });

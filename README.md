@@ -1,10 +1,10 @@
-# LunaTV-Box
+# QuorTV
 
 > 自建影视聚合后端 + 全平台客户端的一体化「空壳」项目。
 > Web 管理后台、TVBox 源引擎、Flutter 客户端、Docker 一键部署、GitHub Actions 自动发版。
 
-[![CI](https://github.com/xivvixen/LunaTV-Box/actions/workflows/ci.yml/badge.svg)](https://github.com/xivvixen/LunaTV-Box/actions/workflows/ci.yml)
-[![Release](https://github.com/xivvixen/LunaTV-Box/actions/workflows/release.yml/badge.svg)](https://github.com/xivvixen/LunaTV-Box/actions/workflows/release.yml)
+[![CI](https://github.com/xivvixen/QuorTV/actions/workflows/ci.yml/badge.svg)](https://github.com/xivvixen/QuorTV/actions/workflows/ci.yml)
+[![Release](https://github.com/xivvixen/QuorTV/actions/workflows/release.yml/badge.svg)](https://github.com/xivvixen/QuorTV/actions/workflows/release.yml)
 ![Node](https://img.shields.io/badge/Node-24-339933?logo=node.js)
 ![Next.js](https://img.shields.io/badge/Next.js-14-000?logo=nextdotjs)
 ![Flutter](https://img.shields.io/badge/Flutter-3.38-02569B?logo=flutter)
@@ -14,7 +14,7 @@
 
 ## 这是什么
 
-LunaTV-Box 把三件事装进一个仓库：
+QuorTV 把三件事装进一个仓库：
 
 | 层 | 技术 | 作用 |
 |---|---|---|
@@ -40,6 +40,10 @@ LunaTV-Box 把三件事装进一个仓库：
 - PWA：可安装到桌面与手机主屏
 - 多端客户端：同一套 API，首次启动填服务器地址即可
 - 片库（TV 端）：把后端接入的 TVBox 仓库/线路/采集源搬上电视 —— 仓库、线路、分类三行筛选，海报网格分页加载，点开即播（首页只给片名不给 ID 的线路会自动跨线路搜索补全片源），封面自动剥掉采集源里的 `@Referer=`/`@User-Agent=` 附加头后缀
+- 线路优选（全端，类 OpenClash Smart）：每次取址/播放都记下线路的成功率、起播耗时、使用偏好与新鲜度，按 `成功率 45% + 速度 25% + 偏好 20% + 新鲜度 10%` 加权；搜索并发顺序、自动选线与同名片源挑选都偏向"又快又常用"的线路，越用越顺手。统计只落本地（`data/line_stats.json`），不上传任何数据
+- 片库秒开：TV 端把仓库/线路列表存本地快照（6 小时有效，先秒开再静默刷新），源引擎对 `home`/`category` 做 5 分钟 / 3 分钟响应缓存，支持 `?nocache=1` 强制刷新
+- 横向列表跟随光标：TV 端仓库/线路/分类等横向筛选条在焦点到达左右边缘时自动滚动（右侧还有内容时按右键即可继续，留 1 项预览）；Web 端支持 Shift+滚轮与鼠标左键拖拽横向滚动
+- 包名独立：手机 `com.quortv.app`、TV `com.quortv.tv`、桥接 `com.quortv.bridge`，与上游 `org.moontechlab.*` 不冲突，可与上游版本同机共存
 - 离线缓存（TV 端）：详情页「离线缓存」选集入队，支持 m3u8/HLS（AES-128 解密）与直链下载、断点续传、并发数/保留天数/容量上限设置，未下完可暂停继续，下载页可直接播放本地文件；已下完的集在正常播放时会自动走本地文件
 
 ---
@@ -77,8 +81,8 @@ LunaTV-Box 把三件事装进一个仓库：
 要求：Docker 20.10+ 与 Docker Compose v2。
 
 ```bash
-git clone https://github.com/xivvixen/LunaTV-Box.git
-cd LunaTV-Box
+git clone https://github.com/xivvixen/QuorTV.git
+cd QuorTV
 cp .env.example .env
 # 打开 .env，把 ADMIN_PASSWORD 改成你自己的密码
 docker compose up -d --build
@@ -93,12 +97,12 @@ docker compose up -d --build
 ### 用现成镜像
 
 ```bash
-docker run -d --name lunatv-box \
+docker run -d --name quortv \
   -p 3001:3001 \
   -v "$PWD/data:/data" \
   -e USERNAME=admin \
   -e PASSWORD='换成你的密码' \
-  ghcr.io/xivvixen/lunatv-box:latest
+  ghcr.io/xivvixen/quortv:latest
 ```
 
 ### 环境变量
@@ -107,7 +111,7 @@ docker run -d --name lunatv-box \
 |---|---|---|
 | `PORT` | `3001` | Web 对外端口（容器内） |
 | `USERNAME` / `PASSWORD` | `admin` / - | 首次启动自动创建的 owner 账号 |
-| `NEXT_PUBLIC_SITE_NAME` | `LunaTV-Box` | 站点名，写入 PWA manifest 与标题（**构建期**生效） |
+| `NEXT_PUBLIC_SITE_NAME` | `QuorTV` | 站点名，写入 PWA manifest 与标题（**构建期**生效） |
 | `NEXT_PUBLIC_STORAGE_TYPE` | `sqlite` | `sqlite` 或 `localstorage`（单机试用） |
 | `TVBOX_DATA_DIR` | `/data` | 数据目录 |
 | `TVBOX_ENGINE_URL` | `http://127.0.0.1:3002` | 引擎地址 |
@@ -135,7 +139,7 @@ docker run -d --name lunatv-box \
 ## 目录结构
 
 ```text
-LunaTV-Box/
+QuorTV/
 ├── web/                    Next.js 14 前端 + API（:3001）
 │   ├── src/app/            页面与 API 路由
 │   ├── src/lib/            存储、配置、鉴权、TVBox 转发
@@ -173,7 +177,7 @@ cd web
 pnpm install
 cat > .env.local <<'EOF'
 NEXT_PUBLIC_STORAGE_TYPE=sqlite
-NEXT_PUBLIC_SITE_NAME=LunaTV-Box
+NEXT_PUBLIC_SITE_NAME=QuorTV
 USERNAME=admin
 PASSWORD=change-me
 TVBOX_ENGINE_URL=http://127.0.0.1:3002
@@ -216,7 +220,7 @@ node scripts/e2e-web.mjs
 
 客户端不内置服务器地址：首次启动在登录页填写 `http://<你的服务器>:3001`。
 
-两端客户端的「检查更新」都指向本仓库的 Release（`xivvixen/LunaTV-Box`）：手机/桌面端读 `releases/latest` 拿版本号，TV 端按设备 ABI 选 `LunaTV-Selene-TV-<abi>.apk` 下载安装。TV 端与官方 Selene-TV 的包名相同但签名不同，**装之前先卸载官方版**。
+两端客户端的「检查更新」都指向本仓库的 Release（`xivvixen/QuorTV`）：手机/桌面端读 `releases/latest` 拿版本号，TV 端按设备 ABI 选 `QuorTV-TV-<abi>.apk` 下载安装。TV 端与官方 Selene-TV 的包名相同但签名不同，**装之前先卸载官方版**。
 
 把构建好的产物放进 `dist/`（文件名见 `web/src/app/api/downloads/route.ts` 的 `ARTIFACT_META`），后台即可直接分发下载。
 
@@ -238,13 +242,13 @@ git push origin v1.0.0
 
 工作流会产出：
 
-- `LunaTV-Selene-android.apk`、`LunaTV-Selene-TV-arm64-v8a.apk`、`LunaTV-Selene-TV-armeabi-v7a.apk`
-- `LunaTV-Selene-ios-unsigned.ipa`
-- `LunaTV-Selene-macos-arm64.zip` / `.dmg`（Apple Silicon）、`LunaTV-Selene-macos-intel.zip`（Intel Mac）
-- `LunaTV-Selene-linux-x64.tar.gz`
-- `LunaTV-Selene-windows-x64.zip`
+- `QuorTV-android.apk`、`QuorTV-TV-arm64-v8a.apk`、`QuorTV-TV-armeabi-v7a.apk`
+- `QuorTV-ios-unsigned.ipa`
+- `QuorTV-macos-arm64.zip` / `.dmg`（Apple Silicon）、`QuorTV-macos-intel.zip`（Intel Mac）
+- `QuorTV-linux-x64.tar.gz`
+- `QuorTV-windows-x64.zip`
 - `tvbox-android-bridge.apk`
-- 容器镜像 `ghcr.io/xivvixen/lunatv-box`（`latest` + 版本号）
+- 容器镜像 `ghcr.io/xivvixen/quortv`（`latest` + 版本号）
 
 TV 端仓库内已带一份公开测试签名（`clients/selene-tv/key.jks`，alias `lunatv`），CI 用它签名，产物可覆盖升级；手机/桌面/iOS 默认用 debug 证书或未签名（免开发者账号）。手机端要正式签名，在仓库 Secrets 里配置 `ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`，详见 [docs/RELEASE.md](docs/RELEASE.md)。
 

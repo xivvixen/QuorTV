@@ -39,7 +39,7 @@ chmod +x gradlew
 说明：
 
 - 没有 `android/key.properties` 时，Gradle 自动回退到 debug 签名，产物可直接安装（自用足够）
-- 手机版与 TV 版**包名不同**（`org.moontechlab.selene` / `org.moontechlab.selenetv`），可以同机共存
+- 手机版与 TV 版**包名不同**（`com.quortv.app` / `com.quortv.tv`），可以同机共存
 - TV 版靠 leanback launcher 出现在电视桌面；校验：`aapt2 dump xmltree app-arm64-v8a-release.apk --file AndroidManifest.xml | grep -i leanback`
 - **签名**：仓库提交了 `clients/selene-tv/key.jks` + `key.properties`（口令 `lunatv2024`，公开构建密钥），保证每次 CI 产物签名一致、可直接覆盖升级；要换成自己的，替换这两个文件即可
 - **与官方 Selene-TV 冲突**：applicationId 相同但签名不同，装机前先卸载官方版
@@ -53,7 +53,7 @@ cd clients/selene
 flutter build ios --release --no-codesign
 cd build/ios/iphoneos
 mkdir -p Payload && cp -R Runner.app Payload/
-zip -qry ../../../../LunaTV-Selene-ios-unsigned.ipa Payload
+zip -qry ../../../../QuorTV-ios-unsigned.ipa Payload
 ```
 
 - 必须 `--no-codesign`，否则没有开发者账号会直接失败
@@ -65,15 +65,15 @@ zip -qry ../../../../LunaTV-Selene-ios-unsigned.ipa Payload
 cd clients/selene
 flutter build macos --release
 APP=build/macos/Build/Products/Release/Selene.app
-ditto -c -k --sequesterRsrc --keepParent "$APP" LunaTV-Selene-macos-arm64.zip
+ditto -c -k --sequesterRsrc --keepParent "$APP" QuorTV-macos-arm64.zip
 
 mkdir -p dmgroot
 cp -R "$APP" dmgroot/
 ln -s /Applications dmgroot/Applications
-hdiutil create -volname "LunaTV Selene" -srcfolder dmgroot -ov -format UDZO LunaTV-Selene-macos-arm64.dmg
+hdiutil create -volname "QuorTV" -srcfolder dmgroot -ov -format UDZO QuorTV-macos-arm64.dmg
 ```
 
-- Flutter 的 macOS 产物是**单架构**（在 Apple Silicon 上就是 arm64）。要 Universal 需分别构建再用 `lipo` 合并，CI 不做 Universal，而是分两个 job：`macos`（`runs-on: macos-15`，arm64）出 `.zip` + `.dmg`，`macos-intel`（`runs-on: macos-15-intel`，x86_64）出 `LunaTV-Selene-macos-intel.zip`。
+- Flutter 的 macOS 产物是**单架构**（在 Apple Silicon 上就是 arm64）。要 Universal 需分别构建再用 `lipo` 合并，CI 不做 Universal，而是分两个 job：`macos`（`runs-on: macos-15`，arm64）出 `.zip` + `.dmg`，`macos-intel`（`runs-on: macos-15-intel`，x86_64）出 `QuorTV-macos-intel.zip`。
 - 顺带一提：本账号下 `macos-14` 会报 `configuration macos-14-arm64-us-default is not supported`，`macos-13` 排队长到近乎卡死，实测可用的组合就是上面两个。
 - 未签名应用首次启动：右键「打开」，或 `xattr -dr com.apple.quarantine Selene.app`
 
@@ -117,7 +117,7 @@ python3 scripts/fix-media-kit-linux.py path/to/linux/CMakeLists.txt   # 也可�
 打包：
 
 ```bash
-tar czf LunaTV-Selene-linux-x64.tar.gz -C build/linux/x64/release/bundle .
+tar czf QuorTV-linux-x64.tar.gz -C build/linux/x64/release/bundle .
 ```
 
 ## 5. Windows
@@ -128,7 +128,7 @@ flutter build windows --release
 # 产物目录二选一：
 #   build\windows\x64\runner\Release
 #   C:\Program Files\<app>\   （install prefix 被改到 Program Files 时）
-Compress-Archive -Path build\windows\x64\runner\Release\* -DestinationPath ..\..\LunaTV-Selene-windows-x64.zip
+Compress-Archive -Path build\windows\x64\runner\Release\* -DestinationPath ..\..\QuorTV-windows-x64.zip
 ```
 
 判定产物是否完整：目录里必须有 `flutter_windows.dll`、`data\`、`libmpv-2.dll`、ANGLE 的 `libEGL.dll` / `libGLESv2.dll`。只有 exe 说明装到别处了，看 `build\windows\x64\install_manifest.txt`。
@@ -152,14 +152,14 @@ cd clients/tvbox-android-bridge
 把文件按下面的名字放进仓库根目录 `dist/`，后台「客户端下载」就会显示：
 
 ```text
-LunaTV-Selene-android.apk
-LunaTV-Selene-TV-arm64-v8a.apk
-LunaTV-Selene-TV-armeabi-v7a.apk
-LunaTV-Selene-ios-unsigned.ipa
-LunaTV-Selene-macos-arm64.zip
-LunaTV-Selene-macos-arm64.dmg
-LunaTV-Selene-linux-x64.tar.gz
-LunaTV-Selene-windows-x64.zip
+QuorTV-android.apk
+QuorTV-TV-arm64-v8a.apk
+QuorTV-TV-armeabi-v7a.apk
+QuorTV-ios-unsigned.ipa
+QuorTV-macos-arm64.zip
+QuorTV-macos-arm64.dmg
+QuorTV-linux-x64.tar.gz
+QuorTV-windows-x64.zip
 tvbox-android-bridge.apk
 ```
 

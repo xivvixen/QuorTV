@@ -17,21 +17,21 @@
 **File map:**
 - 修改 `gradle/libs.versions.toml` — 新增 navigation-compose 版本与依赖坐标
 - 修改 `app/build.gradle.kts` — 引入依赖
-- 修改 `app/src/main/java/org/moontechlab/selenetv/MainActivity.kt` — `setContent { AppNavHost() }`
-- 新增 `app/src/main/java/org/moontechlab/selenetv/screen/Routes.kt` — 类型化路由
-- 新增 `app/src/main/java/org/moontechlab/selenetv/screen/AppNavHost.kt` — NavHost + 转场动画
-- 修改 `app/src/main/java/org/moontechlab/selenetv/screen/HomeScreen.kt` — 去除 LoginScreen 覆盖状态，接 navController
-- 修改 `app/src/main/java/org/moontechlab/selenetv/screen/LoginScreen.kt` — 去除 visible/animateIn，接 navController
-- 修改 `app/src/main/java/org/moontechlab/selenetv/screen/tab/{HomeTab,MovieTab,TvTab,AnimeTab,ShowTab,SettingsTab}.kt` — onClick 接 navController
-- 新增 `app/src/main/java/org/moontechlab/selenetv/screen/detail/SourceFilter.kt` — 纯函数源筛选
-- 新增 `app/src/test/java/org/moontechlab/selenetv/screen/detail/SourceFilterTest.kt` — 单元测试
-- 新增 `app/src/main/java/org/moontechlab/selenetv/screen/detail/DetailUiState.kt` — UI 状态数据类
-- 新增 `app/src/main/java/org/moontechlab/selenetv/screen/DetailScreen.kt` — 顶层 Composable + 数据编排
-- 新增 `app/src/main/java/org/moontechlab/selenetv/screen/detail/MoonLoadingOverlay.kt` — 月牙加载覆盖层
-- 新增 `app/src/main/java/org/moontechlab/selenetv/screen/detail/DetailHero.kt` — Hero（左列 + 海报）
-- 新增 `app/src/main/java/org/moontechlab/selenetv/screen/detail/DetailActionButtons.kt` — 动作按钮行
-- 新增 `app/src/main/java/org/moontechlab/selenetv/screen/detail/DetailSourcesSection.kt` — 播放源 LazyRow
-- 新增 `app/src/main/java/org/moontechlab/selenetv/screen/detail/EpisodePickerDialog.kt` — 剧集对话框
+- 修改 `app/src/main/java/com/quortv/tv/MainActivity.kt` — `setContent { AppNavHost() }`
+- 新增 `app/src/main/java/com/quortv/tv/screen/Routes.kt` — 类型化路由
+- 新增 `app/src/main/java/com/quortv/tv/screen/AppNavHost.kt` — NavHost + 转场动画
+- 修改 `app/src/main/java/com/quortv/tv/screen/HomeScreen.kt` — 去除 LoginScreen 覆盖状态，接 navController
+- 修改 `app/src/main/java/com/quortv/tv/screen/LoginScreen.kt` — 去除 visible/animateIn，接 navController
+- 修改 `app/src/main/java/com/quortv/tv/screen/tab/{HomeTab,MovieTab,TvTab,AnimeTab,ShowTab,SettingsTab}.kt` — onClick 接 navController
+- 新增 `app/src/main/java/com/quortv/tv/screen/detail/SourceFilter.kt` — 纯函数源筛选
+- 新增 `app/src/test/java/com/quortv/tv/screen/detail/SourceFilterTest.kt` — 单元测试
+- 新增 `app/src/main/java/com/quortv/tv/screen/detail/DetailUiState.kt` — UI 状态数据类
+- 新增 `app/src/main/java/com/quortv/tv/screen/DetailScreen.kt` — 顶层 Composable + 数据编排
+- 新增 `app/src/main/java/com/quortv/tv/screen/detail/MoonLoadingOverlay.kt` — 月牙加载覆盖层
+- 新增 `app/src/main/java/com/quortv/tv/screen/detail/DetailHero.kt` — Hero（左列 + 海报）
+- 新增 `app/src/main/java/com/quortv/tv/screen/detail/DetailActionButtons.kt` — 动作按钮行
+- 新增 `app/src/main/java/com/quortv/tv/screen/detail/DetailSourcesSection.kt` — 播放源 LazyRow
+- 新增 `app/src/main/java/com/quortv/tv/screen/detail/EpisodePickerDialog.kt` — 剧集对话框
 
 ---
 
@@ -86,12 +86,12 @@ EOF
 ### Task 2: Define type-safe routes
 
 **Files:**
-- Create: `app/src/main/java/org/moontechlab/selenetv/screen/Routes.kt`
+- Create: `app/src/main/java/com/quortv/tv/screen/Routes.kt`
 
 - [ ] **Step 1: Create Routes.kt**
 
 ```kotlin
-package org.moontechlab.selenetv.screen
+package com.quortv.tv.screen
 
 import kotlinx.serialization.Serializable
 
@@ -120,7 +120,7 @@ Expected: BUILD SUCCESSFUL
 - [ ] **Step 3: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/screen/Routes.kt
+git add app/src/main/java/com/quortv/tv/screen/Routes.kt
 git commit -m "$(cat <<'EOF'
 新增类型化 Navigation 路由定义
 
@@ -134,14 +134,14 @@ EOF
 ### Task 3: Create AppNavHost with HomeRoute only
 
 **Files:**
-- Create: `app/src/main/java/org/moontechlab/selenetv/screen/AppNavHost.kt`
+- Create: `app/src/main/java/com/quortv/tv/screen/AppNavHost.kt`
 
 本任务先只把 HomeRoute 接入，LoginRoute/DetailRoute 在后续任务里渐进添加，便于每步验证。
 
 - [ ] **Step 1: Create AppNavHost.kt**
 
 ```kotlin
-package org.moontechlab.selenetv.screen
+package com.quortv.tv.screen
 
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
@@ -186,8 +186,8 @@ fun AppNavHost() {
 ### Task 4: Switch MainActivity to AppNavHost and update HomeScreen signature
 
 **Files:**
-- Modify: `app/src/main/java/org/moontechlab/selenetv/MainActivity.kt:65-67`
-- Modify: `app/src/main/java/org/moontechlab/selenetv/screen/HomeScreen.kt`
+- Modify: `app/src/main/java/com/quortv/tv/MainActivity.kt:65-67`
+- Modify: `app/src/main/java/com/quortv/tv/screen/HomeScreen.kt`
 
 本任务把 HomeScreen 接 `navController` 但暂不移除 LoginScreen 覆盖逻辑（Login 迁移留到 Task 5/6）；目的是先让导航骨架跑起来。
 
@@ -206,7 +206,7 @@ setContent {
 }
 ```
 
-并把原来 `import org.moontechlab.selenetv.screen.HomeScreen` 改为 `import org.moontechlab.selenetv.screen.AppNavHost`。
+并把原来 `import com.quortv.tv.screen.HomeScreen` 改为 `import com.quortv.tv.screen.AppNavHost`。
 
 - [ ] **Step 2: Add navController parameter to HomeScreen**
 
@@ -248,9 +248,9 @@ Expected: BUILD SUCCESSFUL
 - [ ] **Step 4: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/MainActivity.kt \
-        app/src/main/java/org/moontechlab/selenetv/screen/HomeScreen.kt \
-        app/src/main/java/org/moontechlab/selenetv/screen/AppNavHost.kt
+git add app/src/main/java/com/quortv/tv/MainActivity.kt \
+        app/src/main/java/com/quortv/tv/screen/HomeScreen.kt \
+        app/src/main/java/com/quortv/tv/screen/AppNavHost.kt
 git commit -m "$(cat <<'EOF'
 MainActivity 切换到 AppNavHost，HomeScreen 接入 NavController
 
@@ -268,7 +268,7 @@ EOF
 ### Task 5: Refactor LoginScreen to use NavController
 
 **Files:**
-- Modify: `app/src/main/java/org/moontechlab/selenetv/screen/LoginScreen.kt`
+- Modify: `app/src/main/java/com/quortv/tv/screen/LoginScreen.kt`
 
 - [ ] **Step 1: Update signature & drop visible/animateIn**
 
@@ -364,9 +364,9 @@ Expected: BUILD SUCCESSFUL（HomeScreen 还引用旧签名，仍会报错——�
 ### Task 6: Wire LoginRoute in NavHost and migrate HomeScreen
 
 **Files:**
-- Modify: `app/src/main/java/org/moontechlab/selenetv/screen/AppNavHost.kt`
-- Modify: `app/src/main/java/org/moontechlab/selenetv/screen/HomeScreen.kt`
-- Modify: `app/src/main/java/org/moontechlab/selenetv/screen/tab/SettingsTab.kt`（仅 onShowLoginScreen 调用点；signature 不变）
+- Modify: `app/src/main/java/com/quortv/tv/screen/AppNavHost.kt`
+- Modify: `app/src/main/java/com/quortv/tv/screen/HomeScreen.kt`
+- Modify: `app/src/main/java/com/quortv/tv/screen/tab/SettingsTab.kt`（仅 onShowLoginScreen 调用点；signature 不变）
 
 - [ ] **Step 1: Add LoginRoute composable to AppNavHost**
 
@@ -472,9 +472,9 @@ Expected: BUILD SUCCESSFUL
 - [ ] **Step 5: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/screen/AppNavHost.kt \
-        app/src/main/java/org/moontechlab/selenetv/screen/HomeScreen.kt \
-        app/src/main/java/org/moontechlab/selenetv/screen/LoginScreen.kt
+git add app/src/main/java/com/quortv/tv/screen/AppNavHost.kt \
+        app/src/main/java/com/quortv/tv/screen/HomeScreen.kt \
+        app/src/main/java/com/quortv/tv/screen/LoginScreen.kt
 git commit -m "$(cat <<'EOF'
 LoginScreen 迁移到 Navigation 路由
 
@@ -493,28 +493,28 @@ EOF
 ### Task 7: SourceFilter pure logic + unit tests
 
 **Files:**
-- Create: `app/src/test/java/org/moontechlab/selenetv/screen/detail/SourceFilterTest.kt`
-- Create: `app/src/main/java/org/moontechlab/selenetv/screen/detail/SourceFilter.kt`
+- Create: `app/src/test/java/com/quortv/tv/screen/detail/SourceFilterTest.kt`
+- Create: `app/src/main/java/com/quortv/tv/screen/detail/SourceFilter.kt`
 
 TDD：先写测试，跑红，再实现。
 
 - [ ] **Step 1: Create test directory if missing**
 
 ```bash
-mkdir -p app/src/test/java/org/moontechlab/selenetv/screen/detail
+mkdir -p app/src/test/java/com/quortv/tv/screen/detail
 ```
 
 - [ ] **Step 2: Write failing test**
 
-`app/src/test/java/org/moontechlab/selenetv/screen/detail/SourceFilterTest.kt`:
+`app/src/test/java/com/quortv/tv/screen/detail/SourceFilterTest.kt`:
 ```kotlin
-package org.moontechlab.selenetv.screen.detail
+package com.quortv.tv.screen.detail
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.moontechlab.selenetv.model.SearchResult
+import com.quortv.tv.model.SearchResult
 
 class SourceFilterTest {
     private fun result(
@@ -578,17 +578,17 @@ class SourceFilterTest {
 - [ ] **Step 3: Run test to verify it fails**
 
 ```bash
-./gradlew testDebugUnitTest --tests "org.moontechlab.selenetv.screen.detail.SourceFilterTest"
+./gradlew testDebugUnitTest --tests "com.quortv.tv.screen.detail.SourceFilterTest"
 ```
 Expected: FAIL — `SourceFilter` 类不存在（compilation error）
 
 - [ ] **Step 4: Implement SourceFilter**
 
-`app/src/main/java/org/moontechlab/selenetv/screen/detail/SourceFilter.kt`:
+`app/src/main/java/com/quortv/tv/screen/detail/SourceFilter.kt`:
 ```kotlin
-package org.moontechlab.selenetv.screen.detail
+package com.quortv.tv.screen.detail
 
-import org.moontechlab.selenetv.model.SearchResult
+import com.quortv.tv.model.SearchResult
 
 /**
  * 详情页源筛选规则：
@@ -620,15 +620,15 @@ object SourceFilter {
 - [ ] **Step 5: Run test to verify pass**
 
 ```bash
-./gradlew testDebugUnitTest --tests "org.moontechlab.selenetv.screen.detail.SourceFilterTest"
+./gradlew testDebugUnitTest --tests "com.quortv.tv.screen.detail.SourceFilterTest"
 ```
 Expected: PASS — 6 tests passed
 
 - [ ] **Step 6: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/screen/detail/SourceFilter.kt \
-        app/src/test/java/org/moontechlab/selenetv/screen/detail/SourceFilterTest.kt
+git add app/src/main/java/com/quortv/tv/screen/detail/SourceFilter.kt \
+        app/src/test/java/com/quortv/tv/screen/detail/SourceFilterTest.kt
 git commit -m "$(cat <<'EOF'
 新增 SourceFilter 源筛选纯函数 + 单元测试
 
@@ -644,18 +644,18 @@ EOF
 ### Task 8: DetailUiState data class
 
 **Files:**
-- Create: `app/src/main/java/org/moontechlab/selenetv/screen/detail/DetailUiState.kt`
+- Create: `app/src/main/java/com/quortv/tv/screen/detail/DetailUiState.kt`
 
 - [ ] **Step 1: Create file**
 
 ```kotlin
-package org.moontechlab.selenetv.screen.detail
+package com.quortv.tv.screen.detail
 
-import org.moontechlab.selenetv.model.DoubanMovieDetails
-import org.moontechlab.selenetv.model.PlayRecord
-import org.moontechlab.selenetv.model.SearchResult
-import org.moontechlab.selenetv.screen.DetailRoute
-import org.moontechlab.selenetv.service.SearchProgress
+import com.quortv.tv.model.DoubanMovieDetails
+import com.quortv.tv.model.PlayRecord
+import com.quortv.tv.model.SearchResult
+import com.quortv.tv.screen.DetailRoute
+import com.quortv.tv.service.SearchProgress
 
 /**
  * 详情页 UI 状态。单 Composable 内 mutableStateOf 持有。
@@ -696,7 +696,7 @@ Expected: BUILD SUCCESSFUL
 - [ ] **Step 3: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/screen/detail/DetailUiState.kt
+git add app/src/main/java/com/quortv/tv/screen/detail/DetailUiState.kt
 git commit -m "$(cat <<'EOF'
 新增 DetailUiState 数据类
 
@@ -712,15 +712,15 @@ EOF
 ### Task 9: DetailScreen scaffold + DetailRoute composable
 
 **Files:**
-- Create: `app/src/main/java/org/moontechlab/selenetv/screen/DetailScreen.kt`
-- Modify: `app/src/main/java/org/moontechlab/selenetv/screen/AppNavHost.kt`
+- Create: `app/src/main/java/com/quortv/tv/screen/DetailScreen.kt`
+- Modify: `app/src/main/java/com/quortv/tv/screen/AppNavHost.kt`
 
 本任务先建最小化 DetailScreen，仅显示路由参数（doubanId / title），用来打通点击 → 导航 → 返回链路。后续任务再渐进加内容。
 
 - [ ] **Step 1: Create DetailScreen.kt minimal scaffold**
 
 ```kotlin
-package org.moontechlab.selenetv.screen
+package com.quortv.tv.screen
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -799,8 +799,8 @@ Expected: BUILD SUCCESSFUL
 - [ ] **Step 4: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/screen/DetailScreen.kt \
-        app/src/main/java/org/moontechlab/selenetv/screen/AppNavHost.kt
+git add app/src/main/java/com/quortv/tv/screen/DetailScreen.kt \
+        app/src/main/java/com/quortv/tv/screen/AppNavHost.kt
 git commit -m "$(cat <<'EOF'
 新增 DetailScreen 最小骨架与 DetailRoute 路由
 
@@ -816,12 +816,12 @@ EOF
 ### Task 10: Wire Douban card click handlers across all Tabs
 
 **Files:**
-- Modify: `app/src/main/java/org/moontechlab/selenetv/screen/HomeScreen.kt`（把 navController 传给各 Tab）
-- Modify: `app/src/main/java/org/moontechlab/selenetv/screen/tab/HomeTab.kt`
-- Modify: `app/src/main/java/org/moontechlab/selenetv/screen/tab/MovieTab.kt`
-- Modify: `app/src/main/java/org/moontechlab/selenetv/screen/tab/TvTab.kt`
-- Modify: `app/src/main/java/org/moontechlab/selenetv/screen/tab/AnimeTab.kt`
-- Modify: `app/src/main/java/org/moontechlab/selenetv/screen/tab/ShowTab.kt`
+- Modify: `app/src/main/java/com/quortv/tv/screen/HomeScreen.kt`（把 navController 传给各 Tab）
+- Modify: `app/src/main/java/com/quortv/tv/screen/tab/HomeTab.kt`
+- Modify: `app/src/main/java/com/quortv/tv/screen/tab/MovieTab.kt`
+- Modify: `app/src/main/java/com/quortv/tv/screen/tab/TvTab.kt`
+- Modify: `app/src/main/java/com/quortv/tv/screen/tab/AnimeTab.kt`
+- Modify: `app/src/main/java/com/quortv/tv/screen/tab/ShowTab.kt`
 
 策略：每个 Tab 接受一个 `onVideoSelected: (VideoInfo) -> Unit` 或 `onDoubanClick: (DoubanMovie) -> Unit` 回调；具体跳转逻辑放在 HomeScreen 内组装。这样 Tab 自身不直接持有 navController，便于预览。
 
@@ -848,7 +848,7 @@ val openDetail: (VideoInfo) -> Unit = remember(navController) {
 
 需要的 imports（在文件顶部加）：
 ```kotlin
-import org.moontechlab.selenetv.model.VideoInfo
+import com.quortv.tv.model.VideoInfo
 ```
 
 - [ ] **Step 2: Update HomeTab signature & onVideoClick**
@@ -921,12 +921,12 @@ Movie/Tv/Anime/Show Tab 的 Tab 数据是分类列表（不随收藏/播放记�
 - [ ] **Step 7: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/screen/HomeScreen.kt \
-        app/src/main/java/org/moontechlab/selenetv/screen/tab/HomeTab.kt \
-        app/src/main/java/org/moontechlab/selenetv/screen/tab/MovieTab.kt \
-        app/src/main/java/org/moontechlab/selenetv/screen/tab/TvTab.kt \
-        app/src/main/java/org/moontechlab/selenetv/screen/tab/AnimeTab.kt \
-        app/src/main/java/org/moontechlab/selenetv/screen/tab/ShowTab.kt
+git add app/src/main/java/com/quortv/tv/screen/HomeScreen.kt \
+        app/src/main/java/com/quortv/tv/screen/tab/HomeTab.kt \
+        app/src/main/java/com/quortv/tv/screen/tab/MovieTab.kt \
+        app/src/main/java/com/quortv/tv/screen/tab/TvTab.kt \
+        app/src/main/java/com/quortv/tv/screen/tab/AnimeTab.kt \
+        app/src/main/java/com/quortv/tv/screen/tab/ShowTab.kt
 git commit -m "$(cat <<'EOF'
 豆瓣卡片接入 DetailScreen 跳转
 
@@ -945,7 +945,7 @@ EOF
 ### Task 11: Data loading orchestration in DetailScreen
 
 **Files:**
-- Modify: `app/src/main/java/org/moontechlab/selenetv/screen/DetailScreen.kt`
+- Modify: `app/src/main/java/com/quortv/tv/screen/DetailScreen.kt`
 
 本任务在 scaffold 基础上接入四路并发数据加载，结果暂时通过简单的文本展示（下个阶段才有真正 UI）。
 
@@ -953,7 +953,7 @@ EOF
 
 整个文件替换为：
 ```kotlin
-package org.moontechlab.selenetv.screen
+package com.quortv.tv.screen
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -980,15 +980,15 @@ import androidx.tv.material3.Text
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.moontechlab.selenetv.screen.detail.DetailUiState
-import org.moontechlab.selenetv.screen.detail.SourceFilter
-import org.moontechlab.selenetv.screen.detail.sourceKey
-import org.moontechlab.selenetv.service.ApiResponse
-import org.moontechlab.selenetv.service.ApiService
-import org.moontechlab.selenetv.service.ContentFilterService
-import org.moontechlab.selenetv.service.DoubanService
-import org.moontechlab.selenetv.service.SearchEvent
-import org.moontechlab.selenetv.service.SearchService
+import com.quortv.tv.screen.detail.DetailUiState
+import com.quortv.tv.screen.detail.SourceFilter
+import com.quortv.tv.screen.detail.sourceKey
+import com.quortv.tv.service.ApiResponse
+import com.quortv.tv.service.ApiService
+import com.quortv.tv.service.ContentFilterService
+import com.quortv.tv.service.DoubanService
+import com.quortv.tv.service.SearchEvent
+import com.quortv.tv.service.SearchService
 
 @Composable
 fun DetailScreen(navController: NavController, route: DetailRoute) {
@@ -1116,7 +1116,7 @@ fun DetailScreen(navController: NavController, route: DetailRoute) {
 - [ ] **Step 3: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/screen/DetailScreen.kt
+git add app/src/main/java/com/quortv/tv/screen/DetailScreen.kt
 git commit -m "$(cat <<'EOF'
 DetailScreen 接入四路并发数据加载
 
@@ -1135,12 +1135,12 @@ EOF
 ### Task 12: MoonLoadingOverlay composable
 
 **Files:**
-- Create: `app/src/main/java/org/moontechlab/selenetv/screen/detail/MoonLoadingOverlay.kt`
+- Create: `app/src/main/java/com/quortv/tv/screen/detail/MoonLoadingOverlay.kt`
 
 - [ ] **Step 1: Create file**
 
 ```kotlin
-package org.moontechlab.selenetv.screen.detail
+package com.quortv.tv.screen.detail
 
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -1284,7 +1284,7 @@ Expected: BUILD SUCCESSFUL
 - [ ] **Step 3: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/screen/detail/MoonLoadingOverlay.kt
+git add app/src/main/java/com/quortv/tv/screen/detail/MoonLoadingOverlay.kt
 git commit -m "$(cat <<'EOF'
 新增 MoonLoadingOverlay：Canvas 月牙旋转 + 柔光呼吸
 
@@ -1300,7 +1300,7 @@ EOF
 ### Task 13: Wire 150ms delay + cross-fade in DetailScreen
 
 **Files:**
-- Modify: `app/src/main/java/org/moontechlab/selenetv/screen/DetailScreen.kt`
+- Modify: `app/src/main/java/com/quortv/tv/screen/DetailScreen.kt`
 
 - [ ] **Step 1: Replace debug UI with loading overlay + placeholder content**
 
@@ -1345,7 +1345,7 @@ Box(modifier = Modifier.fillMaxSize().background(brush = gradientBrush)) {
         enter = androidx.compose.animation.fadeIn(animationSpec = androidx.compose.animation.core.tween(200)),
         exit = androidx.compose.animation.fadeOut(animationSpec = androidx.compose.animation.core.tween(200)),
     ) {
-        org.moontechlab.selenetv.screen.detail.MoonLoadingOverlay(title = state.route.title)
+        com.quortv.tv.screen.detail.MoonLoadingOverlay(title = state.route.title)
     }
 }
 ```
@@ -1365,7 +1365,7 @@ Box(modifier = Modifier.fillMaxSize().background(brush = gradientBrush)) {
 - [ ] **Step 3: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/screen/DetailScreen.kt
+git add app/src/main/java/com/quortv/tv/screen/DetailScreen.kt
 git commit -m "$(cat <<'EOF'
 DetailScreen 接入月牙加载页
 
@@ -1383,13 +1383,13 @@ EOF
 ### Task 14: DetailHero composable
 
 **Files:**
-- Create: `app/src/main/java/org/moontechlab/selenetv/screen/detail/DetailHero.kt`
-- Modify: `app/src/main/java/org/moontechlab/selenetv/screen/DetailScreen.kt`
+- Create: `app/src/main/java/com/quortv/tv/screen/detail/DetailHero.kt`
+- Modify: `app/src/main/java/com/quortv/tv/screen/DetailScreen.kt`
 
 - [ ] **Step 1: Create DetailHero.kt**
 
 ```kotlin
-package org.moontechlab.selenetv.screen.detail
+package com.quortv.tv.screen.detail
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -1415,9 +1415,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import coil.compose.AsyncImage
-import org.moontechlab.selenetv.model.DoubanMovieDetails
-import org.moontechlab.selenetv.screen.DetailRoute
-import org.moontechlab.selenetv.util.getImageUrlSync
+import com.quortv.tv.model.DoubanMovieDetails
+import com.quortv.tv.screen.DetailRoute
+import com.quortv.tv.util.getImageUrlSync
 
 @Composable
 fun DetailHero(
@@ -1535,7 +1535,7 @@ androidx.compose.foundation.layout.Column(
         .fillMaxSize()
         .androidx.compose.foundation.verticalScroll(androidx.compose.foundation.rememberScrollState()),
 ) {
-    org.moontechlab.selenetv.screen.detail.DetailHero(
+    com.quortv.tv.screen.detail.DetailHero(
         route = state.route,
         details = state.details,
         actionsRow = {
@@ -1572,8 +1572,8 @@ import androidx.compose.foundation.layout.Column
 - [ ] **Step 4: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/screen/detail/DetailHero.kt \
-        app/src/main/java/org/moontechlab/selenetv/screen/DetailScreen.kt
+git add app/src/main/java/com/quortv/tv/screen/detail/DetailHero.kt \
+        app/src/main/java/com/quortv/tv/screen/DetailScreen.kt
 git commit -m "$(cat <<'EOF'
 新增 DetailHero：标题/chips/评分/sub/简介 + 海报
 
@@ -1591,12 +1591,12 @@ EOF
 ### Task 15: DetailActionButtons composable
 
 **Files:**
-- Create: `app/src/main/java/org/moontechlab/selenetv/screen/detail/DetailActionButtons.kt`
+- Create: `app/src/main/java/com/quortv/tv/screen/detail/DetailActionButtons.kt`
 
 - [ ] **Step 1: Create file**
 
 ```kotlin
-package org.moontechlab.selenetv.screen.detail
+package com.quortv.tv.screen.detail
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -1828,7 +1828,7 @@ Expected: BUILD SUCCESSFUL
 - [ ] **Step 3: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/screen/detail/DetailActionButtons.kt
+git add app/src/main/java/com/quortv/tv/screen/detail/DetailActionButtons.kt
 git commit -m "$(cat <<'EOF'
 新增 DetailActionButtons：继续播放/播放/删除/收藏 + 当前源标签
 
@@ -1844,7 +1844,7 @@ EOF
 ### Task 16: Wire action button handlers in DetailScreen
 
 **Files:**
-- Modify: `app/src/main/java/org/moontechlab/selenetv/screen/DetailScreen.kt`
+- Modify: `app/src/main/java/com/quortv/tv/screen/DetailScreen.kt`
 
 - [ ] **Step 1: Add favorite + delete + episode logic helpers**
 
@@ -1940,7 +1940,7 @@ val onPlay: () -> Unit = lam@{
 actionsRow = {
     val hasRecord = state.selectedPlayRecord != null
     val hasSource = state.selectedSource != null
-    org.moontechlab.selenetv.screen.detail.DetailActionButtons(
+    com.quortv.tv.screen.detail.DetailActionButtons(
         showContinue = hasSource && hasRecord,
         showPlay = hasSource,
         showDelete = hasSource && hasRecord,
@@ -1984,7 +1984,7 @@ LaunchedEffect(state.detailsLoading, state.sources.isNotEmpty()) {
 - [ ] **Step 5: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/screen/DetailScreen.kt
+git add app/src/main/java/com/quortv/tv/screen/DetailScreen.kt
 git commit -m "$(cat <<'EOF'
 DetailScreen 接入动作按钮：收藏 toggle、删除播放记录、播放/继续播放
 
@@ -2003,13 +2003,13 @@ EOF
 ### Task 17: DetailSourcesSection composable
 
 **Files:**
-- Create: `app/src/main/java/org/moontechlab/selenetv/screen/detail/DetailSourcesSection.kt`
-- Modify: `app/src/main/java/org/moontechlab/selenetv/screen/DetailScreen.kt`
+- Create: `app/src/main/java/com/quortv/tv/screen/detail/DetailSourcesSection.kt`
+- Modify: `app/src/main/java/com/quortv/tv/screen/DetailScreen.kt`
 
 - [ ] **Step 1: Create DetailSourcesSection.kt**
 
 ```kotlin
-package org.moontechlab.selenetv.screen.detail
+package com.quortv.tv.screen.detail
 
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -2047,12 +2047,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
-import org.moontechlab.selenetv.model.PlayRecord
-import org.moontechlab.selenetv.model.SearchResult
-import org.moontechlab.selenetv.model.VideoInfo
-import org.moontechlab.selenetv.service.SearchProgress
-import org.moontechlab.selenetv.ui.VideoCard
-import org.moontechlab.selenetv.ui.VideoCardSource
+import com.quortv.tv.model.PlayRecord
+import com.quortv.tv.model.SearchResult
+import com.quortv.tv.model.VideoInfo
+import com.quortv.tv.service.SearchProgress
+import com.quortv.tv.ui.VideoCard
+import com.quortv.tv.ui.VideoCardSource
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -2188,7 +2188,7 @@ private fun SourceCardSkeleton() {
 
 在 DetailScreen 内 `DetailHero(...)` 调用之后追加：
 ```kotlin
-org.moontechlab.selenetv.screen.detail.DetailSourcesSection(
+com.quortv.tv.screen.detail.DetailSourcesSection(
     sources = state.sources,
     selectedSourceKey = state.selectedSourceKey,
     playRecords = state.playRecords,
@@ -2215,8 +2215,8 @@ org.moontechlab.selenetv.screen.detail.DetailSourcesSection(
 - [ ] **Step 4: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/screen/detail/DetailSourcesSection.kt \
-        app/src/main/java/org/moontechlab/selenetv/screen/DetailScreen.kt
+git add app/src/main/java/com/quortv/tv/screen/detail/DetailSourcesSection.kt \
+        app/src/main/java/com/quortv/tv/screen/DetailScreen.kt
 git commit -m "$(cat <<'EOF'
 新增 DetailSourcesSection 播放源横向列表
 
@@ -2235,13 +2235,13 @@ EOF
 ### Task 18: EpisodePickerDialog
 
 **Files:**
-- Create: `app/src/main/java/org/moontechlab/selenetv/screen/detail/EpisodePickerDialog.kt`
-- Modify: `app/src/main/java/org/moontechlab/selenetv/screen/DetailScreen.kt`
+- Create: `app/src/main/java/com/quortv/tv/screen/detail/EpisodePickerDialog.kt`
+- Modify: `app/src/main/java/com/quortv/tv/screen/DetailScreen.kt`
 
 - [ ] **Step 1: Create EpisodePickerDialog.kt**
 
 ```kotlin
-package org.moontechlab.selenetv.screen.detail
+package com.quortv.tv.screen.detail
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
@@ -2385,7 +2385,7 @@ private fun EpisodeChip(label: String, onClick: () -> Unit, modifier: Modifier =
 在 DetailScreen 的最外层 `Box(...)` 内（在 AnimatedVisibility 之后、闭合大括号之前）追加：
 ```kotlin
 state.selectedSource?.let { source ->
-    org.moontechlab.selenetv.screen.detail.EpisodePickerDialog(
+    com.quortv.tv.screen.detail.EpisodePickerDialog(
         visible = state.episodePickerVisible,
         sourceName = source.sourceName,
         episodes = source.episodes,
@@ -2415,8 +2415,8 @@ state.selectedSource?.let { source ->
 - [ ] **Step 4: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/screen/detail/EpisodePickerDialog.kt \
-        app/src/main/java/org/moontechlab/selenetv/screen/DetailScreen.kt
+git add app/src/main/java/com/quortv/tv/screen/detail/EpisodePickerDialog.kt \
+        app/src/main/java/com/quortv/tv/screen/DetailScreen.kt
 git commit -m "$(cat <<'EOF'
 新增 EpisodePickerDialog 剧集选择对话框
 
@@ -2434,7 +2434,7 @@ EOF
 ### Task 19: Hero error state + final polish
 
 **Files:**
-- Modify: `app/src/main/java/org/moontechlab/selenetv/screen/DetailScreen.kt`
+- Modify: `app/src/main/java/com/quortv/tv/screen/DetailScreen.kt`
 
 - [ ] **Step 1: Add Hero error state composable inside DetailScreen**
 
@@ -2507,12 +2507,12 @@ androidx.compose.animation.AnimatedVisibility(
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState()),
         ) {
-            org.moontechlab.selenetv.screen.detail.DetailHero(
+            com.quortv.tv.screen.detail.DetailHero(
                 route = state.route,
                 details = state.details,
                 actionsRow = { /* 见 Task 16 现有内容 */ },
             )
-            org.moontechlab.selenetv.screen.detail.DetailSourcesSection(
+            com.quortv.tv.screen.detail.DetailSourcesSection(
                 sources = state.sources,
                 selectedSourceKey = state.selectedSourceKey,
                 playRecords = state.playRecords,
@@ -2553,7 +2553,7 @@ androidx.compose.runtime.DisposableEffect(Unit) {
 - [ ] **Step 5: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/screen/DetailScreen.kt
+git add app/src/main/java/com/quortv/tv/screen/DetailScreen.kt
 git commit -m "$(cat <<'EOF'
 DetailScreen 增加详情错误态与重试，离开页面时停止搜索
 

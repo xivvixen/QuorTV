@@ -11,6 +11,25 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: "1.1.0",
+    date: "2026-11-30",
+    added: [
+      "改名 QuorTV，客户端包名统一为 com.quortv.app / com.quortv.tv / com.quortv.bridge，可与上游版本同机共存",
+      "TV 端片库：仓库 / 线路 / 分类三行筛选 + 海报网格，支持本地快照秒开与「⟳ 刷新」",
+      "线路优选（类 OpenClash Smart）：按成功率 / 起播耗时 / 偏好计数 / 新鲜度加权，搜索结果与自动选线优先快而常用的线路",
+      "源引擎 home / category 响应缓存（5 分钟 / 3 分钟，支持 nocache 强制刷新）",
+    ],
+    changed: [
+      "横向筛选条跟随焦点滚动：TV 端遥控器到右边缘不再卡住，Web 端支持 Shift+滚轮与鼠标拖拽",
+    ],
+    fixed: [
+      "登录页方向键无法在输入框之间移动（TCL / 雷鸟输入法激活时不触发布局遍历）",
+      "已保存的服务器地址缺少 http:// 时，登录 cookie 刷新失败导致「继续观看 / 我的收藏」加载失败",
+      "TV 片库切换仓库后海报墙、线路、分类不刷新",
+    ],
+  },
+
+  {
     version: "100.1.3",
     date: "2026-05-28",
     added: [

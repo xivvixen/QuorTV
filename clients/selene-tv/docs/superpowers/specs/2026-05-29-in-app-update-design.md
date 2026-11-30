@@ -135,7 +135,7 @@ D-pad 焦点初始落在「立即更新」；注意 Lazy/滚动容器困焦问�
 - TV 上引导文案需明确「需在系统设置中允许本应用安装应用」。
 
 ### 8.4 ProGuard
-- model 类落在 `org.moontechlab.selenetv.model.**`，已被既有通配规则覆盖，无需新增。
+- model 类落在 `com.quortv.tv.model.**`，已被既有通配规则覆盖，无需新增。
 
 ## 9. 错误处理总则
 

@@ -1,9 +1,9 @@
-package org.moontechlab.selenetv.service
+package com.quortv.tv.service
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
-import org.moontechlab.selenetv.service.AppDataService.PlayerType
-import org.moontechlab.selenetv.service.AppDataService.DecodeMode
+import com.quortv.tv.service.AppDataService.PlayerType
+import com.quortv.tv.service.AppDataService.DecodeMode
 
 class PlayerPrefsEnumTest {
     @Test fun playerType_fromKey_roundTrip() {

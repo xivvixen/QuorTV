@@ -19,39 +19,39 @@
 ### 新建
 | 路径 | 职责 |
 |---|---|
-| `app/src/main/java/org/moontechlab/selenetv/util/Base58.kt` | 纯函数 Base58 解码 |
-| `app/src/main/java/org/moontechlab/selenetv/data/UserDataRepository.kt` | 接口：收藏/播放记录/搜索历史 |
-| `app/src/main/java/org/moontechlab/selenetv/data/SourcesRepository.kt` | 接口：搜索源/直播源 |
-| `app/src/main/java/org/moontechlab/selenetv/data/Repositories.kt` | 工厂：按 `isLocalModeSync()` 路由 |
-| `app/src/main/java/org/moontechlab/selenetv/data/server/ServerUserDataRepository.kt` | 委托 `ApiService` |
-| `app/src/main/java/org/moontechlab/selenetv/data/server/ServerSourcesRepository.kt` | 委托 `ApiService` |
-| `app/src/main/java/org/moontechlab/selenetv/data/local/LocalStore.kt` | SharedPreferences `selene_tv_local` 包装 |
-| `app/src/main/java/org/moontechlab/selenetv/data/local/LocalUserDataRepository.kt` | 本地用户数据 + 纯 upsert 助手 |
-| `app/src/main/java/org/moontechlab/selenetv/data/local/LocalSourcesRepository.kt` | 本地源 |
-| `app/src/main/java/org/moontechlab/selenetv/service/SubscriptionService.kt` | 订阅 fetch + parse + refresh |
-| `app/src/main/java/org/moontechlab/selenetv/ui/SharedDialogs.kt` | `AnimatedSelectDialog` + `ConfirmDialogContent` + `DialogButton`（从 SettingsTab 抽出） |
-| `app/src/test/java/org/moontechlab/selenetv/util/Base58Test.kt` | Base58 单测 |
-| `app/src/test/java/org/moontechlab/selenetv/service/SubscriptionServiceTest.kt` | 解析单测 |
-| `app/src/test/java/org/moontechlab/selenetv/data/local/LocalUserDataRepositoryHelpersTest.kt` | upsert 纯助手单测 |
+| `app/src/main/java/com/quortv/tv/util/Base58.kt` | 纯函数 Base58 解码 |
+| `app/src/main/java/com/quortv/tv/data/UserDataRepository.kt` | 接口：收藏/播放记录/搜索历史 |
+| `app/src/main/java/com/quortv/tv/data/SourcesRepository.kt` | 接口：搜索源/直播源 |
+| `app/src/main/java/com/quortv/tv/data/Repositories.kt` | 工厂：按 `isLocalModeSync()` 路由 |
+| `app/src/main/java/com/quortv/tv/data/server/ServerUserDataRepository.kt` | 委托 `ApiService` |
+| `app/src/main/java/com/quortv/tv/data/server/ServerSourcesRepository.kt` | 委托 `ApiService` |
+| `app/src/main/java/com/quortv/tv/data/local/LocalStore.kt` | SharedPreferences `selene_tv_local` 包装 |
+| `app/src/main/java/com/quortv/tv/data/local/LocalUserDataRepository.kt` | 本地用户数据 + 纯 upsert 助手 |
+| `app/src/main/java/com/quortv/tv/data/local/LocalSourcesRepository.kt` | 本地源 |
+| `app/src/main/java/com/quortv/tv/service/SubscriptionService.kt` | 订阅 fetch + parse + refresh |
+| `app/src/main/java/com/quortv/tv/ui/SharedDialogs.kt` | `AnimatedSelectDialog` + `ConfirmDialogContent` + `DialogButton`（从 SettingsTab 抽出） |
+| `app/src/test/java/com/quortv/tv/util/Base58Test.kt` | Base58 单测 |
+| `app/src/test/java/com/quortv/tv/service/SubscriptionServiceTest.kt` | 解析单测 |
+| `app/src/test/java/com/quortv/tv/data/local/LocalUserDataRepositoryHelpersTest.kt` | upsert 纯助手单测 |
 
 ### 修改
 | 路径 | 改动要点 |
 |---|---|
-| `app/src/main/java/org/moontechlab/selenetv/service/AppDataService.kt` | `isLocalMode` 字段 + `getSearchOriginSync()` 兜底 |
-| `app/src/main/java/org/moontechlab/selenetv/model/LiveSource.kt` | 加 `@Serializable` |
-| `app/src/main/java/org/moontechlab/selenetv/SeleneApplication.kt` | 新增后台刷新订阅分支 |
-| `app/src/main/java/org/moontechlab/selenetv/MainActivity.kt:122` | `refreshLoginCookieIfNeeded` 本地模式短路 |
-| `app/src/main/java/org/moontechlab/selenetv/screen/AppNavHost.kt:28` | gate logic |
-| `app/src/main/java/org/moontechlab/selenetv/service/SearchService.kt:118` | `Repositories.sources()` |
-| `app/src/main/java/org/moontechlab/selenetv/service/DownstreamService.kt:332` | `Repositories.sources()` |
-| `app/src/main/java/org/moontechlab/selenetv/service/LiveService.kt:55` | `Repositories.sources()` |
-| `app/src/main/java/org/moontechlab/selenetv/screen/tab/HomeTab.kt` | 5 处 ApiService → Repository + `isLoggedIn` guards 加 `|| isLocalModeSync()` |
-| `app/src/main/java/org/moontechlab/selenetv/screen/tab/SearchTab.kt` | 3 处 ApiService → Repository |
-| `app/src/main/java/org/moontechlab/selenetv/screen/DetailScreen.kt` | 8 处 ApiService → Repository |
-| `app/src/main/java/org/moontechlab/selenetv/screen/player/PlayerScreen.kt` | 2 处 ApiService → Repository |
-| `app/src/main/java/org/moontechlab/selenetv/screen/player/PlayProgressReporter.kt` | 1 处 ApiService → Repository |
-| `app/src/main/java/org/moontechlab/selenetv/screen/tab/SettingsTab.kt` | 抽出共享弹框；新增「本地模式」分区；隐藏「搜索」分区 |
-| `app/src/main/java/org/moontechlab/selenetv/screen/LoginScreen.kt` | `isLocalMode` 状态 + 本地模式表单 + `handleLocalModeLogin` |
+| `app/src/main/java/com/quortv/tv/service/AppDataService.kt` | `isLocalMode` 字段 + `getSearchOriginSync()` 兜底 |
+| `app/src/main/java/com/quortv/tv/model/LiveSource.kt` | 加 `@Serializable` |
+| `app/src/main/java/com/quortv/tv/SeleneApplication.kt` | 新增后台刷新订阅分支 |
+| `app/src/main/java/com/quortv/tv/MainActivity.kt:122` | `refreshLoginCookieIfNeeded` 本地模式短路 |
+| `app/src/main/java/com/quortv/tv/screen/AppNavHost.kt:28` | gate logic |
+| `app/src/main/java/com/quortv/tv/service/SearchService.kt:118` | `Repositories.sources()` |
+| `app/src/main/java/com/quortv/tv/service/DownstreamService.kt:332` | `Repositories.sources()` |
+| `app/src/main/java/com/quortv/tv/service/LiveService.kt:55` | `Repositories.sources()` |
+| `app/src/main/java/com/quortv/tv/screen/tab/HomeTab.kt` | 5 处 ApiService → Repository + `isLoggedIn` guards 加 `|| isLocalModeSync()` |
+| `app/src/main/java/com/quortv/tv/screen/tab/SearchTab.kt` | 3 处 ApiService → Repository |
+| `app/src/main/java/com/quortv/tv/screen/DetailScreen.kt` | 8 处 ApiService → Repository |
+| `app/src/main/java/com/quortv/tv/screen/player/PlayerScreen.kt` | 2 处 ApiService → Repository |
+| `app/src/main/java/com/quortv/tv/screen/player/PlayProgressReporter.kt` | 1 处 ApiService → Repository |
+| `app/src/main/java/com/quortv/tv/screen/tab/SettingsTab.kt` | 抽出共享弹框；新增「本地模式」分区；隐藏「搜索」分区 |
+| `app/src/main/java/com/quortv/tv/screen/LoginScreen.kt` | `isLocalMode` 状态 + 本地模式表单 + `handleLocalModeLogin` |
 
 ---
 
@@ -60,7 +60,7 @@
 ### Task 1: `AppDataService` 加 `isLocalMode` 字段
 
 **Files:**
-- Modify: `app/src/main/java/org/moontechlab/selenetv/service/AppDataService.kt`
+- Modify: `app/src/main/java/com/quortv/tv/service/AppDataService.kt`
 
 - [ ] **Step 1: 加 prefs key + 内存缓存字段**
 
@@ -127,7 +127,7 @@ Expected: BUILD SUCCESSFUL
 - [ ] **Step 6: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/service/AppDataService.kt
+git add app/src/main/java/com/quortv/tv/service/AppDataService.kt
 git commit -m "feat(local-mode): AppDataService.isLocalMode 持久态 + SearchOrigin 兜底"
 ```
 
@@ -136,14 +136,14 @@ git commit -m "feat(local-mode): AppDataService.isLocalMode 持久态 + SearchOr
 ### Task 2: `Base58` 解码工具 + 单测
 
 **Files:**
-- Create: `app/src/main/java/org/moontechlab/selenetv/util/Base58.kt`
-- Create: `app/src/test/java/org/moontechlab/selenetv/util/Base58Test.kt`
+- Create: `app/src/main/java/com/quortv/tv/util/Base58.kt`
+- Create: `app/src/test/java/com/quortv/tv/util/Base58Test.kt`
 
 - [ ] **Step 1: 写单测先（TDD）**
 
 创建 `Base58Test.kt`：
 ```kotlin
-package org.moontechlab.selenetv.util
+package com.quortv.tv.util
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -194,7 +194,7 @@ class Base58Test {
 - [ ] **Step 2: 运行测试确认失败**
 
 ```bash
-./gradlew testDebugUnitTest --tests "org.moontechlab.selenetv.util.Base58Test"
+./gradlew testDebugUnitTest --tests "com.quortv.tv.util.Base58Test"
 ```
 Expected: 编译失败（`Base58` 未定义）
 
@@ -202,7 +202,7 @@ Expected: 编译失败（`Base58` 未定义）
 
 创建 `Base58.kt`：
 ```kotlin
-package org.moontechlab.selenetv.util
+package com.quortv.tv.util
 
 /**
  * 纯函数 Base58 解码（无 checksum，对齐 mobile 端 `bs58check` 库的 `base58` 子模块语义）。
@@ -253,15 +253,15 @@ object Base58 {
 - [ ] **Step 4: 运行测试确认通过**
 
 ```bash
-./gradlew testDebugUnitTest --tests "org.moontechlab.selenetv.util.Base58Test"
+./gradlew testDebugUnitTest --tests "com.quortv.tv.util.Base58Test"
 ```
 Expected: PASS (7 tests)
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/util/Base58.kt \
-        app/src/test/java/org/moontechlab/selenetv/util/Base58Test.kt
+git add app/src/main/java/com/quortv/tv/util/Base58.kt \
+        app/src/test/java/com/quortv/tv/util/Base58Test.kt
 git commit -m "feat(local-mode): Base58 解码工具 + 单测"
 ```
 
@@ -270,16 +270,16 @@ git commit -m "feat(local-mode): Base58 解码工具 + 单测"
 ### Task 3: Repository 接口
 
 **Files:**
-- Create: `app/src/main/java/org/moontechlab/selenetv/data/UserDataRepository.kt`
-- Create: `app/src/main/java/org/moontechlab/selenetv/data/SourcesRepository.kt`
+- Create: `app/src/main/java/com/quortv/tv/data/UserDataRepository.kt`
+- Create: `app/src/main/java/com/quortv/tv/data/SourcesRepository.kt`
 
 - [ ] **Step 1: 写 UserDataRepository.kt**
 
 ```kotlin
-package org.moontechlab.selenetv.data
+package com.quortv.tv.data
 
-import org.moontechlab.selenetv.model.FavoriteItem
-import org.moontechlab.selenetv.model.PlayRecord
+import com.quortv.tv.model.FavoriteItem
+import com.quortv.tv.model.PlayRecord
 
 /**
  * 用户数据仓库：收藏 / 播放记录 / 搜索历史。
@@ -307,10 +307,10 @@ interface UserDataRepository {
 - [ ] **Step 2: 写 SourcesRepository.kt**
 
 ```kotlin
-package org.moontechlab.selenetv.data
+package com.quortv.tv.data
 
-import org.moontechlab.selenetv.model.LiveSource
-import org.moontechlab.selenetv.model.SearchResource
+import com.quortv.tv.model.LiveSource
+import com.quortv.tv.model.SearchResource
 
 /**
  * 源仓库：搜索源 / 直播源。
@@ -331,8 +331,8 @@ Expected: BUILD SUCCESSFUL
 - [ ] **Step 4: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/data/UserDataRepository.kt \
-        app/src/main/java/org/moontechlab/selenetv/data/SourcesRepository.kt
+git add app/src/main/java/com/quortv/tv/data/UserDataRepository.kt \
+        app/src/main/java/com/quortv/tv/data/SourcesRepository.kt
 git commit -m "feat(local-mode): Repository 接口（UserDataRepository / SourcesRepository）"
 ```
 
@@ -341,18 +341,18 @@ git commit -m "feat(local-mode): Repository 接口（UserDataRepository / Source
 ### Task 4: Server 实现（薄包装 ApiService）
 
 **Files:**
-- Create: `app/src/main/java/org/moontechlab/selenetv/data/server/ServerUserDataRepository.kt`
-- Create: `app/src/main/java/org/moontechlab/selenetv/data/server/ServerSourcesRepository.kt`
+- Create: `app/src/main/java/com/quortv/tv/data/server/ServerUserDataRepository.kt`
+- Create: `app/src/main/java/com/quortv/tv/data/server/ServerSourcesRepository.kt`
 
 - [ ] **Step 1: 写 ServerUserDataRepository.kt**
 
 ```kotlin
-package org.moontechlab.selenetv.data.server
+package com.quortv.tv.data.server
 
-import org.moontechlab.selenetv.data.UserDataRepository
-import org.moontechlab.selenetv.model.FavoriteItem
-import org.moontechlab.selenetv.model.PlayRecord
-import org.moontechlab.selenetv.service.ApiService
+import com.quortv.tv.data.UserDataRepository
+import com.quortv.tv.model.FavoriteItem
+import com.quortv.tv.model.PlayRecord
+import com.quortv.tv.service.ApiService
 
 /**
  * 服务端模式的用户数据实现：直接委托 ApiService（保持 1:1 行为）。
@@ -378,12 +378,12 @@ object ServerUserDataRepository : UserDataRepository {
 - [ ] **Step 2: 写 ServerSourcesRepository.kt**
 
 ```kotlin
-package org.moontechlab.selenetv.data.server
+package com.quortv.tv.data.server
 
-import org.moontechlab.selenetv.data.SourcesRepository
-import org.moontechlab.selenetv.model.LiveSource
-import org.moontechlab.selenetv.model.SearchResource
-import org.moontechlab.selenetv.service.ApiService
+import com.quortv.tv.data.SourcesRepository
+import com.quortv.tv.model.LiveSource
+import com.quortv.tv.model.SearchResource
+import com.quortv.tv.service.ApiService
 
 object ServerSourcesRepository : SourcesRepository {
     override fun getSearchResources(): List<SearchResource> = ApiService.getSearchResources()
@@ -401,7 +401,7 @@ Expected: BUILD SUCCESSFUL
 - [ ] **Step 4: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/data/server/
+git add app/src/main/java/com/quortv/tv/data/server/
 git commit -m "feat(local-mode): Server 仓库实现（包裹 ApiService）"
 ```
 
@@ -410,14 +410,14 @@ git commit -m "feat(local-mode): Server 仓库实现（包裹 ApiService）"
 ### Task 5: `LiveSource` 加 `@Serializable`
 
 **Files:**
-- Modify: `app/src/main/java/org/moontechlab/selenetv/model/LiveSource.kt`
+- Modify: `app/src/main/java/com/quortv/tv/model/LiveSource.kt`
 
 `LiveSource` 当前未加 `@Serializable`，但 LocalStore 需要 kotlinx.serialization JSON 来存它。`SearchResource` / `FavoriteItem` / `PlayRecord` 已加。
 
 - [ ] **Step 1: 加注解**
 
 ```kotlin
-package org.moontechlab.selenetv.model
+package com.quortv.tv.model
 
 import kotlinx.serialization.Serializable
 
@@ -446,7 +446,7 @@ Expected: BUILD SUCCESSFUL
 - [ ] **Step 3: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/model/LiveSource.kt
+git add app/src/main/java/com/quortv/tv/model/LiveSource.kt
 git commit -m "feat(local-mode): LiveSource 加 @Serializable 以便本地持久化"
 ```
 
@@ -455,24 +455,24 @@ git commit -m "feat(local-mode): LiveSource 加 @Serializable 以便本地持久
 ### Task 6: `LocalStore` SharedPreferences 包装
 
 **Files:**
-- Create: `app/src/main/java/org/moontechlab/selenetv/data/local/LocalStore.kt`
+- Create: `app/src/main/java/com/quortv/tv/data/local/LocalStore.kt`
 
 `LocalStore` 是单例，需要 `init(context)`，prefs 名 `selene_tv_local`，与 `selene_tv_prefs` 隔离。
 
 - [ ] **Step 1: 写 LocalStore.kt**
 
 ```kotlin
-package org.moontechlab.selenetv.data.local
+package com.quortv.tv.data.local
 
 import android.content.Context
 import android.content.SharedPreferences
 import android.util.Log
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-import org.moontechlab.selenetv.model.FavoriteItem
-import org.moontechlab.selenetv.model.LiveSource
-import org.moontechlab.selenetv.model.PlayRecord
-import org.moontechlab.selenetv.model.SearchResource
+import com.quortv.tv.model.FavoriteItem
+import com.quortv.tv.model.LiveSource
+import com.quortv.tv.model.PlayRecord
+import com.quortv.tv.model.SearchResource
 
 /**
  * 本地模式存储：SharedPreferences `selene_tv_local`。
@@ -602,7 +602,7 @@ object LocalStore {
 
 - [ ] **Step 2: 在 SeleneApplication 初始化**
 
-修改 `app/src/main/java/org/moontechlab/selenetv/SeleneApplication.kt` 的 `onCreate`（约 27-35 行）：
+修改 `app/src/main/java/com/quortv/tv/SeleneApplication.kt` 的 `onCreate`（约 27-35 行）：
 ```kotlin
 override fun onCreate() {
     super.onCreate()
@@ -614,7 +614,7 @@ override fun onCreate() {
 ```
 顶部加 import：
 ```kotlin
-import org.moontechlab.selenetv.data.local.LocalStore
+import com.quortv.tv.data.local.LocalStore
 ```
 
 - [ ] **Step 3: 编译验证**
@@ -627,8 +627,8 @@ Expected: BUILD SUCCESSFUL
 - [ ] **Step 4: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/data/local/LocalStore.kt \
-        app/src/main/java/org/moontechlab/selenetv/SeleneApplication.kt
+git add app/src/main/java/com/quortv/tv/data/local/LocalStore.kt \
+        app/src/main/java/com/quortv/tv/SeleneApplication.kt
 git commit -m "feat(local-mode): LocalStore SharedPreferences 包装 + Application 初始化"
 ```
 
@@ -637,20 +637,20 @@ git commit -m "feat(local-mode): LocalStore SharedPreferences 包装 + Applicati
 ### Task 7: `LocalUserDataRepository` 助手 + 测试 + 实现
 
 **Files:**
-- Create: `app/src/main/java/org/moontechlab/selenetv/data/local/LocalUserDataRepository.kt`
-- Create: `app/src/test/java/org/moontechlab/selenetv/data/local/LocalUserDataRepositoryHelpersTest.kt`
+- Create: `app/src/main/java/com/quortv/tv/data/local/LocalUserDataRepository.kt`
+- Create: `app/src/test/java/com/quortv/tv/data/local/LocalUserDataRepositoryHelpersTest.kt`
 
 按项目风格抽纯助手做单测；SharedPreferences 走真机/AVD 集成验证。
 
 - [ ] **Step 1: 写助手单测先**
 
 ```kotlin
-package org.moontechlab.selenetv.data.local
+package com.quortv.tv.data.local
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
-import org.moontechlab.selenetv.model.FavoriteItem
-import org.moontechlab.selenetv.model.PlayRecord
+import com.quortv.tv.model.FavoriteItem
+import com.quortv.tv.model.PlayRecord
 
 class LocalUserDataRepositoryHelpersTest {
     @Test fun upsertSearchHistory_trims_and_deduplicates_keeping_newest_first() {
@@ -724,18 +724,18 @@ class LocalUserDataRepositoryHelpersTest {
 - [ ] **Step 2: 运行测试确认失败**
 
 ```bash
-./gradlew testDebugUnitTest --tests "org.moontechlab.selenetv.data.local.LocalUserDataRepositoryHelpersTest"
+./gradlew testDebugUnitTest --tests "com.quortv.tv.data.local.LocalUserDataRepositoryHelpersTest"
 ```
 Expected: 编译失败（helpers 未定义）
 
 - [ ] **Step 3: 写 LocalUserDataRepository 实现**
 
 ```kotlin
-package org.moontechlab.selenetv.data.local
+package com.quortv.tv.data.local
 
-import org.moontechlab.selenetv.data.UserDataRepository
-import org.moontechlab.selenetv.model.FavoriteItem
-import org.moontechlab.selenetv.model.PlayRecord
+import com.quortv.tv.data.UserDataRepository
+import com.quortv.tv.model.FavoriteItem
+import com.quortv.tv.model.PlayRecord
 
 /**
  * 本地模式的用户数据实现：基于 LocalStore SharedPreferences。
@@ -831,15 +831,15 @@ object LocalUserDataRepository : UserDataRepository {
 - [ ] **Step 4: 运行测试确认通过**
 
 ```bash
-./gradlew testDebugUnitTest --tests "org.moontechlab.selenetv.data.local.LocalUserDataRepositoryHelpersTest"
+./gradlew testDebugUnitTest --tests "com.quortv.tv.data.local.LocalUserDataRepositoryHelpersTest"
 ```
 Expected: PASS (7 tests)
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/data/local/LocalUserDataRepository.kt \
-        app/src/test/java/org/moontechlab/selenetv/data/local/LocalUserDataRepositoryHelpersTest.kt
+git add app/src/main/java/com/quortv/tv/data/local/LocalUserDataRepository.kt \
+        app/src/test/java/com/quortv/tv/data/local/LocalUserDataRepositoryHelpersTest.kt
 git commit -m "feat(local-mode): LocalUserDataRepository + 助手单测"
 ```
 
@@ -848,16 +848,16 @@ git commit -m "feat(local-mode): LocalUserDataRepository + 助手单测"
 ### Task 8: `LocalSourcesRepository`
 
 **Files:**
-- Create: `app/src/main/java/org/moontechlab/selenetv/data/local/LocalSourcesRepository.kt`
+- Create: `app/src/main/java/com/quortv/tv/data/local/LocalSourcesRepository.kt`
 
 - [ ] **Step 1: 写 LocalSourcesRepository.kt**
 
 ```kotlin
-package org.moontechlab.selenetv.data.local
+package com.quortv.tv.data.local
 
-import org.moontechlab.selenetv.data.SourcesRepository
-import org.moontechlab.selenetv.model.LiveSource
-import org.moontechlab.selenetv.model.SearchResource
+import com.quortv.tv.data.SourcesRepository
+import com.quortv.tv.model.LiveSource
+import com.quortv.tv.model.SearchResource
 
 object LocalSourcesRepository : SourcesRepository {
     override fun getSearchResources(): List<SearchResource> = LocalStore.getSearchSources()
@@ -875,7 +875,7 @@ Expected: BUILD SUCCESSFUL
 - [ ] **Step 3: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/data/local/LocalSourcesRepository.kt
+git add app/src/main/java/com/quortv/tv/data/local/LocalSourcesRepository.kt
 git commit -m "feat(local-mode): LocalSourcesRepository"
 ```
 
@@ -884,18 +884,18 @@ git commit -m "feat(local-mode): LocalSourcesRepository"
 ### Task 9: `Repositories` 工厂
 
 **Files:**
-- Create: `app/src/main/java/org/moontechlab/selenetv/data/Repositories.kt`
+- Create: `app/src/main/java/com/quortv/tv/data/Repositories.kt`
 
 - [ ] **Step 1: 写 Repositories.kt**
 
 ```kotlin
-package org.moontechlab.selenetv.data
+package com.quortv.tv.data
 
-import org.moontechlab.selenetv.data.local.LocalSourcesRepository
-import org.moontechlab.selenetv.data.local.LocalUserDataRepository
-import org.moontechlab.selenetv.data.server.ServerSourcesRepository
-import org.moontechlab.selenetv.data.server.ServerUserDataRepository
-import org.moontechlab.selenetv.service.AppDataService
+import com.quortv.tv.data.local.LocalSourcesRepository
+import com.quortv.tv.data.local.LocalUserDataRepository
+import com.quortv.tv.data.server.ServerSourcesRepository
+import com.quortv.tv.data.server.ServerUserDataRepository
+import com.quortv.tv.service.AppDataService
 
 /**
  * 仓库工厂：每次调用按当前模式（AppDataService.isLocalModeSync）路由到对应实现。
@@ -921,7 +921,7 @@ Expected: BUILD SUCCESSFUL
 - [ ] **Step 3: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/data/Repositories.kt
+git add app/src/main/java/com/quortv/tv/data/Repositories.kt
 git commit -m "feat(local-mode): Repositories 工厂（按 isLocalModeSync 路由）"
 ```
 
@@ -930,15 +930,15 @@ git commit -m "feat(local-mode): Repositories 工厂（按 isLocalModeSync 路�
 ### Task 10: `SubscriptionService` 解析 + 单测
 
 **Files:**
-- Create: `app/src/main/java/org/moontechlab/selenetv/service/SubscriptionService.kt`
-- Create: `app/src/test/java/org/moontechlab/selenetv/service/SubscriptionServiceTest.kt`
+- Create: `app/src/main/java/com/quortv/tv/service/SubscriptionService.kt`
+- Create: `app/src/test/java/com/quortv/tv/service/SubscriptionServiceTest.kt`
 
 仅解析逻辑放本 task；HTTP fetch + persist 留下一 task。
 
 - [ ] **Step 1: 写解析单测先**
 
 ```kotlin
-package org.moontechlab.selenetv.service
+package com.quortv.tv.service
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.fail
@@ -1000,22 +1000,22 @@ class SubscriptionServiceTest {
 - [ ] **Step 2: 运行测试确认失败**
 
 ```bash
-./gradlew testDebugUnitTest --tests "org.moontechlab.selenetv.service.SubscriptionServiceTest"
+./gradlew testDebugUnitTest --tests "com.quortv.tv.service.SubscriptionServiceTest"
 ```
 Expected: 编译失败
 
 - [ ] **Step 3: 写 SubscriptionService 解析实现**
 
 ```kotlin
-package org.moontechlab.selenetv.service
+package com.quortv.tv.service
 
 import android.util.Log
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import org.moontechlab.selenetv.model.LiveSource
-import org.moontechlab.selenetv.model.SearchResource
+import com.quortv.tv.model.LiveSource
+import com.quortv.tv.model.SearchResource
 
 object SubscriptionService {
     private const val TAG = "SubscriptionService"
@@ -1074,15 +1074,15 @@ object SubscriptionService {
 - [ ] **Step 4: 运行测试确认通过**
 
 ```bash
-./gradlew testDebugUnitTest --tests "org.moontechlab.selenetv.service.SubscriptionServiceTest"
+./gradlew testDebugUnitTest --tests "com.quortv.tv.service.SubscriptionServiceTest"
 ```
 Expected: PASS (5 tests)
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/service/SubscriptionService.kt \
-        app/src/test/java/org/moontechlab/selenetv/service/SubscriptionServiceTest.kt
+git add app/src/main/java/com/quortv/tv/service/SubscriptionService.kt \
+        app/src/test/java/com/quortv/tv/service/SubscriptionServiceTest.kt
 git commit -m "feat(local-mode): SubscriptionService 解析 + 单测"
 ```
 
@@ -1091,7 +1091,7 @@ git commit -m "feat(local-mode): SubscriptionService 解析 + 单测"
 ### Task 11: `SubscriptionService.fetchAndParse` + `refreshAndPersist`
 
 **Files:**
-- Modify: `app/src/main/java/org/moontechlab/selenetv/service/SubscriptionService.kt`
+- Modify: `app/src/main/java/com/quortv/tv/service/SubscriptionService.kt`
 
 HTTP fetch 沿用项目「信任所有证书 + 跳过 hostname 校验」约定。参考 `service/LiveService.kt` 现有 OkHttp/HttpsURLConnection 用法。
 
@@ -1107,7 +1107,7 @@ HTTP fetch 沿用项目「信任所有证书 + 跳过 hostname 校验」约定�
     fun fetchAndParse(url: String): ParsedSubscription {
         val body = httpGet(url)
         val decoded = try {
-            org.moontechlab.selenetv.util.Base58.decode(body)
+            com.quortv.tv.util.Base58.decode(body)
         } catch (e: Exception) {
             throw SubscriptionException("订阅内容格式无效: Base58 解码失败 (${e.message})")
         }
@@ -1151,11 +1151,11 @@ HTTP fetch 沿用项目「信任所有证书 + 跳过 hostname 校验」约定�
      * 返回 true=成功，false=失败（已记录日志）。
      */
     suspend fun refreshAndPersist(): Boolean = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-        val url = org.moontechlab.selenetv.data.local.LocalStore.getSubscriptionUrl() ?: return@withContext false
+        val url = com.quortv.tv.data.local.LocalStore.getSubscriptionUrl() ?: return@withContext false
         runCatching { fetchAndParse(url) }.fold(
             onSuccess = { parsed ->
-                org.moontechlab.selenetv.data.local.LocalStore.saveSearchSources(parsed.searchResources)
-                org.moontechlab.selenetv.data.local.LocalStore.saveLiveSources(parsed.liveSources)
+                com.quortv.tv.data.local.LocalStore.saveSearchSources(parsed.searchResources)
+                com.quortv.tv.data.local.LocalStore.saveLiveSources(parsed.liveSources)
                 true
             },
             onFailure = {
@@ -1170,14 +1170,14 @@ HTTP fetch 沿用项目「信任所有证书 + 跳过 hostname 校验」约定�
 
 ```bash
 ./gradlew compileDebugKotlin
-./gradlew testDebugUnitTest --tests "org.moontechlab.selenetv.service.SubscriptionServiceTest"
+./gradlew testDebugUnitTest --tests "com.quortv.tv.service.SubscriptionServiceTest"
 ```
 Expected: BUILD SUCCESSFUL + 解析单测仍 PASS
 
 - [ ] **Step 3: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/service/SubscriptionService.kt
+git add app/src/main/java/com/quortv/tv/service/SubscriptionService.kt
 git commit -m "feat(local-mode): SubscriptionService.fetchAndParse + refreshAndPersist"
 ```
 
@@ -1186,9 +1186,9 @@ git commit -m "feat(local-mode): SubscriptionService.fetchAndParse + refreshAndP
 ### Task 12: 迁移 service 层调用点（3 处）
 
 **Files:**
-- Modify: `app/src/main/java/org/moontechlab/selenetv/service/SearchService.kt:118`
-- Modify: `app/src/main/java/org/moontechlab/selenetv/service/DownstreamService.kt:332`
-- Modify: `app/src/main/java/org/moontechlab/selenetv/service/LiveService.kt:55`
+- Modify: `app/src/main/java/com/quortv/tv/service/SearchService.kt:118`
+- Modify: `app/src/main/java/com/quortv/tv/service/DownstreamService.kt:332`
+- Modify: `app/src/main/java/com/quortv/tv/service/LiveService.kt:55`
 
 - [ ] **Step 1: SearchService**
 
@@ -1198,7 +1198,7 @@ git commit -m "feat(local-mode): SubscriptionService.fetchAndParse + refreshAndP
 ```
 改为：
 ```kotlin
-            val allResources = org.moontechlab.selenetv.data.Repositories.sources().getSearchResources()
+            val allResources = com.quortv.tv.data.Repositories.sources().getSearchResources()
 ```
 
 - [ ] **Step 2: DownstreamService**
@@ -1209,7 +1209,7 @@ git commit -m "feat(local-mode): SubscriptionService.fetchAndParse + refreshAndP
 ```
 改为：
 ```kotlin
-                val resource = org.moontechlab.selenetv.data.Repositories.sources().getSearchResources()
+                val resource = com.quortv.tv.data.Repositories.sources().getSearchResources()
 ```
 
 - [ ] **Step 3: LiveService**
@@ -1220,7 +1220,7 @@ git commit -m "feat(local-mode): SubscriptionService.fetchAndParse + refreshAndP
 ```
 改为：
 ```kotlin
-            val sources = org.moontechlab.selenetv.data.Repositories.sources().getLiveSources()
+            val sources = com.quortv.tv.data.Repositories.sources().getLiveSources()
 ```
 
 - [ ] **Step 4: 编译验证**
@@ -1233,9 +1233,9 @@ Expected: BUILD SUCCESSFUL
 - [ ] **Step 5: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/service/SearchService.kt \
-        app/src/main/java/org/moontechlab/selenetv/service/DownstreamService.kt \
-        app/src/main/java/org/moontechlab/selenetv/service/LiveService.kt
+git add app/src/main/java/com/quortv/tv/service/SearchService.kt \
+        app/src/main/java/com/quortv/tv/service/DownstreamService.kt \
+        app/src/main/java/com/quortv/tv/service/LiveService.kt
 git commit -m "refactor(local-mode): service 层 3 处源访问改走 Repositories.sources()"
 ```
 
@@ -1244,7 +1244,7 @@ git commit -m "refactor(local-mode): service 层 3 处源访问改走 Repositori
 ### Task 13: 迁移 HomeTab 调用点（5 处）+ 守卫
 
 **Files:**
-- Modify: `app/src/main/java/org/moontechlab/selenetv/screen/tab/HomeTab.kt`
+- Modify: `app/src/main/java/com/quortv/tv/screen/tab/HomeTab.kt`
 
 5 处 ApiService 调用 + `isLoggedInSync()` 守卫加 `|| isLocalModeSync()`。
 
@@ -1252,7 +1252,7 @@ git commit -m "refactor(local-mode): service 层 3 处源访问改走 Repositori
 
 `HomeTab.kt` 顶部 import 段添加：
 ```kotlin
-import org.moontechlab.selenetv.data.Repositories
+import com.quortv.tv.data.Repositories
 ```
 
 - [ ] **Step 2: 替换 5 处 ApiService**
@@ -1267,13 +1267,13 @@ import org.moontechlab.selenetv.data.Repositories
 
 逐行 grep 替换：
 ```bash
-grep -n "ApiService\." app/src/main/java/org/moontechlab/selenetv/screen/tab/HomeTab.kt
+grep -n "ApiService\." app/src/main/java/com/quortv/tv/screen/tab/HomeTab.kt
 ```
 逐个 Edit 替换（保持原参数不变，只换前缀 `ApiService` → `Repositories.userData()`）。
 
 - [ ] **Step 3: 守卫加 || isLocalModeSync()**
 
-`grep -n "isLoggedInSync\|isLoggedIn" app/src/main/java/org/moontechlab/selenetv/screen/tab/HomeTab.kt`，对每个用作「user data 可读」语义的位置加 `|| AppDataService.isLocalModeSync()`。
+`grep -n "isLoggedInSync\|isLoggedIn" app/src/main/java/com/quortv/tv/screen/tab/HomeTab.kt`，对每个用作「user data 可读」语义的位置加 `|| AppDataService.isLocalModeSync()`。
 
 - [ ] **Step 4: 编译验证**
 
@@ -1285,7 +1285,7 @@ Expected: BUILD SUCCESSFUL
 - [ ] **Step 5: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/screen/tab/HomeTab.kt
+git add app/src/main/java/com/quortv/tv/screen/tab/HomeTab.kt
 git commit -m "refactor(local-mode): HomeTab 5 处 ApiService → Repositories.userData() + 守卫"
 ```
 
@@ -1294,12 +1294,12 @@ git commit -m "refactor(local-mode): HomeTab 5 处 ApiService → Repositories.u
 ### Task 14: 迁移 SearchTab 调用点（3 处）
 
 **Files:**
-- Modify: `app/src/main/java/org/moontechlab/selenetv/screen/tab/SearchTab.kt`
+- Modify: `app/src/main/java/com/quortv/tv/screen/tab/SearchTab.kt`
 
 - [ ] **Step 1: 顶部加 import**
 
 ```kotlin
-import org.moontechlab.selenetv.data.Repositories
+import com.quortv.tv.data.Repositories
 ```
 
 - [ ] **Step 2: 替换 3 处 ApiService**
@@ -1320,7 +1320,7 @@ Expected: BUILD SUCCESSFUL
 - [ ] **Step 4: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/screen/tab/SearchTab.kt
+git add app/src/main/java/com/quortv/tv/screen/tab/SearchTab.kt
 git commit -m "refactor(local-mode): SearchTab 3 处 ApiService → Repositories.userData()"
 ```
 
@@ -1329,12 +1329,12 @@ git commit -m "refactor(local-mode): SearchTab 3 处 ApiService → Repositories
 ### Task 15: 迁移 DetailScreen 调用点（8 处）
 
 **Files:**
-- Modify: `app/src/main/java/org/moontechlab/selenetv/screen/DetailScreen.kt`
+- Modify: `app/src/main/java/com/quortv/tv/screen/DetailScreen.kt`
 
 - [ ] **Step 1: 顶部加 import**
 
 ```kotlin
-import org.moontechlab.selenetv.data.Repositories
+import com.quortv.tv.data.Repositories
 ```
 
 - [ ] **Step 2: 替换 8 处 ApiService**
@@ -1360,7 +1360,7 @@ Expected: BUILD SUCCESSFUL
 - [ ] **Step 4: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/screen/DetailScreen.kt
+git add app/src/main/java/com/quortv/tv/screen/DetailScreen.kt
 git commit -m "refactor(local-mode): DetailScreen 8 处 ApiService → Repositories.userData()"
 ```
 
@@ -1369,34 +1369,34 @@ git commit -m "refactor(local-mode): DetailScreen 8 处 ApiService → Repositor
 ### Task 16: 迁移 PlayerScreen + PlayProgressReporter（3 处）
 
 **Files:**
-- Modify: `app/src/main/java/org/moontechlab/selenetv/screen/player/PlayerScreen.kt`
-- Modify: `app/src/main/java/org/moontechlab/selenetv/screen/player/PlayProgressReporter.kt`
+- Modify: `app/src/main/java/com/quortv/tv/screen/player/PlayerScreen.kt`
+- Modify: `app/src/main/java/com/quortv/tv/screen/player/PlayProgressReporter.kt`
 
 - [ ] **Step 1: PlayerScreen**
 
 `PlayerScreen.kt:203`：
 ```kotlin
-org.moontechlab.selenetv.service.ApiService.getPlayRecords()["${src.source}+${src.id}"]
+com.quortv.tv.service.ApiService.getPlayRecords()["${src.source}+${src.id}"]
 ```
 改为：
 ```kotlin
-org.moontechlab.selenetv.data.Repositories.userData().getPlayRecords()["${src.source}+${src.id}"]
+com.quortv.tv.data.Repositories.userData().getPlayRecords()["${src.source}+${src.id}"]
 ```
 
 `PlayerScreen.kt:596`：
 ```kotlin
-org.moontechlab.selenetv.service.ApiService.deletePlayRecord(old.source, old.id)
+com.quortv.tv.service.ApiService.deletePlayRecord(old.source, old.id)
 ```
 改为：
 ```kotlin
-org.moontechlab.selenetv.data.Repositories.userData().deletePlayRecord(old.source, old.id)
+com.quortv.tv.data.Repositories.userData().deletePlayRecord(old.source, old.id)
 ```
 
 - [ ] **Step 2: PlayProgressReporter**
 
 `PlayProgressReporter.kt:35` 顶部加 import：
 ```kotlin
-import org.moontechlab.selenetv.data.Repositories
+import com.quortv.tv.data.Repositories
 ```
 然后替换：
 ```kotlin
@@ -1417,8 +1417,8 @@ Expected: BUILD SUCCESSFUL
 - [ ] **Step 4: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/screen/player/PlayerScreen.kt \
-        app/src/main/java/org/moontechlab/selenetv/screen/player/PlayProgressReporter.kt
+git add app/src/main/java/com/quortv/tv/screen/player/PlayerScreen.kt \
+        app/src/main/java/com/quortv/tv/screen/player/PlayProgressReporter.kt
 git commit -m "refactor(local-mode): PlayerScreen + PlayProgressReporter ApiService → Repositories.userData()"
 ```
 
@@ -1433,7 +1433,7 @@ git commit -m "refactor(local-mode): PlayerScreen + PlayProgressReporter ApiServ
 - [ ] **Step 1: grep 残留**
 
 ```bash
-grep -rn "ApiService\." app/src/main/java/org/moontechlab/selenetv | grep -v "data/server" | grep -v "ApiException"
+grep -rn "ApiService\." app/src/main/java/com/quortv/tv | grep -v "data/server" | grep -v "ApiException"
 ```
 Expected: 输出**仅**剩 `ApiService.kt` 自身定义；任何 screen / service / Repository 之外的 `ApiService.X(...)` 调用都应已迁移。如还有遗漏，逐个修。
 
@@ -1464,7 +1464,7 @@ git add -A && git commit -m "refactor(local-mode): 补齐遗漏的 ApiService �
 ### Task 18: `SeleneApplication.onCreate` 后台刷新订阅
 
 **Files:**
-- Modify: `app/src/main/java/org/moontechlab/selenetv/SeleneApplication.kt`
+- Modify: `app/src/main/java/com/quortv/tv/SeleneApplication.kt`
 
 - [ ] **Step 1: 加 applicationScope 与刷新分支**
 
@@ -1497,9 +1497,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import org.moontechlab.selenetv.data.local.LocalStore
-import org.moontechlab.selenetv.service.SubscriptionService
-import org.moontechlab.selenetv.ui.MoonToast
+import com.quortv.tv.data.local.LocalStore
+import com.quortv.tv.service.SubscriptionService
+import com.quortv.tv.ui.MoonToast
 ```
 
 - [ ] **Step 2: 编译验证**
@@ -1512,7 +1512,7 @@ Expected: BUILD SUCCESSFUL
 - [ ] **Step 3: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/SeleneApplication.kt
+git add app/src/main/java/com/quortv/tv/SeleneApplication.kt
 git commit -m "feat(local-mode): SeleneApplication 启动后台刷新订阅（不阻塞 onCreate）"
 ```
 
@@ -1521,8 +1521,8 @@ git commit -m "feat(local-mode): SeleneApplication 启动后台刷新订阅（�
 ### Task 19: `AppNavHost` gate 与 `MainActivity` 短路
 
 **Files:**
-- Modify: `app/src/main/java/org/moontechlab/selenetv/screen/AppNavHost.kt:28`
-- Modify: `app/src/main/java/org/moontechlab/selenetv/MainActivity.kt:122`
+- Modify: `app/src/main/java/com/quortv/tv/screen/AppNavHost.kt:28`
+- Modify: `app/src/main/java/com/quortv/tv/MainActivity.kt:122`
 
 - [ ] **Step 1: AppNavHost gate**
 
@@ -1571,8 +1571,8 @@ Expected: BUILD SUCCESSFUL
 - [ ] **Step 4: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/screen/AppNavHost.kt \
-        app/src/main/java/org/moontechlab/selenetv/MainActivity.kt
+git add app/src/main/java/com/quortv/tv/screen/AppNavHost.kt \
+        app/src/main/java/com/quortv/tv/MainActivity.kt
 git commit -m "feat(local-mode): AppNavHost gate + MainActivity refresh cookie 短路"
 ```
 
@@ -1581,15 +1581,15 @@ git commit -m "feat(local-mode): AppNavHost gate + MainActivity refresh cookie �
 ### Task 20: 抽出共享弹框到 `ui/SharedDialogs.kt`
 
 **Files:**
-- Create: `app/src/main/java/org/moontechlab/selenetv/ui/SharedDialogs.kt`
-- Modify: `app/src/main/java/org/moontechlab/selenetv/screen/tab/SettingsTab.kt`
+- Create: `app/src/main/java/com/quortv/tv/ui/SharedDialogs.kt`
+- Modify: `app/src/main/java/com/quortv/tv/screen/tab/SettingsTab.kt`
 
 把 `SettingsTab.kt` 中 `AnimatedSelectDialog`（约 629-709 行）、`ConfirmDialogContent`（约 1506-1577 行）、`DialogButton`（约 945-990 行）三个 composable + 必要颜色常量抽出到共享文件。
 
 - [ ] **Step 1: 创建 SharedDialogs.kt**
 
 ```kotlin
-package org.moontechlab.selenetv.ui
+package com.quortv.tv.ui
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -1818,9 +1818,9 @@ fun ConfirmDialogContent(
 
 顶部加 import：
 ```kotlin
-import org.moontechlab.selenetv.ui.AnimatedSelectDialog
-import org.moontechlab.selenetv.ui.ConfirmDialogContent
-import org.moontechlab.selenetv.ui.DialogButton
+import com.quortv.tv.ui.AnimatedSelectDialog
+import com.quortv.tv.ui.ConfirmDialogContent
+import com.quortv.tv.ui.DialogButton
 ```
 
 `SettingsTab.kt` 中其他保留的 dialog content（`SourceSelectDialogContent`、`IpSelectDialogContent`、`LogoutDialogContent`、`TextInputDialogContent`）继续用 `DialogButton`、`ConfirmDialogContent`、`AnimatedSelectDialog` —— 现在它们来自共享文件。
@@ -1835,8 +1835,8 @@ Expected: BUILD SUCCESSFUL
 - [ ] **Step 4: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/ui/SharedDialogs.kt \
-        app/src/main/java/org/moontechlab/selenetv/screen/tab/SettingsTab.kt
+git add app/src/main/java/com/quortv/tv/ui/SharedDialogs.kt \
+        app/src/main/java/com/quortv/tv/screen/tab/SettingsTab.kt
 git commit -m "refactor: 共享弹框抽到 ui/SharedDialogs.kt（登录页将复用）"
 ```
 
@@ -1845,7 +1845,7 @@ git commit -m "refactor: 共享弹框抽到 ui/SharedDialogs.kt（登录页将�
 ### Task 21: 登录页本地模式表单
 
 **Files:**
-- Modify: `app/src/main/java/org/moontechlab/selenetv/screen/LoginScreen.kt`
+- Modify: `app/src/main/java/com/quortv/tv/screen/LoginScreen.kt`
 
 按 spec §4 改造。涉及修改面较大，分步：
 
@@ -1867,10 +1867,10 @@ git commit -m "refactor: 共享弹框抽到 ui/SharedDialogs.kt（登录页将�
 
 顶部 import 段加：
 ```kotlin
-import org.moontechlab.selenetv.data.local.LocalStore
-import org.moontechlab.selenetv.service.SubscriptionService
-import org.moontechlab.selenetv.ui.AnimatedSelectDialog
-import org.moontechlab.selenetv.ui.ConfirmDialogContent
+import com.quortv.tv.data.local.LocalStore
+import com.quortv.tv.service.SubscriptionService
+import com.quortv.tv.ui.AnimatedSelectDialog
+import com.quortv.tv.ui.ConfirmDialogContent
 ```
 
 - [ ] **Step 2: 暗门激活回调改为 toggle**
@@ -1879,7 +1879,7 @@ import org.moontechlab.selenetv.ui.ConfirmDialogContent
 ```kotlin
             onSecretActivate = {
                 isLocalMode = !isLocalMode
-                org.moontechlab.selenetv.ui.MoonToast.show(
+                com.quortv.tv.ui.MoonToast.show(
                     if (isLocalMode) "已进入本地模式" else "已切回账号登录"
                 )
             }
@@ -2101,7 +2101,7 @@ Expected: BUILD SUCCESSFUL，所有单测仍通过
 - [ ] **Step 9: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/screen/LoginScreen.kt
+git add app/src/main/java/com/quortv/tv/screen/LoginScreen.kt
 git commit -m "feat(local-mode): LoginScreen 本地模式表单 + 二次确认弹框"
 ```
 
@@ -2110,7 +2110,7 @@ git commit -m "feat(local-mode): LoginScreen 本地模式表单 + 二次确认�
 ### Task 22: 设置页本地模式分区 + 隐藏「搜索」分区
 
 **Files:**
-- Modify: `app/src/main/java/org/moontechlab/selenetv/screen/tab/SettingsTab.kt`
+- Modify: `app/src/main/java/com/quortv/tv/screen/tab/SettingsTab.kt`
 
 按 spec §5 改造。
 
@@ -2136,8 +2136,8 @@ git commit -m "feat(local-mode): LoginScreen 本地模式表单 + 二次确认�
 
 顶部 import 段加：
 ```kotlin
-import org.moontechlab.selenetv.data.local.LocalStore
-import org.moontechlab.selenetv.service.SubscriptionService
+import com.quortv.tv.data.local.LocalStore
+import com.quortv.tv.service.SubscriptionService
 ```
 
 - [ ] **Step 2: 在 LaunchedEffect 加载**
@@ -2170,7 +2170,7 @@ import org.moontechlab.selenetv.service.SubscriptionService
                         onClick = {
                             coroutineScope.launch {
                                 val ok = withContext(Dispatchers.IO) { SubscriptionService.refreshAndPersist() }
-                                org.moontechlab.selenetv.ui.MoonToast.show(
+                                com.quortv.tv.ui.MoonToast.show(
                                     if (ok) "订阅已刷新" else "订阅刷新失败"
                                 )
                             }
@@ -2240,17 +2240,17 @@ import org.moontechlab.selenetv.service.SubscriptionService
                 onClose()
                 val trimmed = newUrl.trim()
                 if (trimmed.isEmpty()) {
-                    org.moontechlab.selenetv.ui.MoonToast.show("请输入订阅链接")
+                    com.quortv.tv.ui.MoonToast.show("请输入订阅链接")
                     return@TextInputDialogContent
                 }
                 coroutineScope.launch {
                     val parsed = try {
                         withContext(Dispatchers.IO) { SubscriptionService.fetchAndParse(trimmed) }
                     } catch (e: SubscriptionService.SubscriptionException) {
-                        org.moontechlab.selenetv.ui.MoonToast.show(e.message ?: "订阅校验失败")
+                        com.quortv.tv.ui.MoonToast.show(e.message ?: "订阅校验失败")
                         return@launch
                     } catch (e: Exception) {
-                        org.moontechlab.selenetv.ui.MoonToast.show("网络异常: ${e.message}")
+                        com.quortv.tv.ui.MoonToast.show("网络异常: ${e.message}")
                         return@launch
                     }
                     val existing = withContext(Dispatchers.IO) { LocalStore.getSubscriptionUrl() }
@@ -2262,7 +2262,7 @@ import org.moontechlab.selenetv.service.SubscriptionService
                         LocalStore.saveLiveSources(parsed.liveSources)
                     }
                     subscriptionUrl = trimmed
-                    org.moontechlab.selenetv.ui.MoonToast.show(
+                    com.quortv.tv.ui.MoonToast.show(
                         if (shouldClearAll) "已切换订阅并清空旧数据" else "订阅已更新"
                     )
                 }
@@ -2344,7 +2344,7 @@ Expected: BUILD SUCCESSFUL，所有单测仍通过
 - [ ] **Step 8: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/screen/tab/SettingsTab.kt
+git add app/src/main/java/com/quortv/tv/screen/tab/SettingsTab.kt
 git commit -m "feat(local-mode): SettingsTab 本地模式分区 + 隐藏搜索发起方"
 ```
 
@@ -2384,7 +2384,7 @@ Expected: 全部通过
 ~/Library/Android/sdk/platform-tools/adb wait-for-device
 ./gradlew installDebug
 ~/Library/Android/sdk/platform-tools/adb shell am start -c android.intent.category.LEANBACK_LAUNCHER \
-    -n org.moontechlab.selenetv/.MainActivity
+    -n com.quortv.tv/.MainActivity
 ```
 Expected: 应用启动至首页（已有服务端登录态时）
 
@@ -2424,7 +2424,7 @@ Expected: 应用启动至首页（已有服务端登录态时）
 
 - [ ] **Step 7: 用户数据本地持久化**
 
-详情页 → 收藏 → 播放保存进度 → `adb shell am force-stop org.moontechlab.selenetv` → 冷重启 → HomeTab 「我的收藏」「继续观看」保留。
+详情页 → 收藏 → 播放保存进度 → `adb shell am force-stop com.quortv.tv` → 冷重启 → HomeTab 「我的收藏」「继续观看」保留。
 
 - [ ] **Step 8: 启动后台刷新**
 

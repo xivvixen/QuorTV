@@ -19,15 +19,15 @@ val keystoreFile = rootProject.file(keystoreProps.getProperty("storeFile") ?: "k
 val hasReleaseSigning = keystorePropsFile.exists() && keystoreFile.exists()
 
 android {
-    namespace = "org.moontechlab.selenetv"
+    namespace = "com.quortv.tv"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "org.moontechlab.selenetv"
+        applicationId = "com.quortv.tv"
         minSdk = 23
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

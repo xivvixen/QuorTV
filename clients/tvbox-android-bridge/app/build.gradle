@@ -3,12 +3,12 @@ plugins {
 }
 
 android {
-    namespace 'com.lunatv.tvboxbridge'
+    namespace 'com.quortv.bridge'
     compileSdk 34
     ndkVersion '27.0.12077973'
 
     defaultConfig {
-        applicationId "com.lunatv.tvboxbridge"
+        applicationId "com.quortv.bridge"
         minSdk 24
         targetSdk 34
         versionCode 1

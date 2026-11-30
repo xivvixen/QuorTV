@@ -14,19 +14,19 @@
 
 ## File Structure
 
-New package `org.moontechlab.selenetv.ui.danmaku/` (engine + render). Mapping + Compose wrapper stay in `screen/player/`.
+New package `com.quortv.tv.ui.danmaku/` (engine + render). Mapping + Compose wrapper stay in `screen/player/`.
 
 | File | Responsibility | Android deps? |
 |---|---|---|
-| `app/src/main/java/org/moontechlab/selenetv/ui/danmaku/DanmakuModels.kt` | `DanmakuMode`, `DanmakuItem`, `TextMeasurer`, `DanmakuEngineConfig`, `ActiveDanmaku`, `argbColor()` | No (pure Kotlin) |
-| `app/src/main/java/org/moontechlab/selenetv/ui/danmaku/DanmakuEngine.kt` | Cursor/spawn/retire, track allocation, position math, active set | No (pure Kotlin) |
-| `app/src/main/java/org/moontechlab/selenetv/ui/danmaku/PaintTextMeasurer.kt` | `TextMeasurer` impl via `android.graphics.Paint` | Yes |
-| `app/src/main/java/org/moontechlab/selenetv/ui/danmaku/DanmakuRenderer.kt` | Clear + `drawText` the active set onto a Canvas | Yes |
-| `app/src/main/java/org/moontechlab/selenetv/ui/danmaku/DanmakuRenderThread.kt` | vsync loop, clock, drift-correct, lock/draw/post, idle gate | Yes |
-| `app/src/main/java/org/moontechlab/selenetv/ui/danmaku/DanmakuTextureView.kt` | Surface + render-thread lifecycle, submit* pass-throughs | Yes |
-| `app/src/main/java/org/moontechlab/selenetv/screen/player/DanmakuMapping.kt` | `DanmakuComment.toEngineItem()`, `buildEngineConfig()` | No (pure Kotlin) |
-| `app/src/main/java/org/moontechlab/selenetv/screen/player/DanmakuOverlay.kt` | Rewritten Compose wrapper (same signature) | Yes (Compose) |
-| `app/src/test/java/org/moontechlab/selenetv/ui/danmaku/*Test.kt` | JVM unit tests for engine + helpers | No |
+| `app/src/main/java/com/quortv/tv/ui/danmaku/DanmakuModels.kt` | `DanmakuMode`, `DanmakuItem`, `TextMeasurer`, `DanmakuEngineConfig`, `ActiveDanmaku`, `argbColor()` | No (pure Kotlin) |
+| `app/src/main/java/com/quortv/tv/ui/danmaku/DanmakuEngine.kt` | Cursor/spawn/retire, track allocation, position math, active set | No (pure Kotlin) |
+| `app/src/main/java/com/quortv/tv/ui/danmaku/PaintTextMeasurer.kt` | `TextMeasurer` impl via `android.graphics.Paint` | Yes |
+| `app/src/main/java/com/quortv/tv/ui/danmaku/DanmakuRenderer.kt` | Clear + `drawText` the active set onto a Canvas | Yes |
+| `app/src/main/java/com/quortv/tv/ui/danmaku/DanmakuRenderThread.kt` | vsync loop, clock, drift-correct, lock/draw/post, idle gate | Yes |
+| `app/src/main/java/com/quortv/tv/ui/danmaku/DanmakuTextureView.kt` | Surface + render-thread lifecycle, submit* pass-throughs | Yes |
+| `app/src/main/java/com/quortv/tv/screen/player/DanmakuMapping.kt` | `DanmakuComment.toEngineItem()`, `buildEngineConfig()` | No (pure Kotlin) |
+| `app/src/main/java/com/quortv/tv/screen/player/DanmakuOverlay.kt` | Rewritten Compose wrapper (same signature) | Yes (Compose) |
+| `app/src/test/java/com/quortv/tv/ui/danmaku/*Test.kt` | JVM unit tests for engine + helpers | No |
 
 Removals: `screen/player/DanmakuPlayerReleaser.kt`, akdanmaku dep in `app/build.gradle.kts`, `CACHE_POOL_MAX_MEMORY_SIZE` block in `SeleneApplication.kt`, any akdanmaku ProGuard rule.
 
@@ -35,15 +35,15 @@ Removals: `screen/player/DanmakuPlayerReleaser.kt`, akdanmaku dep in `app/build.
 ## Task 1: Core value types + color helper
 
 **Files:**
-- Create: `app/src/main/java/org/moontechlab/selenetv/ui/danmaku/DanmakuModels.kt`
-- Test: `app/src/test/java/org/moontechlab/selenetv/ui/danmaku/DanmakuColorTest.kt`
+- Create: `app/src/main/java/com/quortv/tv/ui/danmaku/DanmakuModels.kt`
+- Test: `app/src/test/java/com/quortv/tv/ui/danmaku/DanmakuColorTest.kt`
 
 - [ ] **Step 1: Write the failing test**
 
-Create `app/src/test/java/org/moontechlab/selenetv/ui/danmaku/DanmakuColorTest.kt`:
+Create `app/src/test/java/com/quortv/tv/ui/danmaku/DanmakuColorTest.kt`:
 
 ```kotlin
-package org.moontechlab.selenetv.ui.danmaku
+package com.quortv.tv.ui.danmaku
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -73,15 +73,15 @@ class DanmakuColorTest {
 
 - [ ] **Step 2: Run test to verify it fails**
 
-Run: `./gradlew testDebugUnitTest --tests "org.moontechlab.selenetv.ui.danmaku.DanmakuColorTest"`
+Run: `./gradlew testDebugUnitTest --tests "com.quortv.tv.ui.danmaku.DanmakuColorTest"`
 Expected: FAIL — `argbColor` / package unresolved (compile error).
 
 - [ ] **Step 3: Write minimal implementation**
 
-Create `app/src/main/java/org/moontechlab/selenetv/ui/danmaku/DanmakuModels.kt`:
+Create `app/src/main/java/com/quortv/tv/ui/danmaku/DanmakuModels.kt`:
 
 ```kotlin
-package org.moontechlab.selenetv.ui.danmaku
+package com.quortv.tv.ui.danmaku
 
 /** 弹幕模式（对齐 DanmakuComment.mode：1 滚动 / 5 顶 / 4 底）。 */
 enum class DanmakuMode { SCROLL, TOP, BOTTOM }
@@ -136,14 +136,14 @@ fun argbColor(colorRgb: Int, opacity: Float): Int {
 
 - [ ] **Step 4: Run test to verify it passes**
 
-Run: `./gradlew testDebugUnitTest --tests "org.moontechlab.selenetv.ui.danmaku.DanmakuColorTest"`
+Run: `./gradlew testDebugUnitTest --tests "com.quortv.tv.ui.danmaku.DanmakuColorTest"`
 Expected: PASS (4 tests).
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/ui/danmaku/DanmakuModels.kt \
-        app/src/test/java/org/moontechlab/selenetv/ui/danmaku/DanmakuColorTest.kt
+git add app/src/main/java/com/quortv/tv/ui/danmaku/DanmakuModels.kt \
+        app/src/test/java/com/quortv/tv/ui/danmaku/DanmakuColorTest.kt
 git commit -m "feat(danmaku): 引擎核心值类型 + ARGB 色彩折叠
 
 Co-Authored-By: Claude Opus 4.8 (1M context) <noreply@anthropic.com>"
@@ -154,15 +154,15 @@ Co-Authored-By: Claude Opus 4.8 (1M context) <noreply@anthropic.com>"
 ## Task 2: Engine spawn / retire / seek (time cursor)
 
 **Files:**
-- Create: `app/src/main/java/org/moontechlab/selenetv/ui/danmaku/DanmakuEngine.kt`
-- Test: `app/src/test/java/org/moontechlab/selenetv/ui/danmaku/DanmakuEngineTest.kt`
+- Create: `app/src/main/java/com/quortv/tv/ui/danmaku/DanmakuEngine.kt`
+- Test: `app/src/test/java/com/quortv/tv/ui/danmaku/DanmakuEngineTest.kt`
 
 - [ ] **Step 1: Write the failing test**
 
-Create `app/src/test/java/org/moontechlab/selenetv/ui/danmaku/DanmakuEngineTest.kt`:
+Create `app/src/test/java/com/quortv/tv/ui/danmaku/DanmakuEngineTest.kt`:
 
 ```kotlin
-package org.moontechlab.selenetv.ui.danmaku
+package com.quortv.tv.ui.danmaku
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -226,15 +226,15 @@ class DanmakuEngineTest {
 
 - [ ] **Step 2: Run test to verify it fails**
 
-Run: `./gradlew testDebugUnitTest --tests "org.moontechlab.selenetv.ui.danmaku.DanmakuEngineTest"`
+Run: `./gradlew testDebugUnitTest --tests "com.quortv.tv.ui.danmaku.DanmakuEngineTest"`
 Expected: FAIL — `DanmakuEngine` unresolved.
 
 - [ ] **Step 3: Write minimal implementation**
 
-Create `app/src/main/java/org/moontechlab/selenetv/ui/danmaku/DanmakuEngine.kt`:
+Create `app/src/main/java/com/quortv/tv/ui/danmaku/DanmakuEngine.kt`:
 
 ```kotlin
-package org.moontechlab.selenetv.ui.danmaku
+package com.quortv.tv.ui.danmaku
 
 /**
  * 弹幕布局引擎（纯 Kotlin，零 android.graphics 依赖 → JVM 可单测）。
@@ -393,14 +393,14 @@ class DanmakuEngine(private val measurer: TextMeasurer) {
 
 - [ ] **Step 4: Run test to verify it passes**
 
-Run: `./gradlew testDebugUnitTest --tests "org.moontechlab.selenetv.ui.danmaku.DanmakuEngineTest"`
+Run: `./gradlew testDebugUnitTest --tests "com.quortv.tv.ui.danmaku.DanmakuEngineTest"`
 Expected: PASS (4 tests).
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/ui/danmaku/DanmakuEngine.kt \
-        app/src/test/java/org/moontechlab/selenetv/ui/danmaku/DanmakuEngineTest.kt
+git add app/src/main/java/com/quortv/tv/ui/danmaku/DanmakuEngine.kt \
+        app/src/test/java/com/quortv/tv/ui/danmaku/DanmakuEngineTest.kt
 git commit -m "feat(danmaku): 引擎时间游标 spawn/retire/seek
 
 Co-Authored-By: Claude Opus 4.8 (1M context) <noreply@anthropic.com>"
@@ -411,7 +411,7 @@ Co-Authored-By: Claude Opus 4.8 (1M context) <noreply@anthropic.com>"
 ## Task 3: Scroll lane allocation (overlap + anti-overlap)
 
 **Files:**
-- Modify: `app/src/test/java/org/moontechlab/selenetv/ui/danmaku/DanmakuEngineTest.kt` (append)
+- Modify: `app/src/test/java/com/quortv/tv/ui/danmaku/DanmakuEngineTest.kt` (append)
 
 (The scroll allocation code already landed in Task 2; this task adds the tests that pin its behavior.)
 
@@ -456,13 +456,13 @@ Append to `DanmakuEngineTest.kt` (inside the class):
 
 - [ ] **Step 2: Run test to verify it fails (then passes)**
 
-Run: `./gradlew testDebugUnitTest --tests "org.moontechlab.selenetv.ui.danmaku.DanmakuEngineTest"`
+Run: `./gradlew testDebugUnitTest --tests "com.quortv.tv.ui.danmaku.DanmakuEngineTest"`
 Expected: these 3 new tests PASS (logic implemented in Task 2). If any fails, fix `allocScrollLane` per the assertions before committing.
 
 - [ ] **Step 3: Commit**
 
 ```bash
-git add app/src/test/java/org/moontechlab/selenetv/ui/danmaku/DanmakuEngineTest.kt
+git add app/src/test/java/com/quortv/tv/ui/danmaku/DanmakuEngineTest.kt
 git commit -m "test(danmaku): 滚动分轨与防重叠丢弃/入场断言
 
 Co-Authored-By: Claude Opus 4.8 (1M context) <noreply@anthropic.com>"
@@ -473,7 +473,7 @@ Co-Authored-By: Claude Opus 4.8 (1M context) <noreply@anthropic.com>"
 ## Task 4: Top/bottom stacking + incremental merge no-backfill
 
 **Files:**
-- Modify: `app/src/test/java/org/moontechlab/selenetv/ui/danmaku/DanmakuEngineTest.kt` (append)
+- Modify: `app/src/test/java/com/quortv/tv/ui/danmaku/DanmakuEngineTest.kt` (append)
 
 - [ ] **Step 1: Write the failing test**
 
@@ -529,13 +529,13 @@ Append to `DanmakuEngineTest.kt` (inside the class):
 
 - [ ] **Step 2: Run test to verify it passes**
 
-Run: `./gradlew testDebugUnitTest --tests "org.moontechlab.selenetv.ui.danmaku.DanmakuEngineTest"`
+Run: `./gradlew testDebugUnitTest --tests "com.quortv.tv.ui.danmaku.DanmakuEngineTest"`
 Expected: all engine tests PASS (top/bottom + merge logic implemented in Task 2).
 
 - [ ] **Step 3: Commit**
 
 ```bash
-git add app/src/test/java/org/moontechlab/selenetv/ui/danmaku/DanmakuEngineTest.kt
+git add app/src/test/java/com/quortv/tv/ui/danmaku/DanmakuEngineTest.kt
 git commit -m "test(danmaku): 顶/底堆叠与分片不补冒过去项断言
 
 Co-Authored-By: Claude Opus 4.8 (1M context) <noreply@anthropic.com>"
@@ -546,17 +546,17 @@ Co-Authored-By: Claude Opus 4.8 (1M context) <noreply@anthropic.com>"
 ## Task 5: Android render side — PaintTextMeasurer + DanmakuRenderer
 
 **Files:**
-- Create: `app/src/main/java/org/moontechlab/selenetv/ui/danmaku/PaintTextMeasurer.kt`
-- Create: `app/src/main/java/org/moontechlab/selenetv/ui/danmaku/DanmakuRenderer.kt`
+- Create: `app/src/main/java/com/quortv/tv/ui/danmaku/PaintTextMeasurer.kt`
+- Create: `app/src/main/java/com/quortv/tv/ui/danmaku/DanmakuRenderer.kt`
 
 (No JVM unit test — these touch `android.graphics`; verified by compile.)
 
 - [ ] **Step 1: Write PaintTextMeasurer**
 
-Create `app/src/main/java/org/moontechlab/selenetv/ui/danmaku/PaintTextMeasurer.kt`:
+Create `app/src/main/java/com/quortv/tv/ui/danmaku/PaintTextMeasurer.kt`:
 
 ```kotlin
-package org.moontechlab.selenetv.ui.danmaku
+package com.quortv.tv.ui.danmaku
 
 import android.graphics.Paint
 
@@ -572,10 +572,10 @@ class PaintTextMeasurer : TextMeasurer {
 
 - [ ] **Step 2: Write DanmakuRenderer**
 
-Create `app/src/main/java/org/moontechlab/selenetv/ui/danmaku/DanmakuRenderer.kt`:
+Create `app/src/main/java/com/quortv/tv/ui/danmaku/DanmakuRenderer.kt`:
 
 ```kotlin
-package org.moontechlab.selenetv.ui.danmaku
+package com.quortv.tv.ui.danmaku
 
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -608,8 +608,8 @@ Expected: BUILD SUCCESSFUL.
 - [ ] **Step 4: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/ui/danmaku/PaintTextMeasurer.kt \
-        app/src/main/java/org/moontechlab/selenetv/ui/danmaku/DanmakuRenderer.kt
+git add app/src/main/java/com/quortv/tv/ui/danmaku/PaintTextMeasurer.kt \
+        app/src/main/java/com/quortv/tv/ui/danmaku/DanmakuRenderer.kt
 git commit -m "feat(danmaku): 硬件 Canvas 渲染器 + Paint 文本测量
 
 Co-Authored-By: Claude Opus 4.8 (1M context) <noreply@anthropic.com>"
@@ -620,14 +620,14 @@ Co-Authored-By: Claude Opus 4.8 (1M context) <noreply@anthropic.com>"
 ## Task 6: DanmakuRenderThread (off-main-thread vsync loop)
 
 **Files:**
-- Create: `app/src/main/java/org/moontechlab/selenetv/ui/danmaku/DanmakuRenderThread.kt`
+- Create: `app/src/main/java/com/quortv/tv/ui/danmaku/DanmakuRenderThread.kt`
 
 - [ ] **Step 1: Write the render thread**
 
-Create `app/src/main/java/org/moontechlab/selenetv/ui/danmaku/DanmakuRenderThread.kt`:
+Create `app/src/main/java/com/quortv/tv/ui/danmaku/DanmakuRenderThread.kt`:
 
 ```kotlin
-package org.moontechlab.selenetv.ui.danmaku
+package com.quortv.tv.ui.danmaku
 
 import android.graphics.Paint
 import android.os.Handler
@@ -753,7 +753,7 @@ Expected: BUILD SUCCESSFUL.
 - [ ] **Step 3: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/ui/danmaku/DanmakuRenderThread.kt
+git add app/src/main/java/com/quortv/tv/ui/danmaku/DanmakuRenderThread.kt
 git commit -m "feat(danmaku): 后台渲染线程（vsync + 硬件 Canvas + 空闲门控）
 
 Co-Authored-By: Claude Opus 4.8 (1M context) <noreply@anthropic.com>"
@@ -764,14 +764,14 @@ Co-Authored-By: Claude Opus 4.8 (1M context) <noreply@anthropic.com>"
 ## Task 7: DanmakuTextureView (Surface + thread lifecycle)
 
 **Files:**
-- Create: `app/src/main/java/org/moontechlab/selenetv/ui/danmaku/DanmakuTextureView.kt`
+- Create: `app/src/main/java/com/quortv/tv/ui/danmaku/DanmakuTextureView.kt`
 
 - [ ] **Step 1: Write the view**
 
-Create `app/src/main/java/org/moontechlab/selenetv/ui/danmaku/DanmakuTextureView.kt`:
+Create `app/src/main/java/com/quortv/tv/ui/danmaku/DanmakuTextureView.kt`:
 
 ```kotlin
-package org.moontechlab.selenetv.ui.danmaku
+package com.quortv.tv.ui.danmaku
 
 import android.content.Context
 import android.graphics.SurfaceTexture
@@ -851,7 +851,7 @@ Expected: BUILD SUCCESSFUL.
 - [ ] **Step 3: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/ui/danmaku/DanmakuTextureView.kt
+git add app/src/main/java/com/quortv/tv/ui/danmaku/DanmakuTextureView.kt
 git commit -m "feat(danmaku): TextureView 承载 Surface/渲染线程生命周期
 
 Co-Authored-By: Claude Opus 4.8 (1M context) <noreply@anthropic.com>"
@@ -862,21 +862,21 @@ Co-Authored-By: Claude Opus 4.8 (1M context) <noreply@anthropic.com>"
 ## Task 8: Mapping helpers (comment → item, settings → config)
 
 **Files:**
-- Create: `app/src/main/java/org/moontechlab/selenetv/screen/player/DanmakuMapping.kt`
-- Test: `app/src/test/java/org/moontechlab/selenetv/screen/player/DanmakuMappingTest.kt`
+- Create: `app/src/main/java/com/quortv/tv/screen/player/DanmakuMapping.kt`
+- Test: `app/src/test/java/com/quortv/tv/screen/player/DanmakuMappingTest.kt`
 
 - [ ] **Step 1: Write the failing test**
 
-Create `app/src/test/java/org/moontechlab/selenetv/screen/player/DanmakuMappingTest.kt`:
+Create `app/src/test/java/com/quortv/tv/screen/player/DanmakuMappingTest.kt`:
 
 ```kotlin
-package org.moontechlab.selenetv.screen.player
+package com.quortv.tv.screen.player
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
-import org.moontechlab.selenetv.model.DanmakuComment
-import org.moontechlab.selenetv.service.danmaku.DanmakuRenderSettings
-import org.moontechlab.selenetv.ui.danmaku.DanmakuMode
+import com.quortv.tv.model.DanmakuComment
+import com.quortv.tv.service.danmaku.DanmakuRenderSettings
+import com.quortv.tv.ui.danmaku.DanmakuMode
 
 class DanmakuMappingTest {
 
@@ -915,21 +915,21 @@ class DanmakuMappingTest {
 
 - [ ] **Step 2: Run test to verify it fails**
 
-Run: `./gradlew testDebugUnitTest --tests "org.moontechlab.selenetv.screen.player.DanmakuMappingTest"`
+Run: `./gradlew testDebugUnitTest --tests "com.quortv.tv.screen.player.DanmakuMappingTest"`
 Expected: FAIL — `toEngineItem` / `buildEngineConfig` unresolved.
 
 - [ ] **Step 3: Write minimal implementation**
 
-Create `app/src/main/java/org/moontechlab/selenetv/screen/player/DanmakuMapping.kt`:
+Create `app/src/main/java/com/quortv/tv/screen/player/DanmakuMapping.kt`:
 
 ```kotlin
-package org.moontechlab.selenetv.screen.player
+package com.quortv.tv.screen.player
 
-import org.moontechlab.selenetv.model.DanmakuComment
-import org.moontechlab.selenetv.service.danmaku.DanmakuRenderSettings
-import org.moontechlab.selenetv.ui.danmaku.DanmakuEngineConfig
-import org.moontechlab.selenetv.ui.danmaku.DanmakuItem
-import org.moontechlab.selenetv.ui.danmaku.DanmakuMode
+import com.quortv.tv.model.DanmakuComment
+import com.quortv.tv.service.danmaku.DanmakuRenderSettings
+import com.quortv.tv.ui.danmaku.DanmakuEngineConfig
+import com.quortv.tv.ui.danmaku.DanmakuItem
+import com.quortv.tv.ui.danmaku.DanmakuMode
 
 /** DanmakuComment → 引擎 DanmakuItem。color 取低 24 位；id 与原 akdanmaku 口径一致。 */
 fun DanmakuComment.toEngineItem(): DanmakuItem = DanmakuItem(
@@ -957,14 +957,14 @@ fun buildEngineConfig(settings: DanmakuRenderSettings, density: Float, visible: 
 
 - [ ] **Step 4: Run test to verify it passes**
 
-Run: `./gradlew testDebugUnitTest --tests "org.moontechlab.selenetv.screen.player.DanmakuMappingTest"`
+Run: `./gradlew testDebugUnitTest --tests "com.quortv.tv.screen.player.DanmakuMappingTest"`
 Expected: PASS (3 tests).
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/screen/player/DanmakuMapping.kt \
-        app/src/test/java/org/moontechlab/selenetv/screen/player/DanmakuMappingTest.kt
+git add app/src/main/java/com/quortv/tv/screen/player/DanmakuMapping.kt \
+        app/src/test/java/com/quortv/tv/screen/player/DanmakuMappingTest.kt
 git commit -m "feat(danmaku): comment→item / settings→config 映射 + 单测
 
 Co-Authored-By: Claude Opus 4.8 (1M context) <noreply@anthropic.com>"
@@ -975,14 +975,14 @@ Co-Authored-By: Claude Opus 4.8 (1M context) <noreply@anthropic.com>"
 ## Task 9: Rewrite DanmakuOverlay (Compose, same signature)
 
 **Files:**
-- Modify (full rewrite): `app/src/main/java/org/moontechlab/selenetv/screen/player/DanmakuOverlay.kt`
+- Modify (full rewrite): `app/src/main/java/com/quortv/tv/screen/player/DanmakuOverlay.kt`
 
 - [ ] **Step 1: Replace the file contents**
 
-Overwrite `app/src/main/java/org/moontechlab/selenetv/screen/player/DanmakuOverlay.kt` with:
+Overwrite `app/src/main/java/com/quortv/tv/screen/player/DanmakuOverlay.kt` with:
 
 ```kotlin
-package org.moontechlab.selenetv.screen.player
+package com.quortv.tv.screen.player
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -993,9 +993,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
-import org.moontechlab.selenetv.model.DanmakuComment
-import org.moontechlab.selenetv.service.danmaku.DanmakuRenderSettings
-import org.moontechlab.selenetv.ui.danmaku.DanmakuTextureView
+import com.quortv.tv.model.DanmakuComment
+import com.quortv.tv.service.danmaku.DanmakuRenderSettings
+import com.quortv.tv.ui.danmaku.DanmakuTextureView
 
 /**
  * 弹幕叠加层（自研轻量引擎，替代 akdanmaku）。渲染在专用线程的硬件 Canvas 上完成，绝不上主线程、
@@ -1054,7 +1054,7 @@ Expected: BUILD SUCCESSFUL. (`DanmakuPlayerReleaser.kt` still references akdanma
 - [ ] **Step 3: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/screen/player/DanmakuOverlay.kt
+git add app/src/main/java/com/quortv/tv/screen/player/DanmakuOverlay.kt
 git commit -m "feat(danmaku): DanmakuOverlay 切换到自研引擎（签名不变）
 
 Co-Authored-By: Claude Opus 4.8 (1M context) <noreply@anthropic.com>"
@@ -1066,8 +1066,8 @@ Co-Authored-By: Claude Opus 4.8 (1M context) <noreply@anthropic.com>"
 
 **Files:**
 - Modify: `app/build.gradle.kts:125`
-- Delete: `app/src/main/java/org/moontechlab/selenetv/screen/player/DanmakuPlayerReleaser.kt`
-- Modify: `app/src/main/java/org/moontechlab/selenetv/SeleneApplication.kt:44-49`
+- Delete: `app/src/main/java/com/quortv/tv/screen/player/DanmakuPlayerReleaser.kt`
+- Modify: `app/src/main/java/com/quortv/tv/SeleneApplication.kt:44-49`
 - Modify (if rule exists): `app/proguard-rules.pro`
 
 - [ ] **Step 1: Remove the dependency**
@@ -1082,12 +1082,12 @@ In `app/build.gradle.kts`, delete these two lines (124-125):
 - [ ] **Step 2: Delete the reflection releaser**
 
 ```bash
-git rm app/src/main/java/org/moontechlab/selenetv/screen/player/DanmakuPlayerReleaser.kt
+git rm app/src/main/java/com/quortv/tv/screen/player/DanmakuPlayerReleaser.kt
 ```
 
 - [ ] **Step 3: Remove the cache-pool block in SeleneApplication**
 
-In `app/src/main/java/org/moontechlab/selenetv/SeleneApplication.kt`, delete the block (lines 44-49):
+In `app/src/main/java/com/quortv/tv/SeleneApplication.kt`, delete the block (lines 44-49):
 
 ```kotlin
         // 低端机（约 2GB）：akdanmaku 弹幕位图缓存池默认上限 50MB，在小堆设备上叠加 ExoPlayer/Compose/Coil
@@ -1119,8 +1119,8 @@ Expected: BUILD SUCCESSFUL; all danmaku unit tests pass.
 - [ ] **Step 7: Commit**
 
 ```bash
-git add app/build.gradle.kts app/src/main/java/org/moontechlab/selenetv/SeleneApplication.kt app/proguard-rules.pro
-git rm --cached app/src/main/java/org/moontechlab/selenetv/screen/player/DanmakuPlayerReleaser.kt 2>/dev/null || true
+git add app/build.gradle.kts app/src/main/java/com/quortv/tv/SeleneApplication.kt app/proguard-rules.pro
+git rm --cached app/src/main/java/com/quortv/tv/screen/player/DanmakuPlayerReleaser.kt 2>/dev/null || true
 git commit -m "chore(danmaku): 彻底移除 akdanmaku 依赖与反射 hack
 
 Co-Authored-By: Claude Opus 4.8 (1M context) <noreply@anthropic.com>"

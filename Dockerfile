@@ -1,7 +1,7 @@
 # ============================================================
-# LunaTV-Box 一体化镜像：Next.js 前端(3001) + TVBox 源引擎(3002)
-# 构建：docker build -t lunatv-box .
-# 运行：docker run -d -p 3001:3001 -v $(pwd)/data:/data lunatv-box
+# QuorTV 一体化镜像：Next.js 前端(3001) + TVBox 源引擎(3002)
+# 构建：docker build -t quortv .
+# 运行：docker run -d -p 3001:3001 -v $(pwd)/data:/data quortv
 # ============================================================
 
 # ---- 1. 依赖 ----
@@ -19,7 +19,7 @@ COPY --from=deps /app/web/node_modules ./node_modules
 COPY web/ ./
 # NEXT_PUBLIC_* 会被内联进前端产物，必须在 build 阶段给
 ARG NEXT_PUBLIC_STORAGE_TYPE=sqlite
-ARG NEXT_PUBLIC_SITE_NAME=LunaTV-Box
+ARG NEXT_PUBLIC_SITE_NAME=QuorTV
 ENV NEXT_PUBLIC_STORAGE_TYPE=${NEXT_PUBLIC_STORAGE_TYPE} \
     NEXT_PUBLIC_SITE_NAME=${NEXT_PUBLIC_SITE_NAME} \
     NODE_ENV=production \

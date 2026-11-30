@@ -602,7 +602,7 @@ class _LoginScreenState extends State<LoginScreen> {
         GestureDetector(
           onTap: _handleLogoTap,
           child: Text(
-            'LunaTV-Box',
+            'QuorTV',
             style: FontUtils.sourceCodePro(
               fontSize: 42,
               fontWeight: FontWeight.w400,
@@ -869,7 +869,7 @@ class _LoginScreenState extends State<LoginScreen> {
           GestureDetector(
             onTap: _handleLogoTap,
             child: Text(
-              'LunaTV-Box',
+              'QuorTV',
               style: FontUtils.sourceCodePro(
                 fontSize: 42,
                 fontWeight: FontWeight.w400,

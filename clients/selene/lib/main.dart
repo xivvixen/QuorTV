@@ -59,7 +59,7 @@ void main() async {
       win.minSize = minSize;
       win.size = initialSize;
       win.alignment = Alignment.center;
-      win.title = "LunaTV-Box";
+      win.title = "QuorTV";
       win.show();
     });
   }
@@ -75,7 +75,7 @@ class SeleneApp extends StatelessWidget {
       child: Consumer<ThemeService>(
         builder: (context, themeService, child) {
           return MaterialApp(
-            title: 'LunaTV-Box',
+            title: 'QuorTV',
             debugShowCheckedModeBanner: false,
             theme: themeService.lightTheme,
             darkTheme: themeService.darkTheme,

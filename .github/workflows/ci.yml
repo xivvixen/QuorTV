@@ -32,7 +32,7 @@ jobs:
         env:
           NEXT_TELEMETRY_DISABLED: "1"
           NEXT_PUBLIC_STORAGE_TYPE: sqlite
-          NEXT_PUBLIC_SITE_NAME: LunaTV
+          NEXT_PUBLIC_SITE_NAME: QuorTV
         run: pnpm run build
 
   engine:
@@ -60,6 +60,6 @@ jobs:
           push: false
           build-args: |
             NEXT_PUBLIC_STORAGE_TYPE=sqlite
-            NEXT_PUBLIC_SITE_NAME=LunaTV
+            NEXT_PUBLIC_SITE_NAME=QuorTV
           cache-from: type=gha
           cache-to: type=gha,mode=max

@@ -105,7 +105,7 @@ fun getSearchOriginSync(): SearchOrigin {
 
 ### 包结构
 ```
-app/src/main/java/org/moontechlab/selenetv/data/
+app/src/main/java/com/quortv/tv/data/
     UserDataRepository.kt          // 接口：收藏 / 播放记录 / 搜索历史
     SourcesRepository.kt           // 接口：搜索源 / 直播源
     Repositories.kt                // 工厂：按 isLocalModeSync() 路由

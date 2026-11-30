@@ -26,23 +26,23 @@
 ### Task 1: SpeedTestService 抽公共 `rank` 与 `badgeLabel`(TDD)
 
 **Files:**
-- Modify: `app/src/main/java/org/moontechlab/selenetv/service/SpeedTestService.kt`
-- Modify: `app/src/main/java/org/moontechlab/selenetv/screen/detail/DetailScreen.kt:1065-1069`
-- Modify: `app/src/main/java/org/moontechlab/selenetv/ui/VideoCard.kt:326-335`
-- Test: `app/src/test/java/org/moontechlab/selenetv/service/SpeedTestRankBadgeTest.kt`
+- Modify: `app/src/main/java/com/quortv/tv/service/SpeedTestService.kt`
+- Modify: `app/src/main/java/com/quortv/tv/screen/detail/DetailScreen.kt:1065-1069`
+- Modify: `app/src/main/java/com/quortv/tv/ui/VideoCard.kt:326-335`
+- Test: `app/src/test/java/com/quortv/tv/service/SpeedTestRankBadgeTest.kt`
 
 - [ ] **Step 1: 写失败的 JVM 单测**
 
-创建 `app/src/test/java/org/moontechlab/selenetv/service/SpeedTestRankBadgeTest.kt`:
+创建 `app/src/test/java/com/quortv/tv/service/SpeedTestRankBadgeTest.kt`:
 
 ```kotlin
-package org.moontechlab.selenetv.service
+package com.quortv.tv.service
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.moontechlab.selenetv.model.SourceSpeed
-import org.moontechlab.selenetv.model.SpeedTestState
+import com.quortv.tv.model.SourceSpeed
+import com.quortv.tv.model.SpeedTestState
 
 class SpeedTestRankBadgeTest {
 
@@ -84,7 +84,7 @@ class SpeedTestRankBadgeTest {
 
 - [ ] **Step 2: 运行,确认编译失败**
 
-Run: `./gradlew :app:testDebugUnitTest --tests "org.moontechlab.selenetv.service.SpeedTestRankBadgeTest"`
+Run: `./gradlew :app:testDebugUnitTest --tests "com.quortv.tv.service.SpeedTestRankBadgeTest"`
 Expected: FAIL — `rank` / `badgeLabel` 未定义。
 
 - [ ] **Step 3: 在 SpeedTestService 新增两个公共函数**
@@ -110,7 +110,7 @@ Expected: FAIL — `rank` / `badgeLabel` 未定义。
 
 - [ ] **Step 4: 运行,确认通过**
 
-Run: `./gradlew :app:testDebugUnitTest --tests "org.moontechlab.selenetv.service.SpeedTestRankBadgeTest"`
+Run: `./gradlew :app:testDebugUnitTest --tests "com.quortv.tv.service.SpeedTestRankBadgeTest"`
 Expected: PASS(3 个用例)。
 
 - [ ] **Step 5: 详情页改为复用 `rank`**
@@ -128,7 +128,7 @@ private fun speedRank(result: SourceSpeed?, maxSpeed: Double): Double =
 在 `ui/VideoCard.kt` 把测速角标的 `label` 计算(约 328-335 行的 `val label = when (speed.state) { ... }`)替换为:
 
 ```kotlin
-                    val label = org.moontechlab.selenetv.service.SpeedTestService.badgeLabel(speed)
+                    val label = com.quortv.tv.service.SpeedTestService.badgeLabel(speed)
 ```
 保留其后的 `labelColor` 的 `when (speed.state) { ... }` 不变。
 
@@ -140,7 +140,7 @@ Expected: BUILD SUCCESSFUL,所有测试通过。
 - [ ] **Step 8: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/service/SpeedTestService.kt app/src/main/java/org/moontechlab/selenetv/screen/detail/DetailScreen.kt app/src/main/java/org/moontechlab/selenetv/ui/VideoCard.kt app/src/test/java/org/moontechlab/selenetv/service/SpeedTestRankBadgeTest.kt
+git add app/src/main/java/com/quortv/tv/service/SpeedTestService.kt app/src/main/java/com/quortv/tv/screen/detail/DetailScreen.kt app/src/main/java/com/quortv/tv/ui/VideoCard.kt app/src/test/java/com/quortv/tv/service/SpeedTestRankBadgeTest.kt
 git commit -m "refactor: SpeedTestService 抽公共 rank/badgeLabel,详情页与 VideoCard 复用
 
 Co-Authored-By: Claude Opus 4.7 (1M context) <noreply@anthropic.com>"
@@ -151,19 +151,19 @@ Co-Authored-By: Claude Opus 4.7 (1M context) <noreply@anthropic.com>"
 ### Task 2: 把 SpeedTestPill 抽成共享 UI(尺寸/副标题可参数化)
 
 **Files:**
-- Create: `app/src/main/java/org/moontechlab/selenetv/ui/SpeedTestPill.kt`
-- Modify: `app/src/main/java/org/moontechlab/selenetv/screen/detail/DetailSourcesSection.kt`
+- Create: `app/src/main/java/com/quortv/tv/ui/SpeedTestPill.kt`
+- Modify: `app/src/main/java/com/quortv/tv/screen/detail/DetailSourcesSection.kt`
 
 这是「移动 + 参数化」,无新行为。详情页调用保持默认尺寸,行为不变。
 
 - [ ] **Step 1: 新建共享文件,移动胶囊与其图标/配色**
 
-打开 `DetailSourcesSection.kt`,把以下符号**原样剪切**到新文件 `app/src/main/java/org/moontechlab/selenetv/ui/SpeedTestPill.kt`:
+打开 `DetailSourcesSection.kt`,把以下符号**原样剪切**到新文件 `app/src/main/java/com/quortv/tv/ui/SpeedTestPill.kt`:
 - `private fun SpeedTestPill(...)`(约 267-324 行)
 - 它用到的私有图标 composable:`LightningBolt(...)` 与 `MoonCrescentSpinner(...)`
 - 它用到的私有配色:`PillUnfocusedBg`、`PillFocusedBg`、`PillFocusedFg`(约 258-260 行)
 
-新文件 package 为 `org.moontechlab.selenetv.ui`,补齐被移动代码所需的 import(`androidx.compose.*`、`androidx.tv.material3.*` 等,照 DetailSourcesSection 现有 import 拷贝相关项)。把 `SpeedTestPill`、`LightningBolt`、`MoonCrescentSpinner`、三个颜色 `val` 的可见性从 `private` 改为 `internal`。
+新文件 package 为 `com.quortv.tv.ui`,补齐被移动代码所需的 import(`androidx.compose.*`、`androidx.tv.material3.*` 等,照 DetailSourcesSection 现有 import 拷贝相关项)。把 `SpeedTestPill`、`LightningBolt`、`MoonCrescentSpinner`、三个颜色 `val` 的可见性从 `private` 改为 `internal`。
 
 给 `SpeedTestPill` 增加三个带默认值的参数,并在内部用上:
 
@@ -189,7 +189,7 @@ internal fun SpeedTestPill(
 
 在 `DetailSourcesSection.kt`:
 - 删除已移走的 `SpeedTestPill`/`LightningBolt`/`MoonCrescentSpinner`/三个颜色 `val`。
-- 添加 import:`import org.moontechlab.selenetv.ui.SpeedTestPill`。
+- 添加 import:`import com.quortv.tv.ui.SpeedTestPill`。
 - 原调用处(约 162-170 行)保持不变(用默认 120×180 与默认副标题)。
 
 - [ ] **Step 3: 编译**
@@ -200,7 +200,7 @@ Expected: BUILD SUCCESSFUL(纯移动,无行为变化)。
 - [ ] **Step 4: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/ui/SpeedTestPill.kt app/src/main/java/org/moontechlab/selenetv/screen/detail/DetailSourcesSection.kt
+git add app/src/main/java/com/quortv/tv/ui/SpeedTestPill.kt app/src/main/java/com/quortv/tv/screen/detail/DetailSourcesSection.kt
 git commit -m "refactor: SpeedTestPill 抽到 ui/ 共享并参数化尺寸/副标题
 
 Co-Authored-By: Claude Opus 4.7 (1M context) <noreply@anthropic.com>"
@@ -211,7 +211,7 @@ Co-Authored-By: Claude Opus 4.7 (1M context) <noreply@anthropic.com>"
 ### Task 3: PlayerPanel 换源 tab 加胶囊与每源角标
 
 **Files:**
-- Modify: `app/src/main/java/org/moontechlab/selenetv/screen/player/PlayerPanel.kt`
+- Modify: `app/src/main/java/com/quortv/tv/screen/player/PlayerPanel.kt`
 
 加默认值参数,使本任务单独可编译、且在 PlayerScreen 未接线前播放页行为不变(`speedTesting=false`、`speedResults` 空、回调 no-op)。
 
@@ -220,7 +220,7 @@ Co-Authored-By: Claude Opus 4.7 (1M context) <noreply@anthropic.com>"
 在 `PlayerPanel(...)` 形参列表(约 94-113 行)的 `onContentExitUp: () -> Unit,` 之后、`modifier` 之前加入:
 
 ```kotlin
-    speedResults: Map<String, org.moontechlab.selenetv.model.SourceSpeed> = emptyMap(),
+    speedResults: Map<String, com.quortv.tv.model.SourceSpeed> = emptyMap(),
     speedTesting: Boolean = false,
     onSpeedTest: () -> Unit = {},
     onStopSpeedTest: () -> Unit = {},
@@ -251,7 +251,7 @@ private fun SourcesTabContent(
     contentHeight: Dp,
     firstFocus: FocusRequester,
     onExitUp: () -> Unit,
-    speedResults: Map<String, org.moontechlab.selenetv.model.SourceSpeed> = emptyMap(),
+    speedResults: Map<String, com.quortv.tv.model.SourceSpeed> = emptyMap(),
     speedTesting: Boolean = false,
     onSpeedTest: () -> Unit = {},
     onStopSpeedTest: () -> Unit = {},
@@ -264,9 +264,9 @@ private fun SourcesTabContent(
         modifier = Modifier.fillMaxWidth().height(contentHeight),
     ) {
         item(key = "__speedtest__") {
-            org.moontechlab.selenetv.ui.SpeedTestPill(
+            com.quortv.tv.ui.SpeedTestPill(
                 testing = speedTesting,
-                testedCount = speedResults.count { it.value.state != org.moontechlab.selenetv.model.SpeedTestState.TESTING },
+                testedCount = speedResults.count { it.value.state != com.quortv.tv.model.SpeedTestState.TESTING },
                 totalCount = speedResults.size,
                 onClick = { if (speedTesting) onStopSpeedTest() else onSpeedTest() },
                 width = 124.dp,
@@ -285,7 +285,7 @@ private fun SourcesTabContent(
                 current = key == currentSourceKey,
                 heightDp = contentHeight,
                 speed = speed,
-                dimmed = speedTesting && (speed == null || speed.state == org.moontechlab.selenetv.model.SpeedTestState.TESTING),
+                dimmed = speedTesting && (speed == null || speed.state == com.quortv.tv.model.SpeedTestState.TESTING),
                 onClick = { if (!speedTesting) onPick(key) },
                 onExitUp = onExitUp,
                 focusRequester = if (index == selectedIndex) firstFocus else null,
@@ -311,7 +311,7 @@ private fun SourceTile(
     onClick: () -> Unit,
     onExitUp: () -> Unit,
     focusRequester: FocusRequester?,
-    speed: org.moontechlab.selenetv.model.SourceSpeed? = null,
+    speed: com.quortv.tv.model.SourceSpeed? = null,
     dimmed: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
@@ -332,11 +332,11 @@ private fun SourceTile(
 
 ```kotlin
             if (speed != null) {
-                val txt = org.moontechlab.selenetv.service.SpeedTestService.badgeLabel(speed)
+                val txt = com.quortv.tv.service.SpeedTestService.badgeLabel(speed)
                 val txtColor = when (speed.state) {
-                    org.moontechlab.selenetv.model.SpeedTestState.FAILED -> Color(0xFFE57373)
-                    org.moontechlab.selenetv.model.SpeedTestState.TESTING -> Color.White.copy(alpha = 0.75f)
-                    org.moontechlab.selenetv.model.SpeedTestState.DONE -> Color.White
+                    com.quortv.tv.model.SpeedTestState.FAILED -> Color(0xFFE57373)
+                    com.quortv.tv.model.SpeedTestState.TESTING -> Color.White.copy(alpha = 0.75f)
+                    com.quortv.tv.model.SpeedTestState.DONE -> Color.White
                 }
                 Box(
                     modifier = Modifier
@@ -362,7 +362,7 @@ Expected: BUILD SUCCESSFUL。(此时播放页换源 tab 会显示测速胶囊,�
 - [ ] **Step 5: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/screen/player/PlayerPanel.kt
+git add app/src/main/java/com/quortv/tv/screen/player/PlayerPanel.kt
 git commit -m "feat: 播放页换源 tab 加测速胶囊与每源分辨率/速率角标
 
 Co-Authored-By: Claude Opus 4.7 (1M context) <noreply@anthropic.com>"
@@ -373,7 +373,7 @@ Co-Authored-By: Claude Opus 4.7 (1M context) <noreply@anthropic.com>"
 ### Task 4: PlayerScreen 接线测速(状态 + start/stop,不自动切源)
 
 **Files:**
-- Modify: `app/src/main/java/org/moontechlab/selenetv/screen/player/PlayerScreen.kt`
+- Modify: `app/src/main/java/com/quortv/tv/screen/player/PlayerScreen.kt`
 
 - [ ] **Step 1: 新增状态**
 
@@ -382,7 +382,7 @@ Co-Authored-By: Claude Opus 4.7 (1M context) <noreply@anthropic.com>"
 ```kotlin
     var sources by remember { mutableStateOf(launch.sources) }
     var speedTesting by remember { mutableStateOf(false) }
-    var speedResults by remember { mutableStateOf<Map<String, org.moontechlab.selenetv.model.SourceSpeed>>(emptyMap()) }
+    var speedResults by remember { mutableStateOf<Map<String, com.quortv.tv.model.SourceSpeed>>(emptyMap()) }
     var speedTestJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
 ```
 (`remember`/`mutableStateOf`/`getValue`/`setValue` 已在该文件 import;`sourceKey` 已 import。)
@@ -393,10 +393,10 @@ Co-Authored-By: Claude Opus 4.7 (1M context) <noreply@anthropic.com>"
     // 优选测速:并发测速 → 实时按分重排面板 sources → 每源出分;完成「只重排不切源」(不动 currentSourceKey)。
     val startSpeedTest: () -> Unit = handler@{
         if (speedTesting) return@handler
-        val testable = sources.filter { org.moontechlab.selenetv.service.SpeedTestService.testUrl(it) != null }
+        val testable = sources.filter { com.quortv.tv.service.SpeedTestService.testUrl(it) != null }
         if (testable.isEmpty()) return@handler
         val seed = testable.associate {
-            sourceKey(it) to org.moontechlab.selenetv.model.SourceSpeed(org.moontechlab.selenetv.model.SpeedTestState.TESTING)
+            sourceKey(it) to com.quortv.tv.model.SourceSpeed(com.quortv.tv.model.SpeedTestState.TESTING)
         }
         speedResults = seed
         speedTesting = true
@@ -404,25 +404,25 @@ Co-Authored-By: Claude Opus 4.7 (1M context) <noreply@anthropic.com>"
             val jobScope = this
             val acc = java.util.concurrent.ConcurrentHashMap(seed)
             try {
-                org.moontechlab.selenetv.service.SpeedTestService.testAll(testable) { key, result ->
+                com.quortv.tv.service.SpeedTestService.testAll(testable) { key, result ->
                     acc[key] = result
                     jobScope.launch(kotlinx.coroutines.Dispatchers.Main) {
                         val snap = HashMap(acc)
-                        val maxSpeed = org.moontechlab.selenetv.service.SpeedTestService.maxSpeed(snap.values)
+                        val maxSpeed = com.quortv.tv.service.SpeedTestService.maxSpeed(snap.values)
                         sources = sources.sortedByDescending {
-                            org.moontechlab.selenetv.service.SpeedTestService.rank(snap[sourceKey(it)], maxSpeed)
+                            com.quortv.tv.service.SpeedTestService.rank(snap[sourceKey(it)], maxSpeed)
                         }
                         speedResults = snap
                     }
                 }
-                val maxSpeed = org.moontechlab.selenetv.service.SpeedTestService.maxSpeed(acc.values)
+                val maxSpeed = com.quortv.tv.service.SpeedTestService.maxSpeed(acc.values)
                 sources = sources.sortedByDescending {
-                    org.moontechlab.selenetv.service.SpeedTestService.rank(acc[sourceKey(it)], maxSpeed)
+                    com.quortv.tv.service.SpeedTestService.rank(acc[sourceKey(it)], maxSpeed)
                 }
                 speedResults = HashMap(acc)
                 speedTesting = false
             } catch (e: kotlinx.coroutines.CancellationException) {
-                speedResults = HashMap(acc.filterValues { it.state != org.moontechlab.selenetv.model.SpeedTestState.TESTING })
+                speedResults = HashMap(acc.filterValues { it.state != com.quortv.tv.model.SpeedTestState.TESTING })
                 speedTesting = false
                 throw e
             }
@@ -451,7 +451,7 @@ Expected: BUILD SUCCESSFUL,所有测试通过。
 - [ ] **Step 5: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/screen/player/PlayerScreen.kt
+git add app/src/main/java/com/quortv/tv/screen/player/PlayerScreen.kt
 git commit -m "feat: 播放页换源面板接入优选测速(实时重排,不自动切源)
 
 Co-Authored-By: Claude Opus 4.7 (1M context) <noreply@anthropic.com>"
@@ -472,7 +472,7 @@ Expected: BUILD SUCCESSFUL。
 - [ ] **Step 2: 安装并启动**
 
 Run: `./gradlew installDebug`
-然后 `adb shell am start -n org.moontechlab.selenetv/.MainActivity`。
+然后 `adb shell am start -n com.quortv.tv/.MainActivity`。
 
 - [ ] **Step 3: 真机验收(交回用户)**
 

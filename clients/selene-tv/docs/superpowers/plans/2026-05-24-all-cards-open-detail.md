@@ -13,9 +13,9 @@
 ## 文件结构
 
 新增：
-- `app/src/main/java/org/moontechlab/selenetv/screen/detail/HeroInfo.kt` — hero 视图模型 + 3 个适配器
-- `app/src/main/java/org/moontechlab/selenetv/screen/detail/DetailSourceResolver.kt` — `historyGroupSources`、`tier2DoubanId` 纯函数
-- `app/src/main/java/org/moontechlab/selenetv/screen/DetailEntry.kt` — 密封类 + `detailEntryFor(VideoInfo)`
+- `app/src/main/java/com/quortv/tv/screen/detail/HeroInfo.kt` — hero 视图模型 + 3 个适配器
+- `app/src/main/java/com/quortv/tv/screen/detail/DetailSourceResolver.kt` — `historyGroupSources`、`tier2DoubanId` 纯函数
+- `app/src/main/java/com/quortv/tv/screen/DetailEntry.kt` — 密封类 + `detailEntryFor(VideoInfo)`
 - 对应测试：`HeroInfoTest.kt`、`DetailSourceResolverTest.kt`、`DetailEntryTest.kt`、`DetailUiStateHeroInfoTest.kt`
 
 修改：
@@ -34,8 +34,8 @@
 ## Task 1: SourceFilter.matchesByTitleYear
 
 **Files:**
-- Modify: `app/src/main/java/org/moontechlab/selenetv/screen/detail/SourceFilter.kt`
-- Test: `app/src/test/java/org/moontechlab/selenetv/screen/detail/SourceFilterTest.kt`
+- Modify: `app/src/main/java/com/quortv/tv/screen/detail/SourceFilter.kt`
+- Test: `app/src/test/java/com/quortv/tv/screen/detail/SourceFilterTest.kt`
 
 - [ ] **Step 1: 追加失败测试**
 
@@ -69,7 +69,7 @@
 
 - [ ] **Step 2: 运行测试确认失败**
 
-Run: `./gradlew :app:testDebugUnitTest --tests "org.moontechlab.selenetv.screen.detail.SourceFilterTest"`
+Run: `./gradlew :app:testDebugUnitTest --tests "com.quortv.tv.screen.detail.SourceFilterTest"`
 Expected: 编译失败 / `matchesByTitleYear` 未定义。
 
 - [ ] **Step 3: 实现 matchesByTitleYear**
@@ -93,13 +93,13 @@ Expected: 编译失败 / `matchesByTitleYear` 未定义。
 
 - [ ] **Step 4: 运行测试确认通过**
 
-Run: `./gradlew :app:testDebugUnitTest --tests "org.moontechlab.selenetv.screen.detail.SourceFilterTest"`
+Run: `./gradlew :app:testDebugUnitTest --tests "com.quortv.tv.screen.detail.SourceFilterTest"`
 Expected: PASS（全部测试）。
 
 - [ ] **Step 5: 提交**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/screen/detail/SourceFilter.kt app/src/test/java/org/moontechlab/selenetv/screen/detail/SourceFilterTest.kt
+git add app/src/main/java/com/quortv/tv/screen/detail/SourceFilter.kt app/src/test/java/com/quortv/tv/screen/detail/SourceFilterTest.kt
 git commit -m "新增 SourceFilter.matchesByTitleYear（按标题年份匹配，忽略 doubanId）"
 ```
 
@@ -108,23 +108,23 @@ git commit -m "新增 SourceFilter.matchesByTitleYear（按标题年份匹配，
 ## Task 2: HeroInfo 视图模型与适配器
 
 **Files:**
-- Create: `app/src/main/java/org/moontechlab/selenetv/screen/detail/HeroInfo.kt`
-- Test: `app/src/test/java/org/moontechlab/selenetv/screen/detail/HeroInfoTest.kt`
+- Create: `app/src/main/java/com/quortv/tv/screen/detail/HeroInfo.kt`
+- Test: `app/src/test/java/com/quortv/tv/screen/detail/HeroInfoTest.kt`
 
 - [ ] **Step 1: 写失败测试**
 
-创建 `app/src/test/java/org/moontechlab/selenetv/screen/detail/HeroInfoTest.kt`：
+创建 `app/src/test/java/com/quortv/tv/screen/detail/HeroInfoTest.kt`：
 
 ```kotlin
-package org.moontechlab.selenetv.screen.detail
+package com.quortv.tv.screen.detail
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
-import org.moontechlab.selenetv.model.BangumiImages
-import org.moontechlab.selenetv.model.BangumiRating
-import org.moontechlab.selenetv.model.DoubanMovieDetails
-import org.moontechlab.selenetv.model.SearchResult
+import com.quortv.tv.model.BangumiImages
+import com.quortv.tv.model.BangumiRating
+import com.quortv.tv.model.DoubanMovieDetails
+import com.quortv.tv.model.SearchResult
 
 class HeroInfoTest {
     @Test
@@ -164,12 +164,12 @@ class HeroInfoTest {
     @Test
     fun `bangumiDetails maps name and score`() {
         val images = BangumiImages(large = "l.jpg", common = "", medium = "", small = "", grid = "")
-        val b = org.moontechlab.selenetv.model.BangumiDetails(
+        val b = com.quortv.tv.model.BangumiDetails(
             id = 9, type = 2, name = "EN Name", nameCn = "中文名", summary = "番剧简介",
             nsfw = false, locked = false, date = "2025-04-01", platform = "TV", images = images,
             infobox = emptyList(), volumes = 0, eps = 12, totalEpisodes = 12,
             rating = BangumiRating(total = 100, count = emptyMap(), score = 7.8),
-            collection = org.moontechlab.selenetv.model.BangumiCollection(),
+            collection = com.quortv.tv.model.BangumiCollection(),
             tags = listOf("奇幻"), metaTags = listOf("TV", "原创"), series = false,
         )
         val h = b.toHeroInfo()
@@ -185,20 +185,20 @@ class HeroInfoTest {
 
 - [ ] **Step 2: 运行测试确认失败**
 
-Run: `./gradlew :app:testDebugUnitTest --tests "org.moontechlab.selenetv.screen.detail.HeroInfoTest"`
+Run: `./gradlew :app:testDebugUnitTest --tests "com.quortv.tv.screen.detail.HeroInfoTest"`
 Expected: 编译失败 / `toHeroInfo` 未定义。
 
 - [ ] **Step 3: 创建 HeroInfo.kt**
 
-创建 `app/src/main/java/org/moontechlab/selenetv/screen/detail/HeroInfo.kt`：
+创建 `app/src/main/java/com/quortv/tv/screen/detail/HeroInfo.kt`：
 
 ```kotlin
-package org.moontechlab.selenetv.screen.detail
+package com.quortv.tv.screen.detail
 
-import org.moontechlab.selenetv.model.BangumiDetails
-import org.moontechlab.selenetv.model.DoubanMovieDetails
-import org.moontechlab.selenetv.model.SearchResult
-import org.moontechlab.selenetv.model.getBestImageUrl
+import com.quortv.tv.model.BangumiDetails
+import com.quortv.tv.model.DoubanMovieDetails
+import com.quortv.tv.model.SearchResult
+import com.quortv.tv.model.getBestImageUrl
 
 /**
  * 详情 hero 统一视图模型。可由豆瓣详情 / bangumi 详情 / 搜索源派生。
@@ -252,13 +252,13 @@ fun SearchResult.toHeroInfo(): HeroInfo = HeroInfo(
 
 - [ ] **Step 4: 运行测试确认通过**
 
-Run: `./gradlew :app:testDebugUnitTest --tests "org.moontechlab.selenetv.screen.detail.HeroInfoTest"`
+Run: `./gradlew :app:testDebugUnitTest --tests "com.quortv.tv.screen.detail.HeroInfoTest"`
 Expected: PASS。
 
 - [ ] **Step 5: 提交**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/screen/detail/HeroInfo.kt app/src/test/java/org/moontechlab/selenetv/screen/detail/HeroInfoTest.kt
+git add app/src/main/java/com/quortv/tv/screen/detail/HeroInfo.kt app/src/test/java/com/quortv/tv/screen/detail/HeroInfoTest.kt
 git commit -m "新增 HeroInfo 视图模型与豆瓣/bangumi/源适配器"
 ```
 
@@ -267,21 +267,21 @@ git commit -m "新增 HeroInfo 视图模型与豆瓣/bangumi/源适配器"
 ## Task 3: DetailSourceResolver 纯逻辑
 
 **Files:**
-- Create: `app/src/main/java/org/moontechlab/selenetv/screen/detail/DetailSourceResolver.kt`
-- Test: `app/src/test/java/org/moontechlab/selenetv/screen/detail/DetailSourceResolverTest.kt`
+- Create: `app/src/main/java/com/quortv/tv/screen/detail/DetailSourceResolver.kt`
+- Test: `app/src/test/java/com/quortv/tv/screen/detail/DetailSourceResolverTest.kt`
 
 - [ ] **Step 1: 写失败测试**
 
-创建 `app/src/test/java/org/moontechlab/selenetv/screen/detail/DetailSourceResolverTest.kt`：
+创建 `app/src/test/java/com/quortv/tv/screen/detail/DetailSourceResolverTest.kt`：
 
 ```kotlin
-package org.moontechlab.selenetv.screen.detail
+package com.quortv.tv.screen.detail
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.moontechlab.selenetv.model.SearchResult
+import com.quortv.tv.model.SearchResult
 
 class DetailSourceResolverTest {
     private fun result(
@@ -336,18 +336,18 @@ class DetailSourceResolverTest {
 
 - [ ] **Step 2: 运行测试确认失败**
 
-Run: `./gradlew :app:testDebugUnitTest --tests "org.moontechlab.selenetv.screen.detail.DetailSourceResolverTest"`
+Run: `./gradlew :app:testDebugUnitTest --tests "com.quortv.tv.screen.detail.DetailSourceResolverTest"`
 Expected: 编译失败 / `DetailSourceResolver` 未定义。
 
 - [ ] **Step 3: 创建 DetailSourceResolver.kt**
 
-创建 `app/src/main/java/org/moontechlab/selenetv/screen/detail/DetailSourceResolver.kt`：
+创建 `app/src/main/java/com/quortv/tv/screen/detail/DetailSourceResolver.kt`：
 
 ```kotlin
-package org.moontechlab.selenetv.screen.detail
+package com.quortv.tv.screen.detail
 
-import org.moontechlab.selenetv.model.SearchResult
-import org.moontechlab.selenetv.model.aggregateSearchResults
+import com.quortv.tv.model.SearchResult
+import com.quortv.tv.model.aggregateSearchResults
 
 /**
  * 详情页源列表的纯逻辑辅助。
@@ -385,13 +385,13 @@ object DetailSourceResolver {
 
 - [ ] **Step 4: 运行测试确认通过**
 
-Run: `./gradlew :app:testDebugUnitTest --tests "org.moontechlab.selenetv.screen.detail.DetailSourceResolverTest"`
+Run: `./gradlew :app:testDebugUnitTest --tests "com.quortv.tv.screen.detail.DetailSourceResolverTest"`
 Expected: PASS。
 
 - [ ] **Step 5: 提交**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/screen/detail/DetailSourceResolver.kt app/src/test/java/org/moontechlab/selenetv/screen/detail/DetailSourceResolverTest.kt
+git add app/src/main/java/com/quortv/tv/screen/detail/DetailSourceResolver.kt app/src/test/java/com/quortv/tv/screen/detail/DetailSourceResolverTest.kt
 git commit -m "新增 DetailSourceResolver：聚合组定位与 tier2 doubanId"
 ```
 
@@ -400,22 +400,22 @@ git commit -m "新增 DetailSourceResolver：聚合组定位与 tier2 doubanId"
 ## Task 4: DetailEntry 入口模型与分流
 
 **Files:**
-- Create: `app/src/main/java/org/moontechlab/selenetv/screen/DetailEntry.kt`
-- Test: `app/src/test/java/org/moontechlab/selenetv/screen/DetailEntryTest.kt`
+- Create: `app/src/main/java/com/quortv/tv/screen/DetailEntry.kt`
+- Test: `app/src/test/java/com/quortv/tv/screen/DetailEntryTest.kt`
 
 > 注意：此任务**先不删除** `Routes.kt` 的 `DetailRoute`（删除放在 Task 6，保持中间状态可编译）。
 
 - [ ] **Step 1: 写失败测试**
 
-创建 `app/src/test/java/org/moontechlab/selenetv/screen/DetailEntryTest.kt`：
+创建 `app/src/test/java/com/quortv/tv/screen/DetailEntryTest.kt`：
 
 ```kotlin
-package org.moontechlab.selenetv.screen
+package com.quortv.tv.screen
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.moontechlab.selenetv.model.VideoInfo
+import com.quortv.tv.model.VideoInfo
 
 class DetailEntryTest {
     private fun video(
@@ -461,18 +461,18 @@ class DetailEntryTest {
 
 - [ ] **Step 2: 运行测试确认失败**
 
-Run: `./gradlew :app:testDebugUnitTest --tests "org.moontechlab.selenetv.screen.DetailEntryTest"`
+Run: `./gradlew :app:testDebugUnitTest --tests "com.quortv.tv.screen.DetailEntryTest"`
 Expected: 编译失败 / `DetailEntry`、`detailEntryFor` 未定义。
 
 - [ ] **Step 3: 创建 DetailEntry.kt**
 
-创建 `app/src/main/java/org/moontechlab/selenetv/screen/DetailEntry.kt`：
+创建 `app/src/main/java/com/quortv/tv/screen/DetailEntry.kt`：
 
 ```kotlin
-package org.moontechlab.selenetv.screen
+package com.quortv.tv.screen
 
-import org.moontechlab.selenetv.model.AggregatedSearchResult
-import org.moontechlab.selenetv.model.VideoInfo
+import com.quortv.tv.model.AggregatedSearchResult
+import com.quortv.tv.model.VideoInfo
 
 /**
  * 详情页入口。详情是内存覆盖层（非导航参数），可直接携带对象，无需序列化。
@@ -538,13 +538,13 @@ fun detailEntryFor(video: VideoInfo): DetailEntry {
 
 - [ ] **Step 4: 运行测试确认通过**
 
-Run: `./gradlew :app:testDebugUnitTest --tests "org.moontechlab.selenetv.screen.DetailEntryTest"`
+Run: `./gradlew :app:testDebugUnitTest --tests "com.quortv.tv.screen.DetailEntryTest"`
 Expected: PASS。
 
 - [ ] **Step 5: 提交**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/screen/DetailEntry.kt app/src/test/java/org/moontechlab/selenetv/screen/DetailEntryTest.kt
+git add app/src/main/java/com/quortv/tv/screen/DetailEntry.kt app/src/test/java/com/quortv/tv/screen/DetailEntryTest.kt
 git commit -m "新增 DetailEntry 入口模型与 detailEntryFor 分流"
 ```
 
@@ -555,23 +555,23 @@ git commit -m "新增 DetailEntry 入口模型与 detailEntryFor 分流"
 > 这是集成改造的第一步。`DetailUiState`、`DetailHero`、`DetailScreen`、`HomeScreen`、`SearchTab`、`Routes` 互相耦合，必须在 **本任务到 Task 6 之间一次性改完才能编译通过**。因此 Task 5 与 Task 6 各自的「运行测试」放在 Task 6 末尾统一执行；Task 5 末尾**不单独提交**，与 Task 6 合并提交。
 
 **Files:**
-- Modify: `app/src/main/java/org/moontechlab/selenetv/screen/detail/DetailUiState.kt`
-- Modify: `app/src/main/java/org/moontechlab/selenetv/screen/detail/DetailHero.kt`
-- Test: `app/src/test/java/org/moontechlab/selenetv/screen/detail/DetailUiStateHeroInfoTest.kt`
+- Modify: `app/src/main/java/com/quortv/tv/screen/detail/DetailUiState.kt`
+- Modify: `app/src/main/java/com/quortv/tv/screen/detail/DetailHero.kt`
+- Test: `app/src/test/java/com/quortv/tv/screen/detail/DetailUiStateHeroInfoTest.kt`
 
 - [ ] **Step 1: 重写 DetailUiState.kt**
 
 整文件替换为：
 
 ```kotlin
-package org.moontechlab.selenetv.screen.detail
+package com.quortv.tv.screen.detail
 
-import org.moontechlab.selenetv.model.BangumiDetails
-import org.moontechlab.selenetv.model.DoubanMovieDetails
-import org.moontechlab.selenetv.model.PlayRecord
-import org.moontechlab.selenetv.model.SearchResult
-import org.moontechlab.selenetv.screen.DetailEntry
-import org.moontechlab.selenetv.service.SearchProgress
+import com.quortv.tv.model.BangumiDetails
+import com.quortv.tv.model.DoubanMovieDetails
+import com.quortv.tv.model.PlayRecord
+import com.quortv.tv.model.SearchResult
+import com.quortv.tv.screen.DetailEntry
+import com.quortv.tv.service.SearchProgress
 
 /**
  * 详情页 UI 状态。单 Composable 内 mutableStateOf 持有。
@@ -622,7 +622,7 @@ fun sourceKey(result: SearchResult): String = "${result.source}+${result.id}"
 整文件替换为：
 
 ```kotlin
-package org.moontechlab.selenetv.screen.detail
+package com.quortv.tv.screen.detail
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -650,8 +650,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import coil.compose.AsyncImage
-import org.moontechlab.selenetv.screen.DetailEntry
-import org.moontechlab.selenetv.util.getImageUrlSync
+import com.quortv.tv.screen.DetailEntry
+import com.quortv.tv.util.getImageUrlSync
 
 @Composable
 fun DetailHero(
@@ -752,18 +752,18 @@ fun DetailHero(
 
 - [ ] **Step 3: 写 heroInfo 优先级测试**
 
-创建 `app/src/test/java/org/moontechlab/selenetv/screen/detail/DetailUiStateHeroInfoTest.kt`：
+创建 `app/src/test/java/com/quortv/tv/screen/detail/DetailUiStateHeroInfoTest.kt`：
 
 ```kotlin
-package org.moontechlab.selenetv.screen.detail
+package com.quortv.tv.screen.detail
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
-import org.moontechlab.selenetv.model.AggregatedSearchResult
-import org.moontechlab.selenetv.model.DoubanMovieDetails
-import org.moontechlab.selenetv.model.SearchResult
-import org.moontechlab.selenetv.screen.DetailEntry
+import com.quortv.tv.model.AggregatedSearchResult
+import com.quortv.tv.model.DoubanMovieDetails
+import com.quortv.tv.model.SearchResult
+import com.quortv.tv.screen.DetailEntry
 
 class DetailUiStateHeroInfoTest {
     private fun source(id: String, doubanId: Long? = null) = SearchResult(
@@ -832,17 +832,17 @@ class DetailUiStateHeroInfoTest {
 ## Task 6: DetailScreen / HomeScreen / SearchTab 集成 + 删除 DetailRoute
 
 **Files:**
-- Modify: `app/src/main/java/org/moontechlab/selenetv/screen/DetailScreen.kt`
-- Modify: `app/src/main/java/org/moontechlab/selenetv/screen/HomeScreen.kt`
-- Modify: `app/src/main/java/org/moontechlab/selenetv/screen/tab/SearchTab.kt`
-- Modify: `app/src/main/java/org/moontechlab/selenetv/screen/Routes.kt`
+- Modify: `app/src/main/java/com/quortv/tv/screen/DetailScreen.kt`
+- Modify: `app/src/main/java/com/quortv/tv/screen/HomeScreen.kt`
+- Modify: `app/src/main/java/com/quortv/tv/screen/tab/SearchTab.kt`
+- Modify: `app/src/main/java/com/quortv/tv/screen/Routes.kt`
 
 - [ ] **Step 1: 重写 DetailScreen.kt**
 
 整文件替换为（按 entry 驱动；保留焦点/滚动/收藏/删除/播放逻辑）：
 
 ```kotlin
-package org.moontechlab.selenetv.screen
+package com.quortv.tv.screen
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -879,18 +879,18 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.onSubscription
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.moontechlab.selenetv.model.SearchResult
-import org.moontechlab.selenetv.screen.detail.DetailSourceResolver
-import org.moontechlab.selenetv.screen.detail.DetailUiState
-import org.moontechlab.selenetv.screen.detail.SourceFilter
-import org.moontechlab.selenetv.screen.detail.sourceKey
-import org.moontechlab.selenetv.service.ApiResponse
-import org.moontechlab.selenetv.service.ApiService
-import org.moontechlab.selenetv.service.BangumiService
-import org.moontechlab.selenetv.service.ContentFilterService
-import org.moontechlab.selenetv.service.DoubanService
-import org.moontechlab.selenetv.service.SearchEvent
-import org.moontechlab.selenetv.service.SearchService
+import com.quortv.tv.model.SearchResult
+import com.quortv.tv.screen.detail.DetailSourceResolver
+import com.quortv.tv.screen.detail.DetailUiState
+import com.quortv.tv.screen.detail.SourceFilter
+import com.quortv.tv.screen.detail.sourceKey
+import com.quortv.tv.service.ApiResponse
+import com.quortv.tv.service.ApiService
+import com.quortv.tv.service.BangumiService
+import com.quortv.tv.service.ContentFilterService
+import com.quortv.tv.service.DoubanService
+import com.quortv.tv.service.SearchEvent
+import com.quortv.tv.service.SearchService
 
 @OptIn(ExperimentalComposeUiApi::class, ExperimentalFoundationApi::class)
 @Composable
@@ -1196,7 +1196,7 @@ fun DetailScreen(entry: DetailEntry, onBack: () -> Unit) {
                         .focusProperties { exit = { FocusRequester.Cancel } }
                         .verticalScroll(scrollState),
                 ) {
-                    org.moontechlab.selenetv.screen.detail.DetailHero(
+                    com.quortv.tv.screen.detail.DetailHero(
                         entry = state.entry,
                         info = state.heroInfo,
                         actionsRow = {
@@ -1207,7 +1207,7 @@ fun DetailScreen(entry: DetailEntry, onBack: () -> Unit) {
                                     if (it.hasFocus) scope.launch { scrollState.animateScrollTo(0) }
                                 },
                             ) {
-                            org.moontechlab.selenetv.screen.detail.DetailActionButtons(
+                            com.quortv.tv.screen.detail.DetailActionButtons(
                                 showContinue = hasSource && hasRecord,
                                 showPlay = hasSource,
                                 showDelete = hasSource && hasRecord,
@@ -1228,7 +1228,7 @@ fun DetailScreen(entry: DetailEntry, onBack: () -> Unit) {
                             if (it.hasFocus) scope.launch { scrollState.animateScrollTo(scrollState.maxValue) }
                         },
                     ) {
-                        org.moontechlab.selenetv.screen.detail.DetailSourcesSection(
+                        com.quortv.tv.screen.detail.DetailSourcesSection(
                             sources = state.sources,
                             selectedSourceKey = state.selectedSourceKey,
                             playRecords = state.playRecords,
@@ -1247,11 +1247,11 @@ fun DetailScreen(entry: DetailEntry, onBack: () -> Unit) {
             enter = androidx.compose.animation.fadeIn(animationSpec = androidx.compose.animation.core.tween(200)),
             exit = androidx.compose.animation.fadeOut(animationSpec = androidx.compose.animation.core.tween(200)),
         ) {
-            org.moontechlab.selenetv.screen.detail.MoonLoadingOverlay(title = state.entry.title)
+            com.quortv.tv.screen.detail.MoonLoadingOverlay(title = state.entry.title)
         }
 
         state.selectedSource?.let { source ->
-            org.moontechlab.selenetv.screen.detail.EpisodePickerDialog(
+            com.quortv.tv.screen.detail.EpisodePickerDialog(
                 visible = state.episodePickerVisible,
                 sourceName = source.sourceName,
                 episodes = source.episodes,
@@ -1334,10 +1334,10 @@ fun SearchTab(
 
 - [ ] **Step 3: 修改 HomeScreen.kt 使用 DetailEntry**
 
-3a. 把 `import org.moontechlab.selenetv.model.VideoInfo` 保留，并确认 `DetailEntry`/`detailEntryFor` 同包（`org.moontechlab.selenetv.screen`）无需 import。新增需要的 import：
+3a. 把 `import com.quortv.tv.model.VideoInfo` 保留，并确认 `DetailEntry`/`detailEntryFor` 同包（`com.quortv.tv.screen`）无需 import。新增需要的 import：
 
 ```kotlin
-import org.moontechlab.selenetv.model.AggregatedSearchResult
+import com.quortv.tv.model.AggregatedSearchResult
 ```
 
 3b. 替换覆盖层状态声明：
@@ -1481,7 +1481,7 @@ import org.moontechlab.selenetv.model.AggregatedSearchResult
 
 - [ ] **Step 4: 删除 Routes.kt 中的 DetailRoute**
 
-编辑 `app/src/main/java/org/moontechlab/selenetv/screen/Routes.kt`，删除：
+编辑 `app/src/main/java/com/quortv/tv/screen/Routes.kt`，删除：
 ```kotlin
 @Serializable
 data class DetailRoute(
@@ -1511,7 +1511,7 @@ Expected: BUILD SUCCESSFUL，含 `DetailUiStateHeroInfoTest`、`DetailEntryTest`
 - [ ] **Step 8: 提交（合并 Task 5 + Task 6）**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/screen/ app/src/test/java/org/moontechlab/selenetv/screen/
+git add app/src/main/java/com/quortv/tv/screen/ app/src/test/java/com/quortv/tv/screen/
 git commit -m "全部卡片可进入详情页：entry 驱动的源获取与 hero 信息优先级"
 ```
 

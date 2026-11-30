@@ -63,7 +63,7 @@ jobs:
           docker buildx build \
             --platform linux/amd64 \
             --build-arg NEXT_PUBLIC_STORAGE_TYPE=sqlite \
-            --build-arg NEXT_PUBLIC_SITE_NAME=LunaTV \
+            --build-arg NEXT_PUBLIC_SITE_NAME=QuorTV \
             --cache-from type=gha \
             --cache-to type=gha,mode=max \
             -t "$IMAGE_LC:latest" \
@@ -127,7 +127,7 @@ jobs:
         run: |
           "$RUNNER_TEMP/run.sh" flutter pub get
           "$RUNNER_TEMP/run.sh" flutter build apk --release
-          cp build/app/outputs/flutter-apk/app-release.apk "$GITHUB_WORKSPACE/LunaTV-Selene-android.apk"
+          cp build/app/outputs/flutter-apk/app-release.apk "$GITHUB_WORKSPACE/QuorTV-android.apk"
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.7"
@@ -142,7 +142,7 @@ jobs:
           name: android
           if-no-files-found: warn
           path: |
-            LunaTV-Selene-android.apk
+            QuorTV-android.apk
             tvbox-android-bridge.apk
 
   tv:
@@ -187,17 +187,17 @@ jobs:
           set -e
           ls -la app/build/outputs/apk/release
           # 按 ABI 分包产物重命名，资产名必须带 ABI 串，客户端 UpdateLogic 才认得出
-          cp app/build/outputs/apk/release/app-arm64-v8a-release.apk "$GITHUB_WORKSPACE/LunaTV-Selene-TV-arm64-v8a.apk"
+          cp app/build/outputs/apk/release/app-arm64-v8a-release.apk "$GITHUB_WORKSPACE/QuorTV-TV-arm64-v8a.apk"
           if [ -f app/build/outputs/apk/release/app-armeabi-v7a-release.apk ]; then
-            cp app/build/outputs/apk/release/app-armeabi-v7a-release.apk "$GITHUB_WORKSPACE/LunaTV-Selene-TV-armeabi-v7a.apk"
+            cp app/build/outputs/apk/release/app-armeabi-v7a-release.apk "$GITHUB_WORKSPACE/QuorTV-TV-armeabi-v7a.apk"
           fi
       - uses: actions/upload-artifact@v4
         with:
           name: tv
           if-no-files-found: warn
           path: |
-            LunaTV-Selene-TV-arm64-v8a.apk
-            LunaTV-Selene-TV-armeabi-v7a.apk
+            QuorTV-TV-arm64-v8a.apk
+            QuorTV-TV-armeabi-v7a.apk
 
   linux:
     name: linux x64
@@ -240,12 +240,12 @@ jobs:
           # media_kit 的 mimalloc 静态库有两个上游 bug（MD5 漂移 + cd 空操作），用仓库脚本修
           "$RUNNER_TEMP/run.sh" python3 "$GITHUB_WORKSPACE/scripts/fix-media-kit-linux.py"
           "$RUNNER_TEMP/run.sh" flutter build linux --release
-          tar czf "$GITHUB_WORKSPACE/LunaTV-Selene-linux-x64.tar.gz" -C build/linux/x64/release/bundle .
+          tar czf "$GITHUB_WORKSPACE/QuorTV-linux-x64.tar.gz" -C build/linux/x64/release/bundle .
       - uses: actions/upload-artifact@v4
         with:
           name: linux
           if-no-files-found: warn
-          path: LunaTV-Selene-linux-x64.tar.gz
+          path: QuorTV-linux-x64.tar.gz
 
   macos:
     name: macos arm64 (app + dmg + ios)
@@ -283,14 +283,14 @@ jobs:
           "$RUNNER_TEMP/run.sh" flutter build macos --release
           APP=$(ls -d build/macos/Build/Products/Release/*.app | head -1)
           echo "APP=$APP" >> "$GITHUB_ENV"
-          ditto -c -k --sequesterRsrc --keepParent "$APP" "$GITHUB_WORKSPACE/LunaTV-Selene-macos-arm64.zip"
+          ditto -c -k --sequesterRsrc --keepParent "$APP" "$GITHUB_WORKSPACE/QuorTV-macos-arm64.zip"
       - name: DMG
         working-directory: clients/selene
         run: |
           rm -rf dmgroot && mkdir -p dmgroot
           cp -R "$APP" dmgroot/
           ln -s /Applications dmgroot/Applications
-          hdiutil create -volname "LunaTV Selene" -srcfolder dmgroot -ov -format UDZO "$GITHUB_WORKSPACE/LunaTV-Selene-macos-arm64.dmg"
+          hdiutil create -volname "QuorTV" -srcfolder dmgroot -ov -format UDZO "$GITHUB_WORKSPACE/QuorTV-macos-arm64.dmg"
       - name: iOS unsigned ipa
         working-directory: clients/selene
         run: |
@@ -298,15 +298,15 @@ jobs:
           cd build/ios/iphoneos
           rm -rf Payload && mkdir Payload
           cp -R Runner.app Payload/
-          zip -qry "$GITHUB_WORKSPACE/LunaTV-Selene-ios-unsigned.ipa" Payload
+          zip -qry "$GITHUB_WORKSPACE/QuorTV-ios-unsigned.ipa" Payload
       - uses: actions/upload-artifact@v4
         with:
           name: macos
           if-no-files-found: warn
           path: |
-            LunaTV-Selene-macos-arm64.zip
-            LunaTV-Selene-macos-arm64.dmg
-            LunaTV-Selene-ios-unsigned.ipa
+            QuorTV-macos-arm64.zip
+            QuorTV-macos-arm64.dmg
+            QuorTV-ios-unsigned.ipa
 
   macos-intel:
     name: macos intel (zip)
@@ -344,12 +344,12 @@ jobs:
           "$RUNNER_TEMP/run.sh" flutter build macos --release
           APP=$(ls -d build/macos/Build/Products/Release/*.app | head -1)
           echo "APP=$APP" >> "$GITHUB_ENV"
-          ditto -c -k --sequesterRsrc --keepParent "$APP" "$GITHUB_WORKSPACE/LunaTV-Selene-macos-intel.zip"
+          ditto -c -k --sequesterRsrc --keepParent "$APP" "$GITHUB_WORKSPACE/QuorTV-macos-intel.zip"
       - uses: actions/upload-artifact@v4
         with:
           name: macos-intel
           if-no-files-found: warn
-          path: LunaTV-Selene-macos-intel.zip
+          path: QuorTV-macos-intel.zip
 
   windows:
     name: windows x64
@@ -375,12 +375,12 @@ jobs:
           )
           $dir = $candidates | Where-Object { Test-Path (Join-Path $_ "flutter_windows.dll") } | Select-Object -First 1
           if (-not $dir) { throw "找不到完整产物（缺 flutter_windows.dll）" }
-          Compress-Archive -Path (Join-Path $dir "*") -DestinationPath "$env:GITHUB_WORKSPACE\LunaTV-Selene-windows-x64.zip" -Force
+          Compress-Archive -Path (Join-Path $dir "*") -DestinationPath "$env:GITHUB_WORKSPACE\QuorTV-windows-x64.zip" -Force
       - uses: actions/upload-artifact@v4
         with:
           name: windows
           if-no-files-found: warn
-          path: LunaTV-Selene-windows-x64.zip
+          path: QuorTV-windows-x64.zip
 
   release:
     name: publish github release
@@ -405,7 +405,7 @@ jobs:
           echo "=== downloaded artifacts ==="
           ls -la artifacts 2>/dev/null || echo "artifacts/ 不存在：上游 job 未产出任何文件"
           echo "=== 期望 10 个文件 ==="
-          for f in LunaTV-Selene-android.apk LunaTV-Selene-TV-arm64-v8a.apk LunaTV-Selene-TV-armeabi-v7a.apk LunaTV-Selene-ios-unsigned.ipa LunaTV-Selene-macos-arm64.dmg LunaTV-Selene-macos-arm64.zip LunaTV-Selene-macos-intel.zip LunaTV-Selene-linux-x64.tar.gz LunaTV-Selene-windows-x64.zip tvbox-android-bridge.apk; do
+          for f in QuorTV-android.apk QuorTV-TV-arm64-v8a.apk QuorTV-TV-armeabi-v7a.apk QuorTV-ios-unsigned.ipa QuorTV-macos-arm64.dmg QuorTV-macos-arm64.zip QuorTV-macos-intel.zip QuorTV-linux-x64.tar.gz QuorTV-windows-x64.zip tvbox-android-bridge.apk; do
             if [ -f "artifacts/$f" ]; then echo "OK   $f"; else echo "MISS $f"; fi
           done
       - name: Prune stale release assets
@@ -421,15 +421,15 @@ jobs:
             exit 0
           fi
           cat > /tmp/want.txt <<'WANT'
-          LunaTV-Selene-android.apk
-          LunaTV-Selene-TV-arm64-v8a.apk
-          LunaTV-Selene-TV-armeabi-v7a.apk
-          LunaTV-Selene-ios-unsigned.ipa
-          LunaTV-Selene-macos-arm64.dmg
-          LunaTV-Selene-macos-arm64.zip
-          LunaTV-Selene-macos-intel.zip
-          LunaTV-Selene-linux-x64.tar.gz
-          LunaTV-Selene-windows-x64.zip
+          QuorTV-android.apk
+          QuorTV-TV-arm64-v8a.apk
+          QuorTV-TV-armeabi-v7a.apk
+          QuorTV-ios-unsigned.ipa
+          QuorTV-macos-arm64.dmg
+          QuorTV-macos-arm64.zip
+          QuorTV-macos-intel.zip
+          QuorTV-linux-x64.tar.gz
+          QuorTV-windows-x64.zip
           tvbox-android-bridge.apk
           WANT
           echo "$json" | jq -r '.assets[].name' > /tmp/have.txt
@@ -446,36 +446,36 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ needs.meta.outputs.tag }}
-          name: LunaTV-Box ${{ needs.meta.outputs.version }}
+          name: QuorTV ${{ needs.meta.outputs.version }}
           generate_release_notes: true
           fail_on_unmatched_files: false
           body: |
-            LunaTV-Box ${{ needs.meta.outputs.version }}
+            QuorTV ${{ needs.meta.outputs.version }}
 
             自带源引擎与客户端的空壳影视聚合前端。**不含任何源、订阅、数据库或第三方登录态**，装好后需自行导入源。
 
             ## 部署
 
             ```bash
-            docker run -d --name lunatv-box -p 3001:3001 \\
+            docker run -d --name quortv -p 3001:3001 \\
               -e PASSWORD=change-me \\
               -v $(pwd)/data:/data \\
-              ghcr.io/xivvixen/lunatv-box:latest
+              ghcr.io/xivvixen/quortv:latest
             ```
 
             ## 客户端
 
             | 文件 | 平台 |
             |---|---|
-            | LunaTV-Selene-android.apk | Android 手机 / 平板 |
-            | LunaTV-Selene-TV-arm64-v8a.apk | Android TV（arm64，绝大多数电视盒子） |
-            | LunaTV-Selene-TV-armeabi-v7a.apk | Android TV（armv7，老机型） |
-            | LunaTV-Selene-ios-unsigned.ipa | iOS（未签名，需自签或 TrollStore） |
-            | LunaTV-Selene-macos-arm64.dmg | macOS Apple Silicon（M 系列）安装包 |
-            | LunaTV-Selene-macos-arm64.zip | macOS Apple Silicon 免安装压缩包 |
-            | LunaTV-Selene-macos-intel.zip | macOS Intel（x86_64）压缩包 |
-            | LunaTV-Selene-linux-x64.tar.gz | Linux x64 |
-            | LunaTV-Selene-windows-x64.zip | Windows x64 |
+            | QuorTV-android.apk | Android 手机 / 平板 |
+            | QuorTV-TV-arm64-v8a.apk | Android TV（arm64，绝大多数电视盒子） |
+            | QuorTV-TV-armeabi-v7a.apk | Android TV（armv7，老机型） |
+            | QuorTV-ios-unsigned.ipa | iOS（未签名，需自签或 TrollStore） |
+            | QuorTV-macos-arm64.dmg | macOS Apple Silicon（M 系列）安装包 |
+            | QuorTV-macos-arm64.zip | macOS Apple Silicon 免安装压缩包 |
+            | QuorTV-macos-intel.zip | macOS Intel（x86_64）压缩包 |
+            | QuorTV-linux-x64.tar.gz | Linux x64 |
+            | QuorTV-windows-x64.zip | Windows x64 |
             | tvbox-android-bridge.apk | ReDroid 加固 JAR 中转（可选工具） |
 
             安装说明与常见问题见仓库 README。

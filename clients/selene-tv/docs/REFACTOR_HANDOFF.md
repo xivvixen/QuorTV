@@ -49,7 +49,7 @@
 
 ### 落地设计
 
-新建 `app/src/main/java/org/moontechlab/selenetv/ui/grid/MediaGrid.kt`，`package org.moontechlab.selenetv.ui.grid`，含：
+新建 `app/src/main/java/com/quortv/tv/ui/grid/MediaGrid.kt`，`package com.quortv.tv.ui.grid`，含：
 
 - 常量 `GRID_COLUMNS`/`GRID_CARD_WIDTH`/`GRID_CARD_HEIGHT`/`GRID_ROW_GAP`/`GRID_ROW_HEIGHT`/`GRID_PAGE_LIMIT`/`GRID_RENDER_BUFFER`
 - `@Composable MediaCardSkeleton()`（= 原 `VideoCardSkeleton`）

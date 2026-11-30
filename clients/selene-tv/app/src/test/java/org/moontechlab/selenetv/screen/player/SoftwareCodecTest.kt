@@ -1,4 +1,4 @@
-package org.moontechlab.selenetv.screen.player
+package com.quortv.tv.screen.player
 
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

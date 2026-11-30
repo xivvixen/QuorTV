@@ -1,12 +1,12 @@
-package org.moontechlab.selenetv.screen.detail
+package com.quortv.tv.screen.detail
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
-import org.moontechlab.selenetv.model.BangumiImages
-import org.moontechlab.selenetv.model.BangumiRating
-import org.moontechlab.selenetv.model.DoubanMovieDetails
-import org.moontechlab.selenetv.model.SearchResult
+import com.quortv.tv.model.BangumiImages
+import com.quortv.tv.model.BangumiRating
+import com.quortv.tv.model.DoubanMovieDetails
+import com.quortv.tv.model.SearchResult
 
 class HeroInfoTest {
     @Test
@@ -46,13 +46,13 @@ class HeroInfoTest {
     @Test
     fun `bangumiDetails maps name and score`() {
         val images = BangumiImages(large = "l.jpg", common = "", medium = "", small = "", grid = "")
-        val b = org.moontechlab.selenetv.model.BangumiDetails(
+        val b = com.quortv.tv.model.BangumiDetails(
             id = 9, type = 2, name = "EN Name", nameCn = "中文名", summary = "番剧简介",
             nsfw = false, locked = false, date = "2025-04-01", platform = "TV", images = images,
             infobox = emptyList(), volumes = 0, eps = 12, totalEpisodes = 12,
             rating = BangumiRating(total = 100, count = emptyMap(), score = 7.8),
-            collection = org.moontechlab.selenetv.model.BangumiCollection(),
-            tags = listOf(org.moontechlab.selenetv.model.BangumiTag("奇幻")),
+            collection = com.quortv.tv.model.BangumiCollection(),
+            tags = listOf(com.quortv.tv.model.BangumiTag("奇幻")),
             metaTags = listOf("TV", "原创"), series = false,
         )
         val h = b.toHeroInfo()

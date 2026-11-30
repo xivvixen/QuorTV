@@ -1,4 +1,4 @@
-package org.moontechlab.selenetv.ui
+package com.quortv.tv.ui
 
 import android.view.KeyEvent
 import org.junit.Assert.assertFalse

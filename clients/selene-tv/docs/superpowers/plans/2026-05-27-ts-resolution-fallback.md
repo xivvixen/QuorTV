@@ -12,11 +12,11 @@
 
 ## 文件结构
 
-- 新增 `app/src/main/java/org/moontechlab/selenetv/service/TsResolutionProbe.kt` — 把一段 TS 字节解析成视频宽度(px),非 TS / 失败返回 0。单一职责。
-- 修改 `app/src/main/java/org/moontechlab/selenetv/service/SpeedTestService.kt` — 第一个分片采样时留住字节;`probe()` 在声明宽度为 0 时调用兜底。
+- 新增 `app/src/main/java/com/quortv/tv/service/TsResolutionProbe.kt` — 把一段 TS 字节解析成视频宽度(px),非 TS / 失败返回 0。单一职责。
+- 修改 `app/src/main/java/com/quortv/tv/service/SpeedTestService.kt` — 第一个分片采样时留住字节;`probe()` 在声明宽度为 0 时调用兜底。
 - 修改 `gradle/libs.versions.toml` + `app/build.gradle.kts` — 显式声明 `media3-extractor`(原本经 exoplayer 传递引入,显式声明避免版本漂移)。
-- 新增 `app/src/test/java/org/moontechlab/selenetv/service/TsResolutionProbeGuardTest.kt` — JVM 单测,覆盖同步字节守卫与 chooseWidth 决策。
-- 新增 `app/src/androidTest/java/org/moontechlab/selenetv/service/TsResolutionProbeTest.kt` + `app/src/androidTest/assets/*.ts` — 真实 TS 解析的设备测试。
+- 新增 `app/src/test/java/com/quortv/tv/service/TsResolutionProbeGuardTest.kt` — JVM 单测,覆盖同步字节守卫与 chooseWidth 决策。
+- 新增 `app/src/androidTest/java/com/quortv/tv/service/TsResolutionProbeTest.kt` + `app/src/androidTest/assets/*.ts` — 真实 TS 解析的设备测试。
 
 ---
 
@@ -61,17 +61,17 @@ Co-Authored-By: Claude Opus 4.7 (1M context) <noreply@anthropic.com>"
 ### Task 2: TsResolutionProbe — 同步字节守卫(TDD)+ TsExtractor 解析
 
 **Files:**
-- Create: `app/src/main/java/org/moontechlab/selenetv/service/TsResolutionProbe.kt`
-- Test: `app/src/test/java/org/moontechlab/selenetv/service/TsResolutionProbeGuardTest.kt`
+- Create: `app/src/main/java/com/quortv/tv/service/TsResolutionProbe.kt`
+- Test: `app/src/test/java/com/quortv/tv/service/TsResolutionProbeGuardTest.kt`
 
 JVM 单测只覆盖**纯逻辑**:同步字节守卫,以及 `parseWidth` 对非 TS 字节返回 0(这条路径在触达 `TsExtractor` 之前就返回,故能在普通 JUnit 下运行)。真实 TS 解析在 Task 3 用设备测试验证。
 
 - [ ] **Step 1: 写失败的 JVM 单测**
 
-创建 `app/src/test/java/org/moontechlab/selenetv/service/TsResolutionProbeGuardTest.kt`:
+创建 `app/src/test/java/com/quortv/tv/service/TsResolutionProbeGuardTest.kt`:
 
 ```kotlin
-package org.moontechlab.selenetv.service
+package com.quortv.tv.service
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -114,15 +114,15 @@ class TsResolutionProbeGuardTest {
 
 - [ ] **Step 2: 运行测试,确认编译失败**
 
-Run: `./gradlew :app:testDebugUnitTest --tests "org.moontechlab.selenetv.service.TsResolutionProbeGuardTest"`
+Run: `./gradlew :app:testDebugUnitTest --tests "com.quortv.tv.service.TsResolutionProbeGuardTest"`
 Expected: FAIL — 编译错误,`TsResolutionProbe` 未定义。
 
 - [ ] **Step 3: 实现 TsResolutionProbe.kt**
 
-创建 `app/src/main/java/org/moontechlab/selenetv/service/TsResolutionProbe.kt`:
+创建 `app/src/main/java/com/quortv/tv/service/TsResolutionProbe.kt`:
 
 ```kotlin
-package org.moontechlab.selenetv.service
+package com.quortv.tv.service
 
 import androidx.media3.common.C
 import androidx.media3.common.DataReader
@@ -254,13 +254,13 @@ object TsResolutionProbe {
 
 - [ ] **Step 4: 运行测试,确认通过**
 
-Run: `./gradlew :app:testDebugUnitTest --tests "org.moontechlab.selenetv.service.TsResolutionProbeGuardTest"`
+Run: `./gradlew :app:testDebugUnitTest --tests "com.quortv.tv.service.TsResolutionProbeGuardTest"`
 Expected: PASS(4 个用例)
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/service/TsResolutionProbe.kt app/src/test/java/org/moontechlab/selenetv/service/TsResolutionProbeGuardTest.kt
+git add app/src/main/java/com/quortv/tv/service/TsResolutionProbe.kt app/src/test/java/com/quortv/tv/service/TsResolutionProbeGuardTest.kt
 git commit -m "feat: 新增 TsResolutionProbe,从 TS 字节解析视频宽度
 
 Co-Authored-By: Claude Opus 4.7 (1M context) <noreply@anthropic.com>"
@@ -273,7 +273,7 @@ Co-Authored-By: Claude Opus 4.7 (1M context) <noreply@anthropic.com>"
 **Files:**
 - Create: `app/src/androidTest/assets/h264_720p.ts`
 - Create: `app/src/androidTest/assets/hevc_1080p.ts`
-- Test: `app/src/androidTest/java/org/moontechlab/selenetv/service/TsResolutionProbeTest.kt`
+- Test: `app/src/androidTest/java/com/quortv/tv/service/TsResolutionProbeTest.kt`
 
 > Media3 解析类依赖 Android 运行时(SparseArray 等),无法在普通 JVM 单测下运行,故真实解析用 instrumented 测试,**需要已连接的设备/模拟器**。
 
@@ -291,10 +291,10 @@ Expected: 两个 `.ts` 文件生成。若本机无 ffmpeg / 无 libx265,可改�
 
 - [ ] **Step 2: 写 instrumented 测试**
 
-创建 `app/src/androidTest/java/org/moontechlab/selenetv/service/TsResolutionProbeTest.kt`:
+创建 `app/src/androidTest/java/com/quortv/tv/service/TsResolutionProbeTest.kt`:
 
 ```kotlin
-package org.moontechlab.selenetv.service
+package com.quortv.tv.service
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -327,13 +327,13 @@ class TsResolutionProbeTest {
 
 - [ ] **Step 3: 运行(需连接设备)**
 
-Run: `./gradlew :app:connectedDebugAndroidTest --tests "org.moontechlab.selenetv.service.TsResolutionProbeTest"`
+Run: `./gradlew :app:connectedDebugAndroidTest --tests "com.quortv.tv.service.TsResolutionProbeTest"`
 Expected: PASS(3 个用例);`parsesH264Width`/`parsesHevcWidth` 证明真实 SPS/HEVC-SPS 解析正确。
 
 - [ ] **Step 4: Commit**
 
 ```bash
-git add app/src/androidTest/assets/h264_720p.ts app/src/androidTest/assets/hevc_1080p.ts app/src/androidTest/java/org/moontechlab/selenetv/service/TsResolutionProbeTest.kt
+git add app/src/androidTest/assets/h264_720p.ts app/src/androidTest/assets/hevc_1080p.ts app/src/androidTest/java/com/quortv/tv/service/TsResolutionProbeTest.kt
 git commit -m "test: TsResolutionProbe 真实 H.264/HEVC TS 解析的设备测试
 
 Co-Authored-By: Claude Opus 4.7 (1M context) <noreply@anthropic.com>"
@@ -344,17 +344,17 @@ Co-Authored-By: Claude Opus 4.7 (1M context) <noreply@anthropic.com>"
 ### Task 4: chooseWidth 决策(TDD)
 
 **Files:**
-- Modify: `app/src/main/java/org/moontechlab/selenetv/service/SpeedTestService.kt`
-- Test: `app/src/test/java/org/moontechlab/selenetv/service/SpeedTestChooseWidthTest.kt`
+- Modify: `app/src/main/java/com/quortv/tv/service/SpeedTestService.kt`
+- Test: `app/src/test/java/com/quortv/tv/service/SpeedTestChooseWidthTest.kt`
 
 把「声明宽度优先,否则用注入的探针解析采样字节」的决策抽成纯函数,可在 JVM 下单测(注入假探针,不触达 TsExtractor / 网络)。
 
 - [ ] **Step 1: 写失败的 JVM 单测**
 
-创建 `app/src/test/java/org/moontechlab/selenetv/service/SpeedTestChooseWidthTest.kt`:
+创建 `app/src/test/java/com/quortv/tv/service/SpeedTestChooseWidthTest.kt`:
 
 ```kotlin
-package org.moontechlab.selenetv.service
+package com.quortv.tv.service
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -387,7 +387,7 @@ class SpeedTestChooseWidthTest {
 
 - [ ] **Step 2: 运行测试,确认编译失败**
 
-Run: `./gradlew :app:testDebugUnitTest --tests "org.moontechlab.selenetv.service.SpeedTestChooseWidthTest"`
+Run: `./gradlew :app:testDebugUnitTest --tests "com.quortv.tv.service.SpeedTestChooseWidthTest"`
 Expected: FAIL — `chooseWidth` 未定义。
 
 - [ ] **Step 3: 在 SpeedTestService 加 chooseWidth**
@@ -408,13 +408,13 @@ Expected: FAIL — `chooseWidth` 未定义。
 
 - [ ] **Step 4: 运行测试,确认通过**
 
-Run: `./gradlew :app:testDebugUnitTest --tests "org.moontechlab.selenetv.service.SpeedTestChooseWidthTest"`
+Run: `./gradlew :app:testDebugUnitTest --tests "com.quortv.tv.service.SpeedTestChooseWidthTest"`
 Expected: PASS(3 个用例)
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/service/SpeedTestService.kt app/src/test/java/org/moontechlab/selenetv/service/SpeedTestChooseWidthTest.kt
+git add app/src/main/java/com/quortv/tv/service/SpeedTestService.kt app/src/test/java/com/quortv/tv/service/SpeedTestChooseWidthTest.kt
 git commit -m "feat: SpeedTestService 加 chooseWidth 决策(声明优先,否则探针兜底)
 
 Co-Authored-By: Claude Opus 4.7 (1M context) <noreply@anthropic.com>"
@@ -425,7 +425,7 @@ Co-Authored-By: Claude Opus 4.7 (1M context) <noreply@anthropic.com>"
 ### Task 5: 采样首分片字节并接入 probe()
 
 **Files:**
-- Modify: `app/src/main/java/org/moontechlab/selenetv/service/SpeedTestService.kt:90-217`
+- Modify: `app/src/main/java/com/quortv/tv/service/SpeedTestService.kt:90-217`
 
 让 `sampleSegmentBytes` 在测第一个分片时顺手留住字节;`measureDownloadSpeed` 透出该字节;`probe()` 用 `chooseWidth` 在声明宽度为 0 时兜底。无新增网络请求。
 
@@ -518,7 +518,7 @@ Expected: BUILD SUCCESSFUL,所有既有测试 + 新增 `TsResolutionProbeGuardTe
 - [ ] **Step 5: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/service/SpeedTestService.kt
+git add app/src/main/java/com/quortv/tv/service/SpeedTestService.kt
 git commit -m "feat: 优选测速接入 TS 字节兜底分辨率,复用首分片采样字节
 
 Co-Authored-By: Claude Opus 4.7 (1M context) <noreply@anthropic.com>"
@@ -538,7 +538,7 @@ Expected: BUILD SUCCESSFUL,无新增 lint error。
 - [ ] **Step 2: 安装到设备并启动**
 
 Run: `./gradlew installDebug`
-然后启动 MainActivity(`adb shell am start -n org.moontechlab.selenetv/.MainActivity`)。
+然后启动 MainActivity(`adb shell am start -n com.quortv.tv/.MainActivity`)。
 
 - [ ] **Step 3: 真机验收(交回用户)**
 
@@ -562,8 +562,8 @@ Run: `./gradlew installDebug`
 ### Task 7: HlsDecryptor — EXT-X-KEY 解析 + AES-128-CBC 解密(TDD)
 
 **Files:**
-- Create: `app/src/main/java/org/moontechlab/selenetv/service/HlsDecryptor.kt`
-- Test: `app/src/test/java/org/moontechlab/selenetv/service/HlsDecryptorTest.kt`
+- Create: `app/src/main/java/com/quortv/tv/service/HlsDecryptor.kt`
+- Test: `app/src/test/java/com/quortv/tv/service/HlsDecryptorTest.kt`
 
 纯逻辑(无 Android、无网络),全部 JVM 单测覆盖。`parseKeyTag` 解析 `#EXT-X-KEY` 与
 `#EXT-X-MEDIA-SEQUENCE`;`resolveIv` 派生 IV;`decryptCbc` 做 `AES/CBC/NoPadding` 解密。
@@ -596,7 +596,7 @@ object HlsDecryptor {
 ### Task 8: probe() 兜底分支接入解密
 
 **Files:**
-- Modify: `app/src/main/java/org/moontechlab/selenetv/service/SpeedTestService.kt`
+- Modify: `app/src/main/java/com/quortv/tv/service/SpeedTestService.kt`
 
 - [ ] Step 1:新增 `getBytes(url)` 拉密钥(复用 `execute`/`request`):
 ```kotlin

@@ -13,8 +13,8 @@
 ## 2. 标准部署
 
 ```bash
-git clone https://github.com/xivvixen/LunaTV-Box.git
-cd LunaTV-Box
+git clone https://github.com/xivvixen/QuorTV.git
+cd QuorTV
 cp .env.example .env
 vi .env                      # 必改 ADMIN_PASSWORD
 docker compose up -d --build
@@ -35,7 +35,7 @@ docker compose logs -f
 | `PORT` | 3001 | 运行期 | Web 端口（容器内） |
 | `USERNAME` | admin | 运行期 | owner 用户名 |
 | `PASSWORD` | - | 运行期 | owner 密码；改完重启容器生效 |
-| `NEXT_PUBLIC_SITE_NAME` | LunaTV-Box | **构建期** | 站点名；改了要 `--build` |
+| `NEXT_PUBLIC_SITE_NAME` | QuorTV | **构建期** | 站点名；改了要 `--build` |
 | `NEXT_PUBLIC_STORAGE_TYPE` | sqlite | **构建期** | `sqlite` / `localstorage` |
 | `TVBOX_DATA_DIR` | /data | 运行期 | 数据目录 |
 | `TVBOX_ENGINE_URL` | http://127.0.0.1:3002 | 运行期 | 引擎地址 |
@@ -129,7 +129,7 @@ docker compose up -d --build
 | 现象 | 排查 |
 |---|---|
 | 容器起不来 | `docker compose logs --tail=200`；注意 3001/3002 是否被占用 |
-| 页面打开但接口 502 | 引擎没起来：`docker exec lunatv-box curl -s localhost:3002/health` |
+| 页面打开但接口 502 | 引擎没起来：`docker exec quortv curl -s localhost:3002/health` |
 | 构建卡在 `pnpm install --frozen-lockfile` | `web/pnpm-lock.yaml` 与 `package.json` 不一致；本地 `cd web && pnpm install` 后提交 lockfile |
 | 上传源包失败 | 反代的 `client_max_body_size` 太小 |
 | 搜索很慢/超时 | 源站本身慢；后台停用失效站点，或调低并发 |
@@ -143,7 +143,7 @@ docker compose up -d --build
 
 ```yaml
 services:
-  lunatv-box:
+  quortv:
     user: "1000:1000"
 ```
 

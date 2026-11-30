@@ -13,8 +13,8 @@ export enum UpdateStatus {
 
 // 远程版本检查URL配置
 const VERSION_CHECK_URLS = [
-  'https://raw.githubusercontent.com/xivvixen/LunaTV-Box/main/VERSION',
-  'https://raw.githubusercontent.com/xivvixen/LunaTV-Box/main/web/VERSION.txt',
+  'https://raw.githubusercontent.com/xivvixen/QuorTV/main/VERSION',
+  'https://raw.githubusercontent.com/xivvixen/QuorTV/main/web/VERSION.txt',
 ];
 
 /**

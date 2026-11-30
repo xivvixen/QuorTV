@@ -1,12 +1,12 @@
-package org.moontechlab.selenetv.screen.detail
+package com.quortv.tv.screen.detail
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
-import org.moontechlab.selenetv.model.AggregatedSearchResult
-import org.moontechlab.selenetv.model.DoubanMovieDetails
-import org.moontechlab.selenetv.model.SearchResult
-import org.moontechlab.selenetv.screen.DetailEntry
+import com.quortv.tv.model.AggregatedSearchResult
+import com.quortv.tv.model.DoubanMovieDetails
+import com.quortv.tv.model.SearchResult
+import com.quortv.tv.screen.DetailEntry
 
 class DetailUiStateHeroInfoTest {
     private fun source(id: String, doubanId: Long? = null) = SearchResult(

@@ -1,6 +1,6 @@
-# web —— LunaTV-Box 前端
+# web —— QuorTV 前端
 
-这里是 LunaTV-Box 的 Web 端（Next.js 14 App Router），负责页面、鉴权、管理后台，以及把播放请求转发给源引擎。
+这里是 QuorTV 的 Web 端（Next.js 14 App Router），负责页面、鉴权、管理后台，以及把播放请求转发给源引擎。
 
 - 完整部署与使用说明见仓库根目录的 [README.md](../README.md)
 - 架构与接口见 [docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md)

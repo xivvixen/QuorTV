@@ -3,7 +3,7 @@
  * Android ART JAR 桥接客户端：
  *  - 连接 ReDroid 或 Android AVD 内运行的 tvbox-android-bridge.apk (:9966 / :9978)
  *  - 自动上传带 ARM .so 加固壳（饭太硬 ftyguard / 王二小 wexguard / OK okdexguard 等）或纯 DEX TVBox JAR
- *  - 执行 home / category / detail / search / play 并将响应规整成 LunaTV-Box 引擎格式
+ *  - 执行 home / category / detail / search / play 并将响应规整成 QuorTV 引擎格式
  *  - 把 127.0.0.1:9978/proxy 改写为 /api/tvbox/android-proxy? 供 Web/App 播放
  */
 

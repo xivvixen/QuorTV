@@ -1,4 +1,4 @@
-package org.moontechlab.selene
+package com.quortv.app
 
 import android.app.Notification
 import android.app.NotificationChannel

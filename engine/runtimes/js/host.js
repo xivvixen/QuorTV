@@ -17,7 +17,7 @@ const httpc = require('./http.js');
 const WORKER_FILE = path.join(__dirname, 'worker.js');
 const ACTION_TIMEOUT = Number(process.env.WEBTV_JS_TIMEOUT || 15000);
 const MAX_WORKERS = Number(process.env.WEBTV_JS_MAX_WORKERS || 8);
-const CACHE_DIR = process.env.WEBTV_JS_CACHE || path.join(os.tmpdir(), 'lunatv-box-js-cache');
+const CACHE_DIR = process.env.WEBTV_JS_CACHE || path.join(os.tmpdir(), 'quortv-js-cache');
 
 function log() {
   const args = Array.prototype.slice.call(arguments);

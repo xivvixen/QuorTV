@@ -1,4 +1,4 @@
-package org.moontechlab.selenetv.baselineprofile
+package com.quortv.tv.baselineprofile
 
 import androidx.benchmark.macro.junit4.BaselineProfileRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -24,7 +24,7 @@ class BaselineProfileGenerator {
 
     @Test
     fun generate() = rule.collect(
-        packageName = "org.moontechlab.selenetv",
+        packageName = "com.quortv.tv",
         includeInStartupProfile = true,
     ) {
         // 启动（走 Leanback 启动 Intent）

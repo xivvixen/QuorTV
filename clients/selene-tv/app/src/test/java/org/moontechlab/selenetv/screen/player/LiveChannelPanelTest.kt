@@ -1,9 +1,9 @@
-package org.moontechlab.selenetv.screen.player
+package com.quortv.tv.screen.player
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
-import org.moontechlab.selenetv.model.LiveChannel
-import org.moontechlab.selenetv.model.LiveChannelGroup
+import com.quortv.tv.model.LiveChannel
+import com.quortv.tv.model.LiveChannelGroup
 
 class LiveChannelPanelTest {
 

@@ -1,9 +1,9 @@
-package org.moontechlab.selenetv.data.local
+package com.quortv.tv.data.local
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
-import org.moontechlab.selenetv.model.FavoriteItem
-import org.moontechlab.selenetv.model.PlayRecord
+import com.quortv.tv.model.FavoriteItem
+import com.quortv.tv.model.PlayRecord
 
 class LocalUserDataRepositoryHelpersTest {
     @Test fun upsertSearchHistory_trims_and_deduplicates_keeping_newest_first() {

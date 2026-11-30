@@ -36,7 +36,7 @@ import Network
 
     if let controller = window?.rootViewController as? FlutterViewController {
       let channel = FlutterMethodChannel(
-        name: "org.moontechlab.selene/device_env",
+        name: "com.quortv.app/device_env",
         binaryMessenger: controller.binaryMessenger
       )
       channel.setMethodCallHandler { [weak self] call, result in

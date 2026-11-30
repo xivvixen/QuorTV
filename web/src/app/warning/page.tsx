@@ -1,7 +1,7 @@
 import { Metadata } from 'next';
 
 export const metadata: Metadata = {
-  title: '安全警告 - LunaTV-Box',
+  title: '安全警告 - QuorTV',
   description: '站点安全配置警告',
 };
 

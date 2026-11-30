@@ -37,14 +37,14 @@
 ## Task 1: 模型 SkipSegment / SkipType / TmdbMediaRef
 
 **Files:**
-- Create: `app/src/main/java/org/moontechlab/selenetv/model/SkipSegment.kt`
-- Modify: `app/src/main/java/org/moontechlab/selenetv/model/Tmdb.kt`
+- Create: `app/src/main/java/com/quortv/tv/model/SkipSegment.kt`
+- Modify: `app/src/main/java/com/quortv/tv/model/Tmdb.kt`
 
 - [ ] **Step 1: 创建 SkipSegment 模型**
 
 `model/SkipSegment.kt`：
 ```kotlin
-package org.moontechlab.selenetv.model
+package com.quortv.tv.model
 
 import kotlinx.serialization.Serializable
 
@@ -90,7 +90,7 @@ Expected: BUILD SUCCESSFUL
 - [ ] **Step 4: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/model/SkipSegment.kt app/src/main/java/org/moontechlab/selenetv/model/Tmdb.kt
+git add app/src/main/java/com/quortv/tv/model/SkipSegment.kt app/src/main/java/com/quortv/tv/model/Tmdb.kt
 git commit -m "feat(model): add SkipSegment/SkipType and TmdbMediaRef"
 ```
 
@@ -99,8 +99,8 @@ git commit -m "feat(model): add SkipSegment/SkipType and TmdbMediaRef"
 ## Task 2: TmdbService.parseSeasonNumber（TDD）
 
 **Files:**
-- Modify: `app/src/main/java/org/moontechlab/selenetv/service/TmdbService.kt`
-- Test: `app/src/test/java/org/moontechlab/selenetv/service/TmdbServiceTest.kt`
+- Modify: `app/src/main/java/com/quortv/tv/service/TmdbService.kt`
+- Test: `app/src/test/java/com/quortv/tv/service/TmdbServiceTest.kt`
 
 - [ ] **Step 1: 写失败测试**
 
@@ -126,7 +126,7 @@ fun parseSeasonNumber_defaultsToOne() {
 
 - [ ] **Step 2: 运行测试确认失败**
 
-Run: `./gradlew testDebugUnitTest --tests "org.moontechlab.selenetv.service.TmdbServiceTest"`
+Run: `./gradlew testDebugUnitTest --tests "com.quortv.tv.service.TmdbServiceTest"`
 Expected: 编译失败 / `parseSeasonNumber` 未定义
 
 - [ ] **Step 3: 实现 parseSeasonNumber 及辅助**
@@ -181,13 +181,13 @@ private fun cnNumberToInt(s: String): Int? {
 
 - [ ] **Step 4: 运行测试确认通过**
 
-Run: `./gradlew testDebugUnitTest --tests "org.moontechlab.selenetv.service.TmdbServiceTest"`
+Run: `./gradlew testDebugUnitTest --tests "com.quortv.tv.service.TmdbServiceTest"`
 Expected: PASS
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/service/TmdbService.kt app/src/test/java/org/moontechlab/selenetv/service/TmdbServiceTest.kt
+git add app/src/main/java/com/quortv/tv/service/TmdbService.kt app/src/test/java/com/quortv/tv/service/TmdbServiceTest.kt
 git commit -m "feat(tmdb): parse season number from title suffix"
 ```
 
@@ -196,8 +196,8 @@ git commit -m "feat(tmdb): parse season number from title suffix"
 ## Task 3: TmdbService.parseImdbId + resolveMediaRef
 
 **Files:**
-- Modify: `app/src/main/java/org/moontechlab/selenetv/service/TmdbService.kt`
-- Test: `app/src/test/java/org/moontechlab/selenetv/service/TmdbServiceTest.kt`
+- Modify: `app/src/main/java/com/quortv/tv/service/TmdbService.kt`
+- Test: `app/src/test/java/com/quortv/tv/service/TmdbServiceTest.kt`
 
 - [ ] **Step 1: 写失败测试（parseImdbId）**
 
@@ -218,7 +218,7 @@ fun parseImdbId_nullWhenMissingOrBlank() {
 
 - [ ] **Step 2: 运行测试确认失败**
 
-Run: `./gradlew testDebugUnitTest --tests "org.moontechlab.selenetv.service.TmdbServiceTest"`
+Run: `./gradlew testDebugUnitTest --tests "com.quortv.tv.service.TmdbServiceTest"`
 Expected: 编译失败 / `parseImdbId` 未定义
 
 - [ ] **Step 3: 实现 parseImdbId / fetchImdbId / resolveMediaRef**
@@ -227,7 +227,7 @@ Expected: 编译失败 / `parseImdbId` 未定义
 ```kotlin
 private const val REF_PREFIX = "tmdb_ref"
 ```
-追加方法（注意：顶部需 `import kotlinx.serialization.json.contentOrNull`，已存在；`import org.moontechlab.selenetv.model.TmdbMediaRef`；`import org.moontechlab.selenetv.service.DoubanCacheService` 同包无需 import）：
+追加方法（注意：顶部需 `import kotlinx.serialization.json.contentOrNull`，已存在；`import com.quortv.tv.model.TmdbMediaRef`；`import com.quortv.tv.service.DoubanCacheService` 同包无需 import）：
 ```kotlin
 internal fun parseImdbId(body: String): String? = runCatching {
     json.parseToJsonElement(body).jsonObject["imdb_id"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
@@ -278,13 +278,13 @@ suspend fun resolveMediaRef(
 
 - [ ] **Step 4: 运行测试确认通过 + 编译**
 
-Run: `./gradlew testDebugUnitTest --tests "org.moontechlab.selenetv.service.TmdbServiceTest" && ./gradlew assembleDebug`
+Run: `./gradlew testDebugUnitTest --tests "com.quortv.tv.service.TmdbServiceTest" && ./gradlew assembleDebug`
 Expected: 测试 PASS，BUILD SUCCESSFUL
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/service/TmdbService.kt app/src/test/java/org/moontechlab/selenetv/service/TmdbServiceTest.kt
+git add app/src/main/java/com/quortv/tv/service/TmdbService.kt app/src/test/java/com/quortv/tv/service/TmdbServiceTest.kt
 git commit -m "feat(tmdb): resolveMediaRef (tmdbId+season+imdb) with cache"
 ```
 
@@ -293,18 +293,18 @@ git commit -m "feat(tmdb): resolveMediaRef (tmdbId+season+imdb) with cache"
 ## Task 4: IntroSkipService 解析（parseTidb / parseIntroDb）（TDD）
 
 **Files:**
-- Create: `app/src/main/java/org/moontechlab/selenetv/service/IntroSkipService.kt`
-- Test: `app/src/test/java/org/moontechlab/selenetv/service/IntroSkipServiceTest.kt`
+- Create: `app/src/main/java/com/quortv/tv/service/IntroSkipService.kt`
+- Test: `app/src/test/java/com/quortv/tv/service/IntroSkipServiceTest.kt`
 
 - [ ] **Step 1: 写失败测试（用 live 实测 JSON 作 fixture）**
 
 `service/IntroSkipServiceTest.kt`：
 ```kotlin
-package org.moontechlab.selenetv.service
+package com.quortv.tv.service
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
-import org.moontechlab.selenetv.model.SkipType
+import com.quortv.tv.model.SkipType
 
 class IntroSkipServiceTest {
 
@@ -352,14 +352,14 @@ class IntroSkipServiceTest {
 
 - [ ] **Step 2: 运行测试确认失败**
 
-Run: `./gradlew testDebugUnitTest --tests "org.moontechlab.selenetv.service.IntroSkipServiceTest"`
+Run: `./gradlew testDebugUnitTest --tests "com.quortv.tv.service.IntroSkipServiceTest"`
 Expected: 编译失败 / `IntroSkipService` 未定义
 
 - [ ] **Step 3: 创建 IntroSkipService 与解析方法**
 
 `service/IntroSkipService.kt`：
 ```kotlin
-package org.moontechlab.selenetv.service
+package com.quortv.tv.service
 
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -369,8 +369,8 @@ import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.longOrNull
-import org.moontechlab.selenetv.model.SkipSegment
-import org.moontechlab.selenetv.model.SkipType
+import com.quortv.tv.model.SkipSegment
+import com.quortv.tv.model.SkipType
 
 /**
  * 片头片尾时间戳：TIDB（主）+ IntroDB（补）双源。
@@ -431,13 +431,13 @@ object IntroSkipService {
 
 - [ ] **Step 4: 运行测试确认通过**
 
-Run: `./gradlew testDebugUnitTest --tests "org.moontechlab.selenetv.service.IntroSkipServiceTest"`
+Run: `./gradlew testDebugUnitTest --tests "com.quortv.tv.service.IntroSkipServiceTest"`
 Expected: PASS
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/service/IntroSkipService.kt app/src/test/java/org/moontechlab/selenetv/service/IntroSkipServiceTest.kt
+git add app/src/main/java/com/quortv/tv/service/IntroSkipService.kt app/src/test/java/com/quortv/tv/service/IntroSkipServiceTest.kt
 git commit -m "feat(introskip): parse TIDB and IntroDB responses"
 ```
 
@@ -446,8 +446,8 @@ git commit -m "feat(introskip): parse TIDB and IntroDB responses"
 ## Task 5: mergeSegments + pickActiveSegment（TDD）
 
 **Files:**
-- Modify: `app/src/main/java/org/moontechlab/selenetv/service/IntroSkipService.kt`
-- Test: `app/src/test/java/org/moontechlab/selenetv/service/IntroSkipServiceTest.kt`
+- Modify: `app/src/main/java/com/quortv/tv/service/IntroSkipService.kt`
+- Test: `app/src/test/java/com/quortv/tv/service/IntroSkipServiceTest.kt`
 
 - [ ] **Step 1: 写失败测试**
 
@@ -455,7 +455,7 @@ git commit -m "feat(introskip): parse TIDB and IntroDB responses"
 ```kotlin
 @Test
 fun mergeSegments_fillsMissingTypesGatedByConfidence() {
-    val tidb = listOf(org.moontechlab.selenetv.model.SkipSegment(SkipType.INTRO, 0, 90000))
+    val tidb = listOf(com.quortv.tv.model.SkipSegment(SkipType.INTRO, 0, 90000))
     val cands = listOf(
         IntroSkipService.IntroDbCandidate(SkipType.INTRO, 1, 2, 1.0, 5),   // 重复类型→忽略
         IntroSkipService.IntroDbCandidate(SkipType.OUTRO, 100, 200, 0.6, 1), // conf≥0.5→采纳
@@ -476,8 +476,8 @@ fun mergeSegments_acceptsBySubmissionCount() {
 @Test
 fun pickActiveSegment_matchesPositionAndClampsSentinel() {
     val segs = listOf(
-        org.moontechlab.selenetv.model.SkipSegment(SkipType.INTRO, 1000, 5000),
-        org.moontechlab.selenetv.model.SkipSegment(SkipType.OUTRO, 60000, Long.MAX_VALUE),
+        com.quortv.tv.model.SkipSegment(SkipType.INTRO, 1000, 5000),
+        com.quortv.tv.model.SkipSegment(SkipType.OUTRO, 60000, Long.MAX_VALUE),
     )
     assertEquals(SkipType.INTRO, IntroSkipService.pickActiveSegment(segs, 2000, 90000)?.type)
     assertEquals(null, IntroSkipService.pickActiveSegment(segs, 5000, 90000))        // end 排他
@@ -488,7 +488,7 @@ fun pickActiveSegment_matchesPositionAndClampsSentinel() {
 
 - [ ] **Step 2: 运行测试确认失败**
 
-Run: `./gradlew testDebugUnitTest --tests "org.moontechlab.selenetv.service.IntroSkipServiceTest"`
+Run: `./gradlew testDebugUnitTest --tests "com.quortv.tv.service.IntroSkipServiceTest"`
 Expected: 编译失败 / `mergeSegments` `pickActiveSegment` 未定义
 
 - [ ] **Step 3: 实现 mergeSegments / pickActiveSegment**
@@ -515,13 +515,13 @@ internal fun pickActiveSegment(segments: List<SkipSegment>, positionMs: Long, du
 
 - [ ] **Step 4: 运行测试确认通过**
 
-Run: `./gradlew testDebugUnitTest --tests "org.moontechlab.selenetv.service.IntroSkipServiceTest"`
+Run: `./gradlew testDebugUnitTest --tests "com.quortv.tv.service.IntroSkipServiceTest"`
 Expected: PASS
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/service/IntroSkipService.kt app/src/test/java/org/moontechlab/selenetv/service/IntroSkipServiceTest.kt
+git add app/src/main/java/com/quortv/tv/service/IntroSkipService.kt app/src/test/java/com/quortv/tv/service/IntroSkipServiceTest.kt
 git commit -m "feat(introskip): merge dual-source segments and pick active segment"
 ```
 
@@ -530,7 +530,7 @@ git commit -m "feat(introskip): merge dual-source segments and pick active segme
 ## Task 6: IntroSkipService.fetchSegments（网络 + 缓存）
 
 **Files:**
-- Modify: `app/src/main/java/org/moontechlab/selenetv/service/IntroSkipService.kt`
+- Modify: `app/src/main/java/com/quortv/tv/service/IntroSkipService.kt`
 
 - [ ] **Step 1: 实现 fetchSegments + httpGet**
 
@@ -539,7 +539,7 @@ git commit -m "feat(introskip): merge dual-source segments and pick active segme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
-import org.moontechlab.selenetv.model.TmdbMediaRef
+import com.quortv.tv.model.TmdbMediaRef
 import java.net.HttpURLConnection
 import java.net.URL
 ```
@@ -616,7 +616,7 @@ Expected: 返回含 `intro`/`credits` 的 JSON（非 `media not found`）
 - [ ] **Step 4: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/service/IntroSkipService.kt
+git add app/src/main/java/com/quortv/tv/service/IntroSkipService.kt
 git commit -m "feat(introskip): fetchSegments with dual-source merge and disk cache"
 ```
 
@@ -625,15 +625,15 @@ git commit -m "feat(introskip): fetchSegments with dual-source merge and disk ca
 ## Task 7: PlayerLaunch.tmdbRef + DetailScreen 注入
 
 **Files:**
-- Modify: `app/src/main/java/org/moontechlab/selenetv/screen/player/PlayerLaunch.kt`
-- Modify: `app/src/main/java/org/moontechlab/selenetv/screen/DetailScreen.kt`
+- Modify: `app/src/main/java/com/quortv/tv/screen/player/PlayerLaunch.kt`
+- Modify: `app/src/main/java/com/quortv/tv/screen/DetailScreen.kt`
 
 - [ ] **Step 1: PlayerLaunch 加字段**
 
 `PlayerLaunch.kt`，在 data class 末尾加字段（保持默认值，不破坏其它构造点）：
 ```kotlin
     val durationMs: Long = 45 * 60 * 1000L,
-    val tmdbRef: org.moontechlab.selenetv.model.TmdbMediaRef? = null,
+    val tmdbRef: com.quortv.tv.model.TmdbMediaRef? = null,
 )
 ```
 
@@ -641,7 +641,7 @@ git commit -m "feat(introskip): fetchSegments with dual-source merge and disk ca
 
 在 `DetailScreen.kt` 找到 `DetailUiState`（含 `tmdbArt` 字段的 data class），追加：
 ```kotlin
-    val tmdbRef: org.moontechlab.selenetv.model.TmdbMediaRef? = null,
+    val tmdbRef: com.quortv.tv.model.TmdbMediaRef? = null,
 ```
 在 TMDB 解析 effect（`:294` 起，含 `resolveArt` 那段）内，把 art 解析旁路出 ref：
 ```kotlin
@@ -679,7 +679,7 @@ Expected: BUILD SUCCESSFUL
 - [ ] **Step 5: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/screen/player/PlayerLaunch.kt app/src/main/java/org/moontechlab/selenetv/screen/DetailScreen.kt
+git add app/src/main/java/com/quortv/tv/screen/player/PlayerLaunch.kt app/src/main/java/com/quortv/tv/screen/DetailScreen.kt
 git commit -m "feat(detail): resolve and pass TmdbMediaRef into PlayerLaunch"
 ```
 
@@ -688,7 +688,7 @@ git commit -m "feat(detail): resolve and pass TmdbMediaRef into PlayerLaunch"
 ## Task 8: SpeedPill 加可选 upTarget
 
 **Files:**
-- Modify: `app/src/main/java/org/moontechlab/selenetv/screen/player/PlaybackSpeed.kt`
+- Modify: `app/src/main/java/com/quortv/tv/screen/player/PlaybackSpeed.kt`
 
 - [ ] **Step 1: 加参数并接到 focusProperties.up**
 
@@ -713,7 +713,7 @@ Expected: BUILD SUCCESSFUL（现有调用点未传 `upTarget`，用默认 null�
 - [ ] **Step 3: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/screen/player/PlaybackSpeed.kt
+git add app/src/main/java/com/quortv/tv/screen/player/PlaybackSpeed.kt
 git commit -m "feat(player): SpeedPill optional upTarget for focus stack"
 ```
 
@@ -722,13 +722,13 @@ git commit -m "feat(player): SpeedPill optional upTarget for focus stack"
 ## Task 9: IntroSkipButton 组件
 
 **Files:**
-- Create: `app/src/main/java/org/moontechlab/selenetv/screen/player/IntroSkipOverlay.kt`
+- Create: `app/src/main/java/com/quortv/tv/screen/player/IntroSkipOverlay.kt`
 
 - [ ] **Step 1: 创建组件**
 
 `screen/player/IntroSkipOverlay.kt`：
 ```kotlin
-package org.moontechlab.selenetv.screen.player
+package com.quortv.tv.screen.player
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -817,7 +817,7 @@ Expected: BUILD SUCCESSFUL
 - [ ] **Step 3: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/screen/player/IntroSkipOverlay.kt
+git add app/src/main/java/com/quortv/tv/screen/player/IntroSkipOverlay.kt
 git commit -m "feat(player): IntroSkipButton monochrome focus-invert component"
 ```
 
@@ -826,7 +826,7 @@ git commit -m "feat(player): IntroSkipButton monochrome focus-invert component"
 ## Task 10: PlayerScreen 集成（取数 + 焦点借还 + 渲染 + 按键）
 
 **Files:**
-- Modify: `app/src/main/java/org/moontechlab/selenetv/screen/player/PlayerScreen.kt`
+- Modify: `app/src/main/java/com/quortv/tv/screen/player/PlayerScreen.kt`
 
 - [ ] **Step 1: 加 state、skipFocus、segments、activeSegment**
 
@@ -836,9 +836,9 @@ git commit -m "feat(player): IntroSkipButton monochrome focus-invert component"
 ```
 在 `hasNext`（`:141`）之后加段状态：
 ```kotlin
-    var segments by remember { mutableStateOf<List<org.moontechlab.selenetv.model.SkipSegment>>(emptyList()) }
+    var segments by remember { mutableStateOf<List<com.quortv.tv.model.SkipSegment>>(emptyList()) }
     val activeSegment = remember(segments, positionMs, durationMs) {
-        org.moontechlab.selenetv.service.IntroSkipService.pickActiveSegment(segments, positionMs, durationMs)
+        com.quortv.tv.service.IntroSkipService.pickActiveSegment(segments, positionMs, durationMs)
     }
 ```
 
@@ -851,10 +851,10 @@ git commit -m "feat(player): IntroSkipButton monochrome focus-invert component"
         val ref = launch.tmdbRef
         segments = if (ref == null) emptyList()
         else runCatching {
-            org.moontechlab.selenetv.service.IntroSkipService.fetchSegments(
+            com.quortv.tv.service.IntroSkipService.fetchSegments(
                 ref,
                 currentEpisode + 1,
-                org.moontechlab.selenetv.service.DoubanCacheService.getInstance(context),
+                com.quortv.tv.service.DoubanCacheService.getInstance(context),
             )
         }.getOrDefault(emptyList())
     }
@@ -899,9 +899,9 @@ git commit -m "feat(player): IntroSkipButton monochrome focus-invert component"
             if (activeSegment != null) {
                 val seg = activeSegment
                 val label = when (seg.type) {
-                    org.moontechlab.selenetv.model.SkipType.INTRO -> "跳过片头"
-                    org.moontechlab.selenetv.model.SkipType.RECAP -> "跳过回顾"
-                    org.moontechlab.selenetv.model.SkipType.OUTRO -> if (hasNext) "下一集" else "跳过片尾"
+                    com.quortv.tv.model.SkipType.INTRO -> "跳过片头"
+                    com.quortv.tv.model.SkipType.RECAP -> "跳过回顾"
+                    com.quortv.tv.model.SkipType.OUTRO -> if (hasNext) "下一集" else "跳过片尾"
                 }
                 androidx.compose.foundation.layout.Row(
                     modifier = Modifier.fillMaxWidth().padding(end = 56.dp, bottom = 12.dp),
@@ -913,7 +913,7 @@ git commit -m "feat(player): IntroSkipButton monochrome focus-invert component"
                         speedPillFocus = speedPillFocus,
                         controlsVisible = controlsVisible,
                         onSkip = {
-                            if (seg.type == org.moontechlab.selenetv.model.SkipType.OUTRO && hasNext) {
+                            if (seg.type == com.quortv.tv.model.SkipType.OUTRO && hasNext) {
                                 goNext()
                             } else {
                                 controller.seekTo(minOf(seg.endMs, durationMs))
@@ -939,7 +939,7 @@ Expected: BUILD SUCCESSFUL
 - [ ] **Step 7: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/screen/player/PlayerScreen.kt
+git add app/src/main/java/com/quortv/tv/screen/player/PlayerScreen.kt
 git commit -m "feat(player): wire IntroSkip overlay (fetch, focus, render, keys)"
 ```
 
@@ -949,7 +949,7 @@ git commit -m "feat(player): wire IntroSkip overlay (fetch, focus, render, keys)
 
 **Files:** 无（行为验收）
 
-> 套路见记忆 `tv-emulator-e2e`：AVD `Selene_TV`、`adb=~/Library/Android/sdk/platform-tools/adb`、`am start -n org.moontechlab.selenetv/.MainActivity`、**OK/选择在播放页用 `input keyevent 66`（ENTER），`23`(DPAD_CENTER) 注入收不到**。设置页需已填 TMDB API Key。
+> 套路见记忆 `tv-emulator-e2e`：AVD `Selene_TV`、`adb=~/Library/Android/sdk/platform-tools/adb`、`am start -n com.quortv.tv/.MainActivity`、**OK/选择在播放页用 `input keyevent 66`（ENTER），`23`(DPAD_CENTER) 注入收不到**。设置页需已填 TMDB API Key。
 
 - [ ] **Step 1: 安装运行**
 
@@ -957,7 +957,7 @@ Run:
 ```bash
 ./gradlew assembleDebug
 ~/Library/Android/sdk/platform-tools/adb install -r -d app/build/outputs/apk/debug/app-arm64-v8a-debug.apk
-~/Library/Android/sdk/platform-tools/adb shell am start -n org.moontechlab.selenetv/.MainActivity
+~/Library/Android/sdk/platform-tools/adb shell am start -n com.quortv.tv/.MainActivity
 ```
 
 - [ ] **Step 2: 验收清单（逐项截图确认）**

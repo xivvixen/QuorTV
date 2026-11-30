@@ -24,20 +24,20 @@
     kotlinx.serialization.KSerializer serializer(...);
 }
 
--keep,includedescriptorclasses class org.moontechlab.selenetv.model.**$$serializer { *; }
--keepclassmembers class org.moontechlab.selenetv.model.** {
+-keep,includedescriptorclasses class com.quortv.tv.model.**$$serializer { *; }
+-keepclassmembers class com.quortv.tv.model.** {
     *** Companion;
 }
--keepclasseswithmembers class org.moontechlab.selenetv.model.** {
+-keepclasseswithmembers class com.quortv.tv.model.** {
     kotlinx.serialization.KSerializer serializer(...);
 }
 
 # 弹幕源 DTO（service.danmaku 包内的 @Serializable，JS 桥接反序列化用）
--keep,includedescriptorclasses class org.moontechlab.selenetv.service.danmaku.**$$serializer { *; }
--keepclassmembers class org.moontechlab.selenetv.service.danmaku.** {
+-keep,includedescriptorclasses class com.quortv.tv.service.danmaku.**$$serializer { *; }
+-keepclassmembers class com.quortv.tv.service.danmaku.** {
     *** Companion;
 }
--keepclasseswithmembers class org.moontechlab.selenetv.service.danmaku.** {
+-keepclasseswithmembers class com.quortv.tv.service.danmaku.** {
     kotlinx.serialization.KSerializer serializer(...);
 }
 
@@ -69,4 +69,4 @@
 -keep class org.mozilla.javascript.** { *; }
 -dontwarn org.mozilla.javascript.**
 # 宿主桥接：方法经 Rhino LiveConnect 反射调用，不可混淆/裁剪
--keep class org.moontechlab.selenetv.service.danmaku.DanmakuHostBridge { *; }
+-keep class com.quortv.tv.service.danmaku.DanmakuHostBridge { *; }

@@ -16,7 +16,7 @@ class DeviceEnvService {
   static final DeviceEnvService instance = DeviceEnvService._();
 
   static const MethodChannel _channel =
-      MethodChannel('org.moontechlab.selene/device_env');
+      MethodChannel('com.quortv.app/device_env');
 
   Future<NetworkKind> Function()? testNetworkOverride;
   Future<int> Function()? testFreeBytesOverride;

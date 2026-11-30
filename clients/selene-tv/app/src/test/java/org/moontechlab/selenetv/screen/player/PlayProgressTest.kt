@@ -1,10 +1,10 @@
-package org.moontechlab.selenetv.screen.player
+package com.quortv.tv.screen.player
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.moontechlab.selenetv.model.SearchResult
+import com.quortv.tv.model.SearchResult
 
 class PlayProgressTest {
 

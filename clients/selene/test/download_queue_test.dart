@@ -3,11 +3,11 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:selene/models/video_cache_entry.dart';
-import 'package:selene/services/cache_settings_service.dart';
-import 'package:selene/services/cache_telemetry.dart';
-import 'package:selene/services/device_env_service.dart';
-import 'package:selene/services/video_cache_manager.dart';
+import 'package:quortv/models/video_cache_entry.dart';
+import 'package:quortv/services/cache_settings_service.dart';
+import 'package:quortv/services/cache_telemetry.dart';
+import 'package:quortv/services/device_env_service.dart';
+import 'package:quortv/services/video_cache_manager.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

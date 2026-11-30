@@ -19,38 +19,38 @@
 
 ## 文件结构
 
-- Create `app/src/main/java/org/moontechlab/selenetv/model/UpdateModels.kt` — JSON DTO + `UpdateInfo` 领域模型
-- Create `app/src/main/java/org/moontechlab/selenetv/service/UpdateLogic.kt` — 纯逻辑（版本比较 / ABI 选包 / 判定链）
-- Create `app/src/main/java/org/moontechlab/selenetv/service/UpdateService.kt` — 网络拉取 + 下载
-- Create `app/src/main/java/org/moontechlab/selenetv/util/InstallHelper.kt` — FileProvider 安装
-- Create `app/src/main/java/org/moontechlab/selenetv/screen/UpdateDialog.kt` — 弹窗 UI + `UpdateGate`
+- Create `app/src/main/java/com/quortv/tv/model/UpdateModels.kt` — JSON DTO + `UpdateInfo` 领域模型
+- Create `app/src/main/java/com/quortv/tv/service/UpdateLogic.kt` — 纯逻辑（版本比较 / ABI 选包 / 判定链）
+- Create `app/src/main/java/com/quortv/tv/service/UpdateService.kt` — 网络拉取 + 下载
+- Create `app/src/main/java/com/quortv/tv/util/InstallHelper.kt` — FileProvider 安装
+- Create `app/src/main/java/com/quortv/tv/screen/UpdateDialog.kt` — 弹窗 UI + `UpdateGate`
 - Create `app/src/main/res/xml/file_paths.xml` — FileProvider 路径
-- Create `app/src/test/java/org/moontechlab/selenetv/UpdateLogicTest.kt` — 纯逻辑单测
-- Modify `app/src/main/java/org/moontechlab/selenetv/service/AppDataService.kt` — 新增 2 个 pref
+- Create `app/src/test/java/com/quortv/tv/UpdateLogicTest.kt` — 纯逻辑单测
+- Modify `app/src/main/java/com/quortv/tv/service/AppDataService.kt` — 新增 2 个 pref
 - Modify `app/src/main/AndroidManifest.xml` — 权限 + FileProvider
-- Modify `app/src/main/java/org/moontechlab/selenetv/screen/AppNavHost.kt` — 挂载 `UpdateGate`
-- Modify `app/src/main/java/org/moontechlab/selenetv/screen/tab/SettingsTab.kt` — 手动「检查更新」行
+- Modify `app/src/main/java/com/quortv/tv/screen/AppNavHost.kt` — 挂载 `UpdateGate`
+- Modify `app/src/main/java/com/quortv/tv/screen/tab/SettingsTab.kt` — 手动「检查更新」行
 
 ---
 
 ## Task 1: 数据模型 + JSON 解析
 
 **Files:**
-- Create: `app/src/main/java/org/moontechlab/selenetv/model/UpdateModels.kt`
-- Test: `app/src/test/java/org/moontechlab/selenetv/UpdateLogicTest.kt`
+- Create: `app/src/main/java/com/quortv/tv/model/UpdateModels.kt`
+- Test: `app/src/test/java/com/quortv/tv/UpdateLogicTest.kt`
 
 - [ ] **Step 1: Write the failing test**
 
-创建 `app/src/test/java/org/moontechlab/selenetv/UpdateLogicTest.kt`:
+创建 `app/src/test/java/com/quortv/tv/UpdateLogicTest.kt`:
 
 ```kotlin
-package org.moontechlab.selenetv
+package com.quortv.tv
 
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.decodeFromString
 import org.junit.Assert.assertEquals
 import org.junit.Test
-import org.moontechlab.selenetv.model.GithubRelease
+import com.quortv.tv.model.GithubRelease
 
 class UpdateLogicTest {
 
@@ -84,15 +84,15 @@ class UpdateLogicTest {
 
 - [ ] **Step 2: Run test to verify it fails**
 
-Run: `./gradlew testDebugUnitTest --tests "org.moontechlab.selenetv.UpdateLogicTest.parsesReleaseJson"`
+Run: `./gradlew testDebugUnitTest --tests "com.quortv.tv.UpdateLogicTest.parsesReleaseJson"`
 Expected: 编译失败，`GithubRelease` 未定义。
 
 - [ ] **Step 3: Create the models**
 
-创建 `app/src/main/java/org/moontechlab/selenetv/model/UpdateModels.kt`:
+创建 `app/src/main/java/com/quortv/tv/model/UpdateModels.kt`:
 
 ```kotlin
-package org.moontechlab.selenetv.model
+package com.quortv.tv.model
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -128,13 +128,13 @@ data class UpdateInfo(
 
 - [ ] **Step 4: Run test to verify it passes**
 
-Run: `./gradlew testDebugUnitTest --tests "org.moontechlab.selenetv.UpdateLogicTest.parsesReleaseJson"`
+Run: `./gradlew testDebugUnitTest --tests "com.quortv.tv.UpdateLogicTest.parsesReleaseJson"`
 Expected: PASS
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/model/UpdateModels.kt app/src/test/java/org/moontechlab/selenetv/UpdateLogicTest.kt
+git add app/src/main/java/com/quortv/tv/model/UpdateModels.kt app/src/test/java/com/quortv/tv/UpdateLogicTest.kt
 git commit -m "feat(update): add release DTO + UpdateInfo models with JSON parse test"
 ```
 
@@ -143,8 +143,8 @@ git commit -m "feat(update): add release DTO + UpdateInfo models with JSON parse
 ## Task 2: 版本比较（UpdateLogic.compareVersions）
 
 **Files:**
-- Create: `app/src/main/java/org/moontechlab/selenetv/service/UpdateLogic.kt`
-- Test: `app/src/test/java/org/moontechlab/selenetv/UpdateLogicTest.kt`
+- Create: `app/src/main/java/com/quortv/tv/service/UpdateLogic.kt`
+- Test: `app/src/test/java/com/quortv/tv/UpdateLogicTest.kt`
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -152,7 +152,7 @@ git commit -m "feat(update): add release DTO + UpdateInfo models with JSON parse
 
 ```kotlin
 import org.junit.Assert.assertTrue
-import org.moontechlab.selenetv.service.UpdateLogic
+import com.quortv.tv.service.UpdateLogic
 ```
 
 在类内追加：
@@ -170,19 +170,19 @@ import org.moontechlab.selenetv.service.UpdateLogic
 
 - [ ] **Step 2: Run to verify it fails**
 
-Run: `./gradlew testDebugUnitTest --tests "org.moontechlab.selenetv.UpdateLogicTest.comparesVersionsNumerically"`
+Run: `./gradlew testDebugUnitTest --tests "com.quortv.tv.UpdateLogicTest.comparesVersionsNumerically"`
 Expected: 编译失败，`UpdateLogic` 未定义。
 
 - [ ] **Step 3: Create UpdateLogic with version compare**
 
-创建 `app/src/main/java/org/moontechlab/selenetv/service/UpdateLogic.kt`:
+创建 `app/src/main/java/com/quortv/tv/service/UpdateLogic.kt`:
 
 ```kotlin
-package org.moontechlab.selenetv.service
+package com.quortv.tv.service
 
-import org.moontechlab.selenetv.model.GithubAsset
-import org.moontechlab.selenetv.model.GithubRelease
-import org.moontechlab.selenetv.model.UpdateInfo
+import com.quortv.tv.model.GithubAsset
+import com.quortv.tv.model.GithubRelease
+import com.quortv.tv.model.UpdateInfo
 
 /**
  * 更新相关的纯逻辑：无 Android 依赖，便于单元测试。
@@ -215,13 +215,13 @@ object UpdateLogic {
 
 - [ ] **Step 4: Run to verify it passes**
 
-Run: `./gradlew testDebugUnitTest --tests "org.moontechlab.selenetv.UpdateLogicTest.comparesVersionsNumerically"`
+Run: `./gradlew testDebugUnitTest --tests "com.quortv.tv.UpdateLogicTest.comparesVersionsNumerically"`
 Expected: PASS
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/service/UpdateLogic.kt app/src/test/java/org/moontechlab/selenetv/UpdateLogicTest.kt
+git add app/src/main/java/com/quortv/tv/service/UpdateLogic.kt app/src/test/java/com/quortv/tv/UpdateLogicTest.kt
 git commit -m "feat(update): numeric version comparison"
 ```
 
@@ -230,8 +230,8 @@ git commit -m "feat(update): numeric version comparison"
 ## Task 3: ABI 选包（UpdateLogic.selectAsset）
 
 **Files:**
-- Modify: `app/src/main/java/org/moontechlab/selenetv/service/UpdateLogic.kt`
-- Test: `app/src/test/java/org/moontechlab/selenetv/UpdateLogicTest.kt`
+- Modify: `app/src/main/java/com/quortv/tv/service/UpdateLogic.kt`
+- Test: `app/src/test/java/com/quortv/tv/UpdateLogicTest.kt`
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -240,7 +240,7 @@ git commit -m "feat(update): numeric version comparison"
 ```kotlin
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertNotNull
-import org.moontechlab.selenetv.model.GithubAsset
+import com.quortv.tv.model.GithubAsset
 ```
 
 追加测试：
@@ -272,7 +272,7 @@ import org.moontechlab.selenetv.model.GithubAsset
 
 - [ ] **Step 2: Run to verify it fails**
 
-Run: `./gradlew testDebugUnitTest --tests "org.moontechlab.selenetv.UpdateLogicTest.selectsAssetByDeviceAbiPriority"`
+Run: `./gradlew testDebugUnitTest --tests "com.quortv.tv.UpdateLogicTest.selectsAssetByDeviceAbiPriority"`
 Expected: 编译失败，`selectAsset` 未定义。
 
 - [ ] **Step 3: Add selectAsset to UpdateLogic**
@@ -298,13 +298,13 @@ Expected: 编译失败，`selectAsset` 未定义。
 
 - [ ] **Step 4: Run to verify it passes**
 
-Run: `./gradlew testDebugUnitTest --tests "org.moontechlab.selenetv.UpdateLogicTest.selectsAssetByDeviceAbiPriority"`
+Run: `./gradlew testDebugUnitTest --tests "com.quortv.tv.UpdateLogicTest.selectsAssetByDeviceAbiPriority"`
 Expected: PASS
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/service/UpdateLogic.kt app/src/test/java/org/moontechlab/selenetv/UpdateLogicTest.kt
+git add app/src/main/java/com/quortv/tv/service/UpdateLogic.kt app/src/test/java/com/quortv/tv/UpdateLogicTest.kt
 git commit -m "feat(update): select APK asset by device ABI priority"
 ```
 
@@ -313,8 +313,8 @@ git commit -m "feat(update): select APK asset by device ABI priority"
 ## Task 4: 组合判定 buildUpdateInfo（含 CI 构建中保护）
 
 **Files:**
-- Modify: `app/src/main/java/org/moontechlab/selenetv/service/UpdateLogic.kt`
-- Test: `app/src/test/java/org/moontechlab/selenetv/UpdateLogicTest.kt`
+- Modify: `app/src/main/java/com/quortv/tv/service/UpdateLogic.kt`
+- Test: `app/src/test/java/com/quortv/tv/UpdateLogicTest.kt`
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -345,7 +345,7 @@ git commit -m "feat(update): select APK asset by device ABI priority"
 
 - [ ] **Step 2: Run to verify it fails**
 
-Run: `./gradlew testDebugUnitTest --tests "org.moontechlab.selenetv.UpdateLogicTest.buildsUpdateInfoOnlyWhenNewerAndAssetPresent"`
+Run: `./gradlew testDebugUnitTest --tests "com.quortv.tv.UpdateLogicTest.buildsUpdateInfoOnlyWhenNewerAndAssetPresent"`
 Expected: 编译失败，`buildUpdateInfo` 未定义。
 
 - [ ] **Step 3: Add buildUpdateInfo to UpdateLogic**
@@ -378,13 +378,13 @@ Expected: 编译失败，`buildUpdateInfo` 未定义。
 
 - [ ] **Step 4: Run to verify it passes**
 
-Run: `./gradlew testDebugUnitTest --tests "org.moontechlab.selenetv.UpdateLogicTest.buildsUpdateInfoOnlyWhenNewerAndAssetPresent"`
+Run: `./gradlew testDebugUnitTest --tests "com.quortv.tv.UpdateLogicTest.buildsUpdateInfoOnlyWhenNewerAndAssetPresent"`
 Expected: PASS
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/service/UpdateLogic.kt app/src/test/java/org/moontechlab/selenetv/UpdateLogicTest.kt
+git add app/src/main/java/com/quortv/tv/service/UpdateLogic.kt app/src/test/java/com/quortv/tv/UpdateLogicTest.kt
 git commit -m "feat(update): buildUpdateInfo with CI-building guard"
 ```
 
@@ -393,8 +393,8 @@ git commit -m "feat(update): buildUpdateInfo with CI-building guard"
 ## Task 5: 弹窗判定链 shouldPrompt（skip + 冷却 + 手动绕过）
 
 **Files:**
-- Modify: `app/src/main/java/org/moontechlab/selenetv/service/UpdateLogic.kt`
-- Test: `app/src/test/java/org/moontechlab/selenetv/UpdateLogicTest.kt`
+- Modify: `app/src/main/java/com/quortv/tv/service/UpdateLogic.kt`
+- Test: `app/src/test/java/com/quortv/tv/UpdateLogicTest.kt`
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -432,7 +432,7 @@ git commit -m "feat(update): buildUpdateInfo with CI-building guard"
 
 - [ ] **Step 2: Run to verify it fails**
 
-Run: `./gradlew testDebugUnitTest --tests "org.moontechlab.selenetv.UpdateLogicTest.shouldPromptHonorsSkipAndCooldownExceptManual"`
+Run: `./gradlew testDebugUnitTest --tests "com.quortv.tv.UpdateLogicTest.shouldPromptHonorsSkipAndCooldownExceptManual"`
 Expected: 编译失败，`shouldPrompt` / `COOLDOWN_MILLIS` 未定义。
 
 - [ ] **Step 3: Add shouldPrompt + cooldown constant**
@@ -463,13 +463,13 @@ Expected: 编译失败，`shouldPrompt` / `COOLDOWN_MILLIS` 未定义。
 
 - [ ] **Step 4: Run to verify it passes**
 
-Run: `./gradlew testDebugUnitTest --tests "org.moontechlab.selenetv.UpdateLogicTest"`
+Run: `./gradlew testDebugUnitTest --tests "com.quortv.tv.UpdateLogicTest"`
 Expected: 全部 PASS
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/service/UpdateLogic.kt app/src/test/java/org/moontechlab/selenetv/UpdateLogicTest.kt
+git add app/src/main/java/com/quortv/tv/service/UpdateLogic.kt app/src/test/java/com/quortv/tv/UpdateLogicTest.kt
 git commit -m "feat(update): shouldPrompt judgment chain with 6h cooldown"
 ```
 
@@ -478,7 +478,7 @@ git commit -m "feat(update): shouldPrompt judgment chain with 6h cooldown"
 ## Task 6: AppDataService 新增更新偏好
 
 **Files:**
-- Modify: `app/src/main/java/org/moontechlab/selenetv/service/AppDataService.kt`
+- Modify: `app/src/main/java/com/quortv/tv/service/AppDataService.kt`
 
 - [ ] **Step 1: Add pref keys**
 
@@ -519,7 +519,7 @@ Expected: BUILD SUCCESSFUL
 - [ ] **Step 4: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/service/AppDataService.kt
+git add app/src/main/java/com/quortv/tv/service/AppDataService.kt
 git commit -m "feat(update): persist skippedVersion + postponedUntil prefs"
 ```
 
@@ -528,14 +528,14 @@ git commit -m "feat(update): persist skippedVersion + postponedUntil prefs"
 ## Task 7: UpdateService 网络拉取 + 下载
 
 **Files:**
-- Create: `app/src/main/java/org/moontechlab/selenetv/service/UpdateService.kt`
+- Create: `app/src/main/java/com/quortv/tv/service/UpdateService.kt`
 
 - [ ] **Step 1: Create UpdateService**
 
-创建 `app/src/main/java/org/moontechlab/selenetv/service/UpdateService.kt`:
+创建 `app/src/main/java/com/quortv/tv/service/UpdateService.kt`:
 
 ```kotlin
-package org.moontechlab.selenetv.service
+package com.quortv.tv.service
 
 import android.content.Context
 import android.os.Build
@@ -543,8 +543,8 @@ import android.util.Log
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
 import okhttp3.Request
-import org.moontechlab.selenetv.model.GithubRelease
-import org.moontechlab.selenetv.model.UpdateInfo
+import com.quortv.tv.model.GithubRelease
+import com.quortv.tv.model.UpdateInfo
 import java.io.File
 
 /**
@@ -644,7 +644,7 @@ Expected: BUILD SUCCESSFUL
 - [ ] **Step 3: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/service/UpdateService.kt
+git add app/src/main/java/com/quortv/tv/service/UpdateService.kt
 git commit -m "feat(update): UpdateService fetch latest release + download APK"
 ```
 
@@ -709,14 +709,14 @@ git commit -m "feat(update): add install permission + FileProvider"
 ## Task 9: InstallHelper（FileProvider 安装 + 未知来源引导）
 
 **Files:**
-- Create: `app/src/main/java/org/moontechlab/selenetv/util/InstallHelper.kt`
+- Create: `app/src/main/java/com/quortv/tv/util/InstallHelper.kt`
 
 - [ ] **Step 1: Create InstallHelper**
 
-创建 `app/src/main/java/org/moontechlab/selenetv/util/InstallHelper.kt`:
+创建 `app/src/main/java/com/quortv/tv/util/InstallHelper.kt`:
 
 ```kotlin
-package org.moontechlab.selenetv.util
+package com.quortv.tv.util
 
 import android.content.Context
 import android.content.Intent
@@ -725,7 +725,7 @@ import android.os.Build
 import android.provider.Settings
 import android.util.Log
 import androidx.core.content.FileProvider
-import org.moontechlab.selenetv.ui.MoonToast
+import com.quortv.tv.ui.MoonToast
 import java.io.File
 
 /**
@@ -777,7 +777,7 @@ Expected: BUILD SUCCESSFUL（若报 `androidx.core.content.FileProvider` 未解�
 - [ ] **Step 3: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/util/InstallHelper.kt
+git add app/src/main/java/com/quortv/tv/util/InstallHelper.kt
 git commit -m "feat(update): InstallHelper with FileProvider + unknown-source guide"
 ```
 
@@ -786,14 +786,14 @@ git commit -m "feat(update): InstallHelper with FileProvider + unknown-source gu
 ## Task 10: UpdateDialog 弹窗 UI + UpdateGate
 
 **Files:**
-- Create: `app/src/main/java/org/moontechlab/selenetv/screen/UpdateDialog.kt`
+- Create: `app/src/main/java/com/quortv/tv/screen/UpdateDialog.kt`
 
 - [ ] **Step 1: Create UpdateDialog.kt（含 UpdateGate）**
 
-创建 `app/src/main/java/org/moontechlab/selenetv/screen/UpdateDialog.kt`:
+创建 `app/src/main/java/com/quortv/tv/screen/UpdateDialog.kt`:
 
 ```kotlin
-package org.moontechlab.selenetv.screen
+package com.quortv.tv.screen
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -829,13 +829,13 @@ import androidx.tv.material3.Text
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.moontechlab.selenetv.model.UpdateInfo
-import org.moontechlab.selenetv.service.AppDataService
-import org.moontechlab.selenetv.service.UpdateLogic
-import org.moontechlab.selenetv.service.UpdateService
-import org.moontechlab.selenetv.ui.AnimatedSelectDialog
-import org.moontechlab.selenetv.ui.DialogButton
-import org.moontechlab.selenetv.util.InstallHelper
+import com.quortv.tv.model.UpdateInfo
+import com.quortv.tv.service.AppDataService
+import com.quortv.tv.service.UpdateLogic
+import com.quortv.tv.service.UpdateService
+import com.quortv.tv.ui.AnimatedSelectDialog
+import com.quortv.tv.ui.DialogButton
+import com.quortv.tv.util.InstallHelper
 import java.io.File
 
 private enum class Phase { INFO, DOWNLOADING, DONE, ERROR }
@@ -1048,7 +1048,7 @@ Expected: BUILD SUCCESSFUL
 - [ ] **Step 3: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/screen/UpdateDialog.kt
+git add app/src/main/java/com/quortv/tv/screen/UpdateDialog.kt
 git commit -m "feat(update): UpdateDialog UI (info/download/done/error) + UpdateGate"
 ```
 
@@ -1057,7 +1057,7 @@ git commit -m "feat(update): UpdateDialog UI (info/download/done/error) + Update
 ## Task 11: 在 AppNavHost 挂载 UpdateGate（启动检查）
 
 **Files:**
-- Modify: `app/src/main/java/org/moontechlab/selenetv/screen/AppNavHost.kt`
+- Modify: `app/src/main/java/com/quortv/tv/screen/AppNavHost.kt`
 
 - [ ] **Step 1: Mount UpdateGate**
 
@@ -1068,7 +1068,7 @@ git commit -m "feat(update): UpdateDialog UI (info/download/done/error) + Update
         UpdateGate()
 ```
 
-`UpdateGate` 与 `AppNavHost` 同包（`org.moontechlab.selenetv.screen`），无需额外 import。
+`UpdateGate` 与 `AppNavHost` 同包（`com.quortv.tv.screen`），无需额外 import。
 
 - [ ] **Step 2: Verify build**
 
@@ -1084,7 +1084,7 @@ Run: `./gradlew installDebug`
 - [ ] **Step 4: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/screen/AppNavHost.kt
+git add app/src/main/java/com/quortv/tv/screen/AppNavHost.kt
 git commit -m "feat(update): run startup update check in AppNavHost"
 ```
 
@@ -1093,14 +1093,14 @@ git commit -m "feat(update): run startup update check in AppNavHost"
 ## Task 12: 设置页手动「检查更新」
 
 **Files:**
-- Modify: `app/src/main/java/org/moontechlab/selenetv/screen/tab/SettingsTab.kt`
+- Modify: `app/src/main/java/com/quortv/tv/screen/tab/SettingsTab.kt`
 
 - [ ] **Step 1: Add state + manual-check dialog hosting**
 
 在 `SettingsTab` composable 的状态声明区（其它 `var showXxxDialog by remember { mutableStateOf(false) }` 附近）追加：
 
 ```kotlin
-    var manualUpdateInfo by remember { mutableStateOf<org.moontechlab.selenetv.model.UpdateInfo?>(null) }
+    var manualUpdateInfo by remember { mutableStateOf<com.quortv.tv.model.UpdateInfo?>(null) }
     var showManualUpdateDialog by remember { mutableStateOf(false) }
     var checkingUpdate by remember { mutableStateOf(false) }
 ```
@@ -1145,14 +1145,14 @@ git commit -m "feat(update): run startup update check in AppNavHost"
 
 ```kotlin
     manualUpdateInfo?.let { info ->
-        org.moontechlab.selenetv.screen.UpdateDialog(
+        com.quortv.tv.screen.UpdateDialog(
             info = info,
             visible = showManualUpdateDialog,
             onDismiss = { showManualUpdateDialog = false },
             // 手动检查：用户主动来查，「稍后」「跳过」仍可记录，行为与启动一致
             onPostpone = {
                 AppDataService.setUpdatePostponedUntilSync(
-                    System.currentTimeMillis() + org.moontechlab.selenetv.service.UpdateLogic.COOLDOWN_MILLIS,
+                    System.currentTimeMillis() + com.quortv.tv.service.UpdateLogic.COOLDOWN_MILLIS,
                 )
             },
             onSkip = { AppDataService.setSkippedVersionSync(info.version) },
@@ -1169,8 +1169,8 @@ import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.moontechlab.selenetv.service.UpdateService
-import org.moontechlab.selenetv.ui.MoonToast
+import com.quortv.tv.service.UpdateService
+import com.quortv.tv.ui.MoonToast
 ```
 
 - [ ] **Step 5: Verify build**
@@ -1181,7 +1181,7 @@ Expected: BUILD SUCCESSFUL
 - [ ] **Step 6: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/screen/tab/SettingsTab.kt
+git add app/src/main/java/com/quortv/tv/screen/tab/SettingsTab.kt
 git commit -m "feat(update): manual check-for-update entry in Settings"
 ```
 
@@ -1213,5 +1213,5 @@ Expected: 无新增 error（关注 FileProvider / 权限相关告警）。
 ## 备注
 
 - 自动检查全程静默失败（仅 `Log.w`），不打扰用户；手动检查与下载阶段才有 toast / 错误态。
-- model 类落在 `org.moontechlab.selenetv.model.**`，已被 `proguard-rules.pro` 既有通配覆盖，Release 构建无需额外配置。
+- model 类落在 `com.quortv.tv.model.**`，已被 `proguard-rules.pro` 既有通配覆盖，Release 构建无需额外配置。
 - `UpdateLogic` 是纯逻辑且全部被单测覆盖；`UpdateService`/`InstallHelper`/UI 依赖 Android framework，靠 `compileDebugKotlin` + 设备冒烟验证。

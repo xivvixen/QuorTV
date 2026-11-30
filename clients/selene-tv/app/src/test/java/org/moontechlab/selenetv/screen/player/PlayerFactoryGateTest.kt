@@ -1,8 +1,8 @@
-package org.moontechlab.selenetv.screen.player
+package com.quortv.tv.screen.player
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
-import org.moontechlab.selenetv.service.AppDataService.PlayerType
+import com.quortv.tv.service.AppDataService.PlayerType
 
 class PlayerFactoryGateTest {
     @Test fun mpv_allowedOnApi26AndAbove() {

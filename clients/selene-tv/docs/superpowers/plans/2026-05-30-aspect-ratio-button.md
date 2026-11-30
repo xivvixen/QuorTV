@@ -14,7 +14,7 @@
 
 ## 关键事实（核对真实源码后的修正，以本节为准，不要照搬 spec 细节）
 
-1. **真实包/路径是 `screen/player/`**（包名 `org.moontechlab.selenetv.screen.player`）。`PlaybackSpeed.kt` / `PlayerScreen.kt` / `VideoPlayer.kt` / `PlayerController.kt` / `MpvPlayerController.kt` 全在 `app/src/main/java/org/moontechlab/selenetv/screen/player/` 下。新建的 `AspectRatio.kt` 放同目录、同包（spec 说的 `ui/components/player/` 是错的）。
+1. **真实包/路径是 `screen/player/`**（包名 `com.quortv.tv.screen.player`）。`PlaybackSpeed.kt` / `PlayerScreen.kt` / `VideoPlayer.kt` / `PlayerController.kt` / `MpvPlayerController.kt` 全在 `app/src/main/java/com/quortv/tv/screen/player/` 下。新建的 `AspectRatio.kt` 放同目录、同包（spec 说的 `ui/components/player/` 是错的）。
 2. **`PlaybackSpeed.kt` 用的是 `androidx.tv.material3.Surface` + `ClickableSurfaceDefaults` + `focusProperties { up/down/left/right }`**，导航靠 `FocusRequester`（左右默认 `FocusRequester.Cancel`），**不是** `Box`+`onKeyEvent`+`onNavigate*` lambda。镜像时照搬这套。
 3. **`SpeedPopup` 是真有进出动画的**：独立 `Popup` window + 自定义 `PopupPositionProvider`（定位在胶囊**上方** 8dp、右端对齐胶囊右端）+ `MutableTransitionState`/`AnimatedVisibility`（fade+scale，`TransformOrigin(1f,1f)`）+ 打开时 `LaunchedEffect` 重试 8 次把焦点落到当前项。镜像照搬，**不要**简化。
 4. **胶囊文案配色无染绿**（聚焦 `#0A0A0A`、否则 `White@0.85`）——spec 正确，且 `SpeedPill` KDoc 里「非 1× 染绿」是过时错注。但 **弹窗选中项有个绿点 `#4CAF50`**（`SpeedPopupItem` 的小圆点 background）。镜像 `AspectRatioPopupItem` **保留这个绿点**，与倍速弹窗一致；spec 验收的「无染绿」只针对胶囊本身。
@@ -37,9 +37,9 @@
 | `screen/player/AspectRatio.kt` | Create | 逐行镜像 `PlaybackSpeed.kt`：`AspectOption` / `DefaultAspectOptions` / `aspectLabel` / `AspectRatioPill` / `AspectRatioPopup` / `AspectRatioPopupItem` |
 | `screen/player/PlaybackSpeed.kt` | Modify | `SpeedPill` 加 `leftTarget: FocusRequester? = null` 形参（`left = leftTarget ?: Cancel`），其余不动 |
 | `screen/player/PlayerScreen.kt` | Modify | 会话级状态、`LaunchedEffect` 下发、把胶囊放标题行、横向焦点、自动隐藏/BACK 纳入 `aspectPopupOpen` |
-| `app/src/test/java/org/moontechlab/selenetv/AspectRatioTest.kt` | Create | 纯逻辑单测：`aspectLabel` 文案 + `DefaultAspectOptions` 顺序 |
+| `app/src/test/java/com/quortv/tv/AspectRatioTest.kt` | Create | 纯逻辑单测：`aspectLabel` 文案 + `DefaultAspectOptions` 顺序 |
 
-> 路径前缀：上表 `screen/player/...` 实为 `app/src/main/java/org/moontechlab/selenetv/screen/player/...`。
+> 路径前缀：上表 `screen/player/...` 实为 `app/src/main/java/com/quortv/tv/screen/player/...`。
 
 **范围**：仅点播 `PlayerScreen`；直播页 `LivePlayerScreen` 本次不加按钮（接口属性两后端已实现，将来可直接用）。不做固定比例（16:9/4:3），不做设置项，不写 SharedPreferences。
 
@@ -48,7 +48,7 @@
 ## Task 1: 接口层 — `VideoResizeMode` 枚举 + 接口属性
 
 **Files:**
-- Modify: `app/src/main/java/org/moontechlab/selenetv/screen/player/VideoPlayer.kt`
+- Modify: `app/src/main/java/com/quortv/tv/screen/player/VideoPlayer.kt`
 
 - [ ] **Step 1: 在 `VideoPlayer` 接口里加 `resizeMode`（紧跟 `var speed: Float`）**
 
@@ -85,7 +85,7 @@ Expected: FAIL —— `PlayerController` 与 `MpvPlayerController` 报「is not 
 - [ ] **Step 4: 提交**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/screen/player/VideoPlayer.kt
+git add app/src/main/java/com/quortv/tv/screen/player/VideoPlayer.kt
 git commit -m "feat(player): add VideoResizeMode + resizeMode to VideoPlayer interface"
 ```
 
@@ -94,7 +94,7 @@ git commit -m "feat(player): add VideoResizeMode + resizeMode to VideoPlayer int
 ## Task 2: ExoPlayer 实现 — `PlayerController.resizeMode`
 
 **Files:**
-- Modify: `app/src/main/java/org/moontechlab/selenetv/screen/player/PlayerController.kt`
+- Modify: `app/src/main/java/com/quortv/tv/screen/player/PlayerController.kt`
 
 - [ ] **Step 1: 加 `AspectRatioFrameLayout` 导入**
 
@@ -145,7 +145,7 @@ import androidx.media3.ui.AspectRatioFrameLayout
         AndroidView(
             factory = { ctx ->
                 (android.view.LayoutInflater.from(ctx)
-                    .inflate(org.moontechlab.selenetv.R.layout.player_view_texture, null) as PlayerView)
+                    .inflate(com.quortv.tv.R.layout.player_view_texture, null) as PlayerView)
                     .apply {
                         useController = false
                         player = exo
@@ -166,7 +166,7 @@ import androidx.media3.ui.AspectRatioFrameLayout
         AndroidView(
             factory = { ctx ->
                 (android.view.LayoutInflater.from(ctx)
-                    .inflate(org.moontechlab.selenetv.R.layout.player_view_texture, null) as PlayerView)
+                    .inflate(com.quortv.tv.R.layout.player_view_texture, null) as PlayerView)
                     .apply {
                         useController = false
                         player = exo
@@ -191,7 +191,7 @@ Expected: 仍会因 `MpvPlayerController` 未实现 `resizeMode` 而 FAIL，但�
 - [ ] **Step 5: 提交**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/screen/player/PlayerController.kt
+git add app/src/main/java/com/quortv/tv/screen/player/PlayerController.kt
 git commit -m "feat(player): implement resizeMode on ExoPlayer PlayerController"
 ```
 
@@ -200,7 +200,7 @@ git commit -m "feat(player): implement resizeMode on ExoPlayer PlayerController"
 ## Task 3: MPV 实现 — `MpvPlayerController.resizeMode`
 
 **Files:**
-- Modify: `app/src/main/java/org/moontechlab/selenetv/screen/player/MpvPlayerController.kt`
+- Modify: `app/src/main/java/com/quortv/tv/screen/player/MpvPlayerController.kt`
 
 - [ ] **Step 1: 加 `resizeMode` 属性（镜像 `speed` 的 `if (!released)` 守卫与实例式 API）**
 
@@ -248,7 +248,7 @@ Expected: PASS（BUILD SUCCESSFUL）。接口与两实现齐全。
 - [ ] **Step 3: 提交**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/screen/player/MpvPlayerController.kt
+git add app/src/main/java/com/quortv/tv/screen/player/MpvPlayerController.kt
 git commit -m "feat(player): implement resizeMode on MpvPlayerController (keepaspect/panscan)"
 ```
 
@@ -257,21 +257,21 @@ git commit -m "feat(player): implement resizeMode on MpvPlayerController (keepas
 ## Task 4: UI 组件 — 新建 `AspectRatio.kt`（逐行镜像 `PlaybackSpeed.kt`）+ 单测
 
 **Files:**
-- Create: `app/src/main/java/org/moontechlab/selenetv/screen/player/AspectRatio.kt`
-- Create: `app/src/test/java/org/moontechlab/selenetv/AspectRatioTest.kt`
+- Create: `app/src/main/java/com/quortv/tv/screen/player/AspectRatio.kt`
+- Create: `app/src/test/java/com/quortv/tv/AspectRatioTest.kt`
 
 - [ ] **Step 1: 先写失败单测（纯逻辑：文案 + 选项顺序）**
 
-新建 `app/src/test/java/org/moontechlab/selenetv/AspectRatioTest.kt`：
+新建 `app/src/test/java/com/quortv/tv/AspectRatioTest.kt`：
 
 ```kotlin
-package org.moontechlab.selenetv
+package com.quortv.tv
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
-import org.moontechlab.selenetv.screen.player.DefaultAspectOptions
-import org.moontechlab.selenetv.screen.player.VideoResizeMode
-import org.moontechlab.selenetv.screen.player.aspectLabel
+import com.quortv.tv.screen.player.DefaultAspectOptions
+import com.quortv.tv.screen.player.VideoResizeMode
+import com.quortv.tv.screen.player.aspectLabel
 
 class AspectRatioTest {
 
@@ -294,15 +294,15 @@ class AspectRatioTest {
 
 - [ ] **Step 2: 跑单测确认失败（编译不过：符号还不存在）**
 
-Run: `./gradlew testDebugUnitTest --tests "org.moontechlab.selenetv.AspectRatioTest"`
+Run: `./gradlew testDebugUnitTest --tests "com.quortv.tv.AspectRatioTest"`
 Expected: FAIL —— `unresolved reference: aspectLabel` / `DefaultAspectOptions` / `VideoResizeMode`。（`VideoResizeMode` 已在 Task 1 定义，故主要报 `aspectLabel`/`DefaultAspectOptions`。）
 
 - [ ] **Step 3: 新建 `AspectRatio.kt`（逐行镜像 `PlaybackSpeed.kt`，只改名字/文案/取值）**
 
-新建 `app/src/main/java/org/moontechlab/selenetv/screen/player/AspectRatio.kt`，内容如下。对应关系：`AspectOption`↔`SpeedOption`、`DefaultAspectOptions`↔`DefaultSpeedOptions`、`aspectLabel`↔`speedLabel`、`AspectRatioPill`↔`SpeedPill`（多一个 `rightTarget` 指向倍速胶囊）、`AspectRatioPopup`↔`SpeedPopup`、`AspectRatioPopupItem`↔`SpeedPopupItem`。`VideoResizeMode` 同包无需 import。
+新建 `app/src/main/java/com/quortv/tv/screen/player/AspectRatio.kt`，内容如下。对应关系：`AspectOption`↔`SpeedOption`、`DefaultAspectOptions`↔`DefaultSpeedOptions`、`aspectLabel`↔`speedLabel`、`AspectRatioPill`↔`SpeedPill`（多一个 `rightTarget` 指向倍速胶囊）、`AspectRatioPopup`↔`SpeedPopup`、`AspectRatioPopupItem`↔`SpeedPopupItem`。`VideoResizeMode` 同包无需 import。
 
 ```kotlin
-package org.moontechlab.selenetv.screen.player
+package com.quortv.tv.screen.player
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
@@ -574,7 +574,7 @@ private fun AspectRatioPopupItem(
 
 - [ ] **Step 4: 跑单测确认通过**
 
-Run: `./gradlew testDebugUnitTest --tests "org.moontechlab.selenetv.AspectRatioTest"`
+Run: `./gradlew testDebugUnitTest --tests "com.quortv.tv.AspectRatioTest"`
 Expected: PASS（2 个测试通过）。
 
 - [ ] **Step 5: 编译确认整模块通过**
@@ -585,7 +585,7 @@ Expected: PASS。
 - [ ] **Step 6: 提交**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/screen/player/AspectRatio.kt app/src/test/java/org/moontechlab/selenetv/AspectRatioTest.kt
+git add app/src/main/java/com/quortv/tv/screen/player/AspectRatio.kt app/src/test/java/com/quortv/tv/AspectRatioTest.kt
 git commit -m "feat(player): add AspectRatio pill/popup UI mirroring PlaybackSpeed"
 ```
 
@@ -594,7 +594,7 @@ git commit -m "feat(player): add AspectRatio pill/popup UI mirroring PlaybackSpe
 ## Task 5: `SpeedPill` 加 `leftTarget` 形参（让倍速胶囊左导航能到画面比例胶囊）
 
 **Files:**
-- Modify: `app/src/main/java/org/moontechlab/selenetv/screen/player/PlaybackSpeed.kt`
+- Modify: `app/src/main/java/com/quortv/tv/screen/player/PlaybackSpeed.kt`
 
 - [ ] **Step 1: 给 `SpeedPill` 加 `leftTarget` 形参**
 
@@ -659,7 +659,7 @@ Expected: PASS。
 - [ ] **Step 4: 提交**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/screen/player/PlaybackSpeed.kt
+git add app/src/main/java/com/quortv/tv/screen/player/PlaybackSpeed.kt
 git commit -m "feat(player): add optional leftTarget to SpeedPill for dual-pill nav"
 ```
 
@@ -668,7 +668,7 @@ git commit -m "feat(player): add optional leftTarget to SpeedPill for dual-pill 
 ## Task 6: `PlayerScreen` 接线 — 状态 + 下发 + 自动隐藏/BACK 让位
 
 **Files:**
-- Modify: `app/src/main/java/org/moontechlab/selenetv/screen/player/PlayerScreen.kt`
+- Modify: `app/src/main/java/com/quortv/tv/screen/player/PlayerScreen.kt`
 
 > 本任务只加状态/逻辑、不动标题行布局；编译应通过（新状态/焦点暂未被 UI 用，会有「未使用」警告，Task 7 解决）。行号为参考，**以代码内容定位为准**。`VideoResizeMode` 与 `PlayerScreen` 同包，无需 import。
 
@@ -758,7 +758,7 @@ Expected: PASS（`aspectPillFocus`/`aspectPopupOpen` 未使用警告可忽略，
 - [ ] **Step 6: 提交**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/screen/player/PlayerScreen.kt
+git add app/src/main/java/com/quortv/tv/screen/player/PlayerScreen.kt
 git commit -m "feat(player): wire aspect-ratio session state, controller push, auto-hide & back yield"
 ```
 
@@ -767,7 +767,7 @@ git commit -m "feat(player): wire aspect-ratio session state, controller push, a
 ## Task 7: `PlayerScreen` 布局 — 标题行放胶囊 + 弹窗 + 横向焦点
 
 **Files:**
-- Modify: `app/src/main/java/org/moontechlab/selenetv/screen/player/PlayerScreen.kt`
+- Modify: `app/src/main/java/com/quortv/tv/screen/player/PlayerScreen.kt`
 
 - [ ] **Step 1: 在标题行倍速胶囊左侧插入画面比例胶囊+弹窗，并给倍速胶囊接 `leftTarget`**
 
@@ -889,7 +889,7 @@ Expected: BUILD SUCCESSFUL，产出 `arm64-v8a` / `armeabi-v7a` 两个 APK。
 - [ ] **Step 5: 提交**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/screen/player/PlayerScreen.kt
+git add app/src/main/java/com/quortv/tv/screen/player/PlayerScreen.kt
 git commit -m "feat(player): place aspect-ratio pill + popup in title row with dual-pill focus"
 ```
 

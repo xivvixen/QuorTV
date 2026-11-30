@@ -14,13 +14,13 @@
 
 ## 文件结构
 
-- 新增 `app/src/main/java/org/moontechlab/selenetv/screen/player/PlayProgress.kt` — 纯函数：`buildPlayUrl` / `buildRecord` / `shouldSave`。
-- 新增 `app/src/test/java/org/moontechlab/selenetv/screen/player/PlayProgressTest.kt` — 上面三个函数的单元测试。
-- 新增 `app/src/main/java/org/moontechlab/selenetv/service/MediaHttp.kt` — 信任所有证书的 OkHttp `DataSource.Factory`。
-- 新增 `app/src/main/java/org/moontechlab/selenetv/screen/player/PlayerController.kt` — 封装 ExoPlayer。
-- 新增 `app/src/main/java/org/moontechlab/selenetv/screen/player/PlayProgressReporter.kt` — 节流 + 上报。
+- 新增 `app/src/main/java/com/quortv/tv/screen/player/PlayProgress.kt` — 纯函数：`buildPlayUrl` / `buildRecord` / `shouldSave`。
+- 新增 `app/src/test/java/com/quortv/tv/screen/player/PlayProgressTest.kt` — 上面三个函数的单元测试。
+- 新增 `app/src/main/java/com/quortv/tv/service/MediaHttp.kt` — 信任所有证书的 OkHttp `DataSource.Factory`。
+- 新增 `app/src/main/java/com/quortv/tv/screen/player/PlayerController.kt` — 封装 ExoPlayer。
+- 新增 `app/src/main/java/com/quortv/tv/screen/player/PlayProgressReporter.kt` — 节流 + 上报。
 - 修改 `gradle/libs.versions.toml`、`app/build.gradle.kts` — Media3 依赖。
-- 修改 `app/src/main/java/org/moontechlab/selenetv/screen/player/PlayerScreen.kt` — 接线（Task 6–8）。
+- 修改 `app/src/main/java/com/quortv/tv/screen/player/PlayerScreen.kt` — 接线（Task 6–8）。
 
 ---
 
@@ -77,21 +77,21 @@ git commit -m "build: 引入 Media3 ExoPlayer/HLS/UI/OkHttp 依赖"
 ## Task 2: 纯逻辑 `PlayProgress`（TDD）
 
 **Files:**
-- Create: `app/src/main/java/org/moontechlab/selenetv/screen/player/PlayProgress.kt`
-- Test: `app/src/test/java/org/moontechlab/selenetv/screen/player/PlayProgressTest.kt`
+- Create: `app/src/main/java/com/quortv/tv/screen/player/PlayProgress.kt`
+- Test: `app/src/test/java/com/quortv/tv/screen/player/PlayProgressTest.kt`
 
 - [ ] **Step 1: 写失败测试**
 
-创建 `app/src/test/java/org/moontechlab/selenetv/screen/player/PlayProgressTest.kt`：
+创建 `app/src/test/java/com/quortv/tv/screen/player/PlayProgressTest.kt`：
 
 ```kotlin
-package org.moontechlab.selenetv.screen.player
+package com.quortv.tv.screen.player
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.moontechlab.selenetv.model.SearchResult
+import com.quortv.tv.model.SearchResult
 
 class PlayProgressTest {
 
@@ -164,18 +164,18 @@ class PlayProgressTest {
 
 - [ ] **Step 2: 运行测试确认失败**
 
-Run: `./gradlew testDebugUnitTest --tests "org.moontechlab.selenetv.screen.player.PlayProgressTest"`
+Run: `./gradlew testDebugUnitTest --tests "com.quortv.tv.screen.player.PlayProgressTest"`
 Expected: FAIL（`PlayProgress` 未定义，编译错误）。
 
 - [ ] **Step 3: 实现 `PlayProgress`**
 
-创建 `app/src/main/java/org/moontechlab/selenetv/screen/player/PlayProgress.kt`：
+创建 `app/src/main/java/com/quortv/tv/screen/player/PlayProgress.kt`：
 
 ```kotlin
-package org.moontechlab.selenetv.screen.player
+package com.quortv.tv.screen.player
 
-import org.moontechlab.selenetv.model.PlayRecord
-import org.moontechlab.selenetv.model.SearchResult
+import com.quortv.tv.model.PlayRecord
+import com.quortv.tv.model.SearchResult
 import java.net.URLEncoder
 
 /**
@@ -231,13 +231,13 @@ object PlayProgress {
 
 - [ ] **Step 4: 运行测试确认通过**
 
-Run: `./gradlew testDebugUnitTest --tests "org.moontechlab.selenetv.screen.player.PlayProgressTest"`
+Run: `./gradlew testDebugUnitTest --tests "com.quortv.tv.screen.player.PlayProgressTest"`
 Expected: PASS（8 个测试全过）。
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/screen/player/PlayProgress.kt app/src/test/java/org/moontechlab/selenetv/screen/player/PlayProgressTest.kt
+git add app/src/main/java/com/quortv/tv/screen/player/PlayProgress.kt app/src/test/java/com/quortv/tv/screen/player/PlayProgressTest.kt
 git commit -m "feat(player): 新增 PlayProgress 纯逻辑（URL/记录/保存守卫）+ 单测"
 ```
 
@@ -246,14 +246,14 @@ git commit -m "feat(player): 新增 PlayProgress 纯逻辑（URL/记录/保存�
 ## Task 3: `MediaHttp` 信任所有证书的 DataSource.Factory
 
 **Files:**
-- Create: `app/src/main/java/org/moontechlab/selenetv/service/MediaHttp.kt`
+- Create: `app/src/main/java/com/quortv/tv/service/MediaHttp.kt`
 
 - [ ] **Step 1: 实现 `MediaHttp`**
 
-创建 `app/src/main/java/org/moontechlab/selenetv/service/MediaHttp.kt`。该类复用 `SeleneApplication.createUnsafeOkHttpClient()` 的同款「信任所有证书 + 跳过 hostname 校验」姿态，包成 Media3 的 `OkHttpDataSource.Factory`：
+创建 `app/src/main/java/com/quortv/tv/service/MediaHttp.kt`。该类复用 `SeleneApplication.createUnsafeOkHttpClient()` 的同款「信任所有证书 + 跳过 hostname 校验」姿态，包成 Media3 的 `OkHttpDataSource.Factory`：
 
 ```kotlin
-package org.moontechlab.selenetv.service
+package com.quortv.tv.service
 
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
@@ -305,7 +305,7 @@ Expected: BUILD SUCCESSFUL。
 - [ ] **Step 3: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/service/MediaHttp.kt
+git add app/src/main/java/com/quortv/tv/service/MediaHttp.kt
 git commit -m "feat(player): 新增 MediaHttp 信任所有证书的 OkHttp DataSource 工厂"
 ```
 
@@ -314,14 +314,14 @@ git commit -m "feat(player): 新增 MediaHttp 信任所有证书的 OkHttp DataS
 ## Task 4: `PlayerController` 封装 ExoPlayer
 
 **Files:**
-- Create: `app/src/main/java/org/moontechlab/selenetv/screen/player/PlayerController.kt`
+- Create: `app/src/main/java/com/quortv/tv/screen/player/PlayerController.kt`
 
 - [ ] **Step 1: 实现 `PlayerController`**
 
-创建 `app/src/main/java/org/moontechlab/selenetv/screen/player/PlayerController.kt`：
+创建 `app/src/main/java/com/quortv/tv/screen/player/PlayerController.kt`：
 
 ```kotlin
-package org.moontechlab.selenetv.screen.player
+package com.quortv.tv.screen.player
 
 import android.content.Context
 import androidx.compose.runtime.getValue
@@ -333,7 +333,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
-import org.moontechlab.selenetv.service.MediaHttp
+import com.quortv.tv.service.MediaHttp
 
 /**
  * 封装 ExoPlayer，把播放状态暴露为 Compose State 供 PlayerScreen 驱动现有控制层。
@@ -415,7 +415,7 @@ Expected: BUILD SUCCESSFUL。
 - [ ] **Step 3: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/screen/player/PlayerController.kt
+git add app/src/main/java/com/quortv/tv/screen/player/PlayerController.kt
 git commit -m "feat(player): 新增 PlayerController 封装 ExoPlayer 状态"
 ```
 
@@ -424,21 +424,21 @@ git commit -m "feat(player): 新增 PlayerController 封装 ExoPlayer 状态"
 ## Task 5: `PlayProgressReporter` 节流上报
 
 **Files:**
-- Create: `app/src/main/java/org/moontechlab/selenetv/screen/player/PlayProgressReporter.kt`
+- Create: `app/src/main/java/com/quortv/tv/screen/player/PlayProgressReporter.kt`
 
 - [ ] **Step 1: 实现 `PlayProgressReporter`**
 
-创建 `app/src/main/java/org/moontechlab/selenetv/screen/player/PlayProgressReporter.kt`：
+创建 `app/src/main/java/com/quortv/tv/screen/player/PlayProgressReporter.kt`：
 
 ```kotlin
-package org.moontechlab.selenetv.screen.player
+package com.quortv.tv.screen.player
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import org.moontechlab.selenetv.model.SearchResult
-import org.moontechlab.selenetv.service.ApiService
+import com.quortv.tv.model.SearchResult
+import com.quortv.tv.service.ApiService
 
 /**
  * 播放记录上报：内置节流（见 [PlayProgress.shouldSave]）。
@@ -488,7 +488,7 @@ Expected: BUILD SUCCESSFUL。
 - [ ] **Step 3: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/screen/player/PlayProgressReporter.kt
+git add app/src/main/java/com/quortv/tv/screen/player/PlayProgressReporter.kt
 git commit -m "feat(player): 新增 PlayProgressReporter 节流上报播放记录"
 ```
 
@@ -497,7 +497,7 @@ git commit -m "feat(player): 新增 PlayProgressReporter 节流上报播放记�
 ## Task 6: PlayerScreen 接入真实播放（舞台 + 进度来源）
 
 **Files:**
-- Modify: `app/src/main/java/org/moontechlab/selenetv/screen/player/PlayerScreen.kt`
+- Modify: `app/src/main/java/com/quortv/tv/screen/player/PlayerScreen.kt`
 
 本任务把模拟播放替换为 ExoPlayer，但暂不处理自动下一集 / 错误 / 后台保存（留到 Task 7、8）。
 
@@ -577,7 +577,7 @@ import kotlinx.coroutines.launch
         val src = launch.sources.firstOrNull { sourceKey(it) == currentSourceKey } ?: launch.selectedSource
         val raw = src?.episodes?.getOrNull(index) ?: return
         scope.launch {
-            val proxy = org.moontechlab.selenetv.service.AppDataService.getM3u8ProxyUrl()
+            val proxy = com.quortv.tv.service.AppDataService.getM3u8ProxyUrl()
             controller.load(PlayProgress.buildPlayUrl(raw, proxy), startMs)
         }
     }
@@ -696,7 +696,7 @@ Expected：能看到真实视频播放；进度条随播放前进；左右键可
 - [ ] **Step 8: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/screen/player/PlayerScreen.kt
+git add app/src/main/java/com/quortv/tv/screen/player/PlayerScreen.kt
 git commit -m "feat(player): 接入 ExoPlayer 真实播放，替换模拟舞台与进度，10s 定时保存"
 ```
 
@@ -705,7 +705,7 @@ git commit -m "feat(player): 接入 ExoPlayer 真实播放，替换模拟舞台�
 ## Task 7: 切集 / 切源（带进度续播 + 逐集续看）
 
 **Files:**
-- Modify: `app/src/main/java/org/moontechlab/selenetv/screen/player/PlayerScreen.kt`
+- Modify: `app/src/main/java/com/quortv/tv/screen/player/PlayerScreen.kt`
 
 - [ ] **Step 1: 进入时读取本源各集续看位置**
 
@@ -713,13 +713,13 @@ git commit -m "feat(player): 接入 ExoPlayer 真实播放，替换模拟舞台�
 
 ```kotlin
     // 该 source+id 的播放记录（用于逐集续看：记录的 index 与目标集吻合时恢复其位置）
-    var sourceRecord by remember { mutableStateOf<org.moontechlab.selenetv.model.PlayRecord?>(null) }
+    var sourceRecord by remember { mutableStateOf<com.quortv.tv.model.PlayRecord?>(null) }
     LaunchedEffect(currentSourceKey) {
         val src = launch.sources.firstOrNull { sourceKey(it) == currentSourceKey } ?: launch.selectedSource
         sourceRecord = if (src != null) {
             try {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    org.moontechlab.selenetv.service.ApiService.getPlayRecords()["${src.source}+${src.id}"]
+                    com.quortv.tv.service.ApiService.getPlayRecords()["${src.source}+${src.id}"]
                 }
             } catch (_: Exception) { null }
         } else null
@@ -803,7 +803,7 @@ Expected：
 - [ ] **Step 6: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/screen/player/PlayerScreen.kt
+git add app/src/main/java/com/quortv/tv/screen/player/PlayerScreen.kt
 git commit -m "feat(player): 切集逐集续看 + 切源带进度续播，并在切换时强制保存"
 ```
 
@@ -812,7 +812,7 @@ git commit -m "feat(player): 切集逐集续看 + 切源带进度续播，并在
 ## Task 8: 自动下一集 + 错误换源 + 后台保存
 
 **Files:**
-- Modify: `app/src/main/java/org/moontechlab/selenetv/screen/player/PlayerScreen.kt`
+- Modify: `app/src/main/java/com/quortv/tv/screen/player/PlayerScreen.kt`
 
 - [ ] **Step 1: 新增 import（生命周期 + 错误提示 UI）**
 
@@ -912,7 +912,7 @@ Expected：
 - [ ] **Step 7: Commit**
 
 ```bash
-git add app/src/main/java/org/moontechlab/selenetv/screen/player/PlayerScreen.kt
+git add app/src/main/java/com/quortv/tv/screen/player/PlayerScreen.kt
 git commit -m "feat(player): 自动下一集 + 错误自动换源 + 后台保存/暂停"
 ```
 

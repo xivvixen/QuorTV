@@ -1,4 +1,4 @@
-package org.moontechlab.selenetv.util
+package com.quortv.tv.util
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals

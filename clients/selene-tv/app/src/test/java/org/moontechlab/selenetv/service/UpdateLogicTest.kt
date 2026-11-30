@@ -1,4 +1,4 @@
-package org.moontechlab.selenetv.service
+package com.quortv.tv.service
 
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
@@ -7,9 +7,9 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.moontechlab.selenetv.model.GithubAsset
-import org.moontechlab.selenetv.model.GithubRelease
-import org.moontechlab.selenetv.model.UpdateInfo
+import com.quortv.tv.model.GithubAsset
+import com.quortv.tv.model.GithubRelease
+import com.quortv.tv.model.UpdateInfo
 
 class UpdateLogicTest {
 

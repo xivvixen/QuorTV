@@ -11,6 +11,12 @@ const aliyunEngine = require('../engines/aliyun');
 const PA = require('../lib/panauth');
 const { probeLiveSource } = require('../lib/live-prober');
 const proxyRoutes = require('./proxy');
+const responseCache = require('../lib/response-cache');
+const lineStats = require('../lib/line-stats');
+const { resolveDataDir } = require('../lib/db');
+
+const HOME_TTL_MS = 5 * 60 * 1000;
+const CATEGORY_TTL_MS = 3 * 60 * 1000;
 
 function getSiteOrVirtual(ctx, key) {
   if (key === 'builtin_quark' && PA.getCookie('quark')) {
@@ -66,11 +72,47 @@ function getSiteOrVirtual(ctx, key) {
   throw Object.assign(new Error('未知站点: ' + key), { code: 'NOT_FOUND' });
 }
 
+
+/** 统一给线路记一次健康数据（详情/首页取址耗时即「起播前耗时」） */
+async function timedSite(siteKey, fn) {
+  const started = Date.now();
+  try {
+    const value = await fn();
+    lineStats.record(siteKey, { ok: true, ms: Date.now() - started });
+    return value;
+  } catch (err) {
+    lineStats.record(siteKey, { ok: false });
+    throw err;
+  }
+}
+
+async function linesRank(req, res, ctx) {
+  const site = String(ctx.query.site || '');
+  if (site) {
+    return { site: site, score: Number(lineStats.score(site).toFixed(3)), entry: lineStats.get(site) };
+  }
+  return { lines: lineStats.snapshot() };
+}
+
+async function linesRecord(req, res, ctx) {
+  const body = ctx.body || {};
+  const site = String(body.site || '');
+  if (!site) throw Object.assign(new Error('缺少 site'), { code: 'BAD_REQUEST' });
+  lineStats.record(site, {
+    ok: body.ok === true ? true : body.ok === false ? false : undefined,
+    ms: Number(body.ms) || 0,
+    plays: Number(body.plays) || 0,
+  });
+  return { site: site, score: Number(lineStats.score(site).toFixed(3)) };
+}
+
 async function home(req, res, ctx) {
   const key = String(ctx.query.site || '');
   if (!key) throw Object.assign(new Error('缺少 site 参数'), { code: 'BAD_REQUEST' });
   const site = getSiteOrVirtual(ctx, key);
-  const data = await ctx.spider.home(site);
+  const noCache = ctx.query.nocache === '1' || ctx.query.refresh === '1';
+  if (noCache) responseCache.delPrefix(`home:${site.key}`);
+  const data = await timedSite(site.key, () => responseCache.wrap(`home:${site.key}`, HOME_TTL_MS, () => ctx.spider.home(site)));
   const list = (data && data.list) || [];
   proxyRoutes.recordPosters(list);
   return {
@@ -90,7 +132,14 @@ async function category(req, res, ctx) {
   const tid = String(ctx.query.tid || ctx.query.type_id || '');
   const page = Math.max(1, Number(ctx.query.page) || 1);
   const extend = ctx.query.extend || '';
-  const data = await ctx.spider.category(site, { tid: tid, page: page, extend: extend });
+  const noCache = ctx.query.nocache === '1' || ctx.query.refresh === '1';
+  const cacheKey = `cat:${site.key}:${tid}:${page}:${extend}`;
+  if (noCache) responseCache.delPrefix(`cat:${site.key}:`);
+  const data = await timedSite(site.key, () =>
+    responseCache.wrap(cacheKey, CATEGORY_TTL_MS, () =>
+      ctx.spider.category(site, { tid: tid, page: page, extend: extend })
+    )
+  );
   const list = (data && data.list) || [];
   proxyRoutes.recordPosters(list);
   return {
@@ -106,7 +155,7 @@ async function category(req, res, ctx) {
 }
 
 async function resolveDetailInternal(ctx, site, id) {
-  const data = await ctx.spider.detail(site, id);
+  const data = await timedSite(site.key, () => ctx.spider.detail(site, id));
   const vod = (data && data.vod) || null;
   if (vod && vod.vod_name && vod.vod_pic) {
     proxyRoutes.recordPoster(vod.vod_name, vod.vod_pic);
@@ -405,6 +454,10 @@ async function searchAll(req, res, ctx) {
       const bPan = isPanOnlySite(b) ? (quarkLoggedIn ? 1 : 2) : 0;
       if (aPan !== bPan) return aPan - bPan;
 
+      const aScore = lineStats.score(a.key);
+      const bScore = lineStats.score(b.key);
+      if (Math.abs(aScore - bScore) > 0.02) return bScore - aScore;
+
       const aLat = (a.probe && typeof a.probe.latency_ms === 'number' && a.probe.latency_ms > 0) ? a.probe.latency_ms : 9999;
       const bLat = (b.probe && typeof b.probe.latency_ms === 'number' && b.probe.latency_ms > 0) ? b.probe.latency_ms : 9999;
       return aLat - bLat;
@@ -620,6 +673,9 @@ module.exports = {
   resolveDetailInternal: resolveDetailInternal,
   resolvePlayInternal: resolvePlayInternal,
   mount: function (router) {
+    lineStats.configure(resolveDataDir());
+    router.get('/lines/rank', wrap(linesRank));
+    router.post('/lines/record', wrap(linesRecord));
     router.get('/home', wrap(home));
     router.get('/category', wrap(category));
     router.get('/detail', wrap(detail));

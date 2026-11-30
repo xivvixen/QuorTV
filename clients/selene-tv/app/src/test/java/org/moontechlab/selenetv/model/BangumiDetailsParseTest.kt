@@ -1,4 +1,4 @@
-package org.moontechlab.selenetv.model
+package com.quortv.tv.model
 
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals

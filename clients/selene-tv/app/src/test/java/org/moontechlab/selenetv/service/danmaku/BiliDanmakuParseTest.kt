@@ -1,8 +1,8 @@
-package org.moontechlab.selenetv.service.danmaku
+package com.quortv.tv.service.danmaku
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.moontechlab.selenetv.model.DanmakuComment
+import com.quortv.tv.model.DanmakuComment
 import org.junit.Test
 
 /** B站旧版 XML 弹幕：<d p="time,mode,fontsize,color,ts,pool,senderHash,dmid,...">文本</d>。 */
