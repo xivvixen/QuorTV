@@ -155,7 +155,7 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: "21"
       - name: Log helper
         shell: bash
         run: |
@@ -165,8 +165,12 @@ jobs:
           "$@" 2>&1 | tee "$RUNNER_TEMP/step.log"
           st=${PIPESTATUS[0]}
           if [ "$st" -ne 0 ]; then
-            msg=$(tail -c 3000 "$RUNNER_TEMP/step.log" | sed -e 's/%/%25/g' | tr -d '\r' | awk '{printf "%s%%0A", $0}')
+            # 优先把「What went wrong」段放进 annotation（真因通常在这里，而不是末尾的 daemon 栈）
+            diag=$(awk '/What went wrong/{f=1} f{print} /BUILD FAILED/{if(f)exit}' "$RUNNER_TEMP/step.log" | head -c 2400)
+            [ -z "$diag" ] && diag=$(head -c 2400 "$RUNNER_TEMP/step.log")
+            msg=$(printf '%s\n' "$diag" | sed -e 's/%/%25/g' | tr -d '\r' | awk '{printf "%s%%0A", $0}')
             echo "::error title=step failed::${msg}"
+            tail -c 1200 "$RUNNER_TEMP/step.log" | tr -d '\r'
           fi
           exit $st
           SH

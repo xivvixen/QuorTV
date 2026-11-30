@@ -202,7 +202,7 @@ node scripts/e2e-web.mjs
 | 平台 | 命令 | 产物 |
 |---|---|---|
 | Android 手机 | `cd clients/selene && flutter build apk --release` | `build/app/outputs/flutter-apk/app-release.apk` |
-| Android TV | `cd clients/selene-tv && ./gradlew :app:assembleRelease`（JDK 17，自带 wrapper，AGP 9 需要 Gradle 9） | `app/build/outputs/apk/release/app-arm64-v8a-release.apk`、`app-armeabi-v7a-release.apk` |
+| Android TV | `cd clients/selene-tv && ./gradlew :app:assembleRelease`（**JDK 21**：wrapper 是 Gradle 9.3.1，且 `gradle/gradle-daemon-jvm.properties` 指定 daemon JVM 21；JDK 17 会在配置阶段失败） | `app/build/outputs/apk/release/app-arm64-v8a-release.apk`、`app-armeabi-v7a-release.apk` |
 | iOS（未签名） | `flutter build ios --release --no-codesign` | `build/ios/iphoneos/Runner.app` → 打成 `Payload/Runner.app` 的 ipa |
 | macOS | `flutter build macos --release` | `build/macos/Build/Products/Release/Selene.app` |
 | Linux | `flutter build linux --release` | `build/linux/x64/release/bundle` |
