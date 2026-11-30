@@ -240,12 +240,18 @@ object OfflineCacheManager {
                 throw ce
             } catch (t: Throwable) {
                 Log.w(TAG, "下载失败 " + id + ": " + t.message, t)
-                update(id) {
-                    it.copy(
-                        status = CacheEntry.STATUS_FAILED,
-                        error = t.message?.take(200) ?: "未知错误",
-                        updatedAt = System.currentTimeMillis(),
-                    )
+                val wasAuto = snapshot().firstOrNull { it.id == id }?.auto == true
+                if (wasAuto) {
+                    // 自动预缓存失败不留在列表里，避免用户看到一堆红色失败项
+                    runCatching { delete(id) }
+                } else {
+                    update(id) {
+                        it.copy(
+                            status = CacheEntry.STATUS_FAILED,
+                            error = t.message?.take(200) ?: "未知错误",
+                            updatedAt = System.currentTimeMillis(),
+                        )
+                    }
                 }
             } finally {
                 jobs.remove(id)

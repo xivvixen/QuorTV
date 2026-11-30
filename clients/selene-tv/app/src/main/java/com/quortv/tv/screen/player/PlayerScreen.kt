@@ -291,7 +291,9 @@ fun PlayerScreen(launch: PlayerLaunch, onExit: () -> Unit, modifier: Modifier = 
             com.quortv.tv.service.OfflineCacheManager.localPathOf(it.source, it.id, index)
         }
         if (!cached.isNullOrEmpty()) {
-            controller.load(cached, startMs)
+            // 本地文件必须带 file:// 方案，否则 Media3 报 Malformed URL
+            val localUri = if (cached.startsWith("file://")) cached else "file://" + cached
+            controller.load(localUri, startMs)
             preloadNext(src, index)
             return
         }
