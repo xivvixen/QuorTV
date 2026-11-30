@@ -50,7 +50,7 @@ fun AnimatedTabContent(
     LaunchedEffect(selectedTabId) {
         if (selectedTabId != displayedTabId) {
             // 判断切换方向
-            val tabOrder = listOf("search", "home", "movies", "series", "anime", "show", "live", "downloads", "settings")
+            val tabOrder = listOf("search", "home", "movies", "series", "anime", "show", "live", "library", "downloads", "settings")
             val currentIndex = tabOrder.indexOf(displayedTabId)
             val newIndex = tabOrder.indexOf(selectedTabId)
             val isMovingRight = newIndex > currentIndex

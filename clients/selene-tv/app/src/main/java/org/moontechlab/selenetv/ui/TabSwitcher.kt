@@ -71,6 +71,7 @@ fun TabSwitcher(
             TabItem("anime", "动漫", Icons.Default.Pets),
             TabItem("show", "综艺", Icons.Default.Stars),
             TabItem("live", "直播", Icons.Default.RadioButtonChecked),
+            TabItem("library", "片库", Icons.Default.VideoLibrary),
             TabItem("downloads", "下载", Icons.Default.Download),
             TabItem("settings", "设置", Icons.Default.Settings)
         )

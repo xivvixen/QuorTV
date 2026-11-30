@@ -56,6 +56,9 @@ fun HomeScreen(navController: androidx.navigation.NavController) {
     // 离线缓存条目直接播放（本地文件，走后端播放器）
     var offlinePlay by remember { mutableStateOf<CacheEntry?>(null) }
 
+    // 片库选片后直接播放（TVBox 线路直连地址）
+    var libraryLaunch by remember { mutableStateOf<PlayerLaunch?>(null) }
+
     // 详情关闭后把焦点确定性还原到来源卡片
     val detailReturn = remember { DetailReturnFocusState() }
 
@@ -92,6 +95,7 @@ fun HomeScreen(navController: androidx.navigation.NavController) {
     val animeCategoryFocusRequester = remember { FocusRequester() }
     val showCategoryFocusRequester = remember { FocusRequester() }
     val liveFocusRequester = remember { FocusRequester() }
+    val libraryFocusRequester = remember { FocusRequester() }
     val downloadsFocusRequester = remember { FocusRequester() }
     val settingsFocusRequester = remember { FocusRequester() }
     
@@ -237,6 +241,7 @@ fun HomeScreen(navController: androidx.navigation.NavController) {
                             "anime" -> animeCategoryFocusRequester.requestFocus()
                             "show" -> showCategoryFocusRequester.requestFocus()
                             "live" -> liveFocusRequester.requestFocus()
+                            "library" -> libraryFocusRequester.requestFocus()
                             "downloads" -> downloadsFocusRequester.requestFocus()
                             "settings" -> settingsFocusRequester.requestFocus()
                         }
@@ -296,6 +301,11 @@ fun HomeScreen(navController: androidx.navigation.NavController) {
                     scrollState = scrollState,
                     onChannelClick = { liveLaunch = it },
                 )
+                "library" -> LibraryTab(
+                    focusRequester = libraryFocusRequester,
+                    scrollState = scrollState,
+                    onPlay = { libraryLaunch = it },
+                )
                 "downloads" -> DownloadsTab(
                     focusRequester = downloadsFocusRequester,
                     scrollState = scrollState,
@@ -352,6 +362,20 @@ fun HomeScreen(navController: androidx.navigation.NavController) {
         ) {
             retainedLiveLaunch.value?.let { launch ->
                 LivePlayerScreen(launch = launch, onExit = { liveLaunch = null })
+            }
+        }
+
+        // 片库播放：与离线缓存播放同样用 Dialog 建独立焦点域
+        libraryLaunch?.let { launch ->
+            androidx.compose.ui.window.Dialog(
+                onDismissRequest = { libraryLaunch = null },
+                properties = androidx.compose.ui.window.DialogProperties(
+                    usePlatformDefaultWidth = false,
+                    dismissOnBackPress = false,
+                    dismissOnClickOutside = false,
+                ),
+            ) {
+                PlayerScreen(launch = launch, onExit = { libraryLaunch = null })
             }
         }
 

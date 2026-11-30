@@ -7,6 +7,7 @@
 # ---- 运行数据：绝对不要提交 ----
 /data/
 /dist/
+/dist.backup-*/
 /references/
 .artifacts/
 

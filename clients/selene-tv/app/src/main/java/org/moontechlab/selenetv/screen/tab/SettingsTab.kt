@@ -1550,7 +1550,7 @@ private fun VersionColophon(
                     .background(Color(0xFF4CAF50))
             )
             Text(
-                text = "SELENE TV",
+                text = "LunaTV-Box",
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Medium,
                 letterSpacing = 2.sp,

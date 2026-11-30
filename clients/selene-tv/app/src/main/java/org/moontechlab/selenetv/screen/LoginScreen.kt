@@ -26,6 +26,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -484,6 +485,29 @@ private fun LoginTextField(
             modifier = Modifier
                 .fillMaxWidth()
                 .focusRequester(focusRequester)
+                // 遥控器上下键直接切焦点：部分电视（TCL/雷鸟）在输入法激活时
+                // 方向键不会触发布局的焦点遍历，这里在预览阶段显式接管。
+                .onPreviewKeyEvent { event ->
+                    if (event.type != KeyEventType.KeyDown) {
+                        false
+                    } else {
+                        when (event.key) {
+                            Key.DirectionDown -> {
+                                downFocusRequester?.let {
+                                    try { it.requestFocus() } catch (_: Exception) {}
+                                }
+                                true
+                            }
+                            Key.DirectionUp -> {
+                                upFocusRequester?.let {
+                                    try { it.requestFocus() } catch (_: Exception) {}
+                                }
+                                true
+                            }
+                            else -> false
+                        }
+                    }
+                }
                 .focusProperties {
                     // 指定上下导航的目标
                     if (upFocusRequester != null) up = upFocusRequester
@@ -739,7 +763,7 @@ private fun VersionColophon(
                 onActivate = onSecretActivate
             )
             Text(
-                text = "SELENE TV",
+                text = "LunaTV-Box",
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Medium,
                 letterSpacing = 2.sp,
