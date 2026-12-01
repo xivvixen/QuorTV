@@ -410,6 +410,10 @@ fun DetailScreen(entry: DetailEntry, onBack: () -> Unit, onGoToSearch: (String) 
                 val settled = acc.filterValues { it.state != SpeedTestState.TESTING }
                 state = state.copy(speedResults = HashMap(settled), speedTesting = false)
                 throw e
+            } catch (_: Throwable) {
+                // 极端情况下测速仍可能抛错：收敛成「已出结果」而不是崩掉详情页
+                val settled = acc.filterValues { it.state != SpeedTestState.TESTING }
+                state = state.copy(speedResults = HashMap(settled), speedTesting = false)
             }
         }
     }

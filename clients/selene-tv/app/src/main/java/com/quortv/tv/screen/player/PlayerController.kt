@@ -70,6 +70,7 @@ class PlayerController(
     override var isBuffering by mutableStateOf(false); private set
     override var error by mutableStateOf<String?>(null); private set
     override var hasStarted by mutableStateOf(false); private set
+    override var droppedFrames by mutableLongStateOf(0L); private set
     override var onEnded: () -> Unit = {}
     override var speed: Float = 1f
         set(value) {
@@ -101,12 +102,27 @@ class PlayerController(
         override fun onPlayerError(e: PlaybackException) { error = e.errorCodeName }
     }
 
-    init { exo.addListener(listener) }
+    // 丢帧统计：硬解吃不消（码率/编码规格超出 SoC）时这个数会持续飙升，宿主据此换源
+    private val analytics = object : androidx.media3.exoplayer.analytics.AnalyticsListener {
+        override fun onDroppedVideoFrames(
+            eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime,
+            dropped: Int,
+            elapsedMs: Long,
+        ) {
+            droppedFrames += dropped
+        }
+    }
+
+    init {
+        exo.addListener(listener)
+        exo.addAnalyticsListener(analytics)
+    }
 
     @MainThread
     override fun load(url: String, startMs: Long, playWhenReady: Boolean) {
         error = null
         hasStarted = false
+        droppedFrames = 0L
         exo.setMediaItem(MediaItem.fromUri(url))
         exo.prepare()
         if (startMs > 0) exo.seekTo(startMs)
@@ -137,6 +153,7 @@ class PlayerController(
     @MainThread
     override fun release() {
         exo.removeListener(listener)
+        exo.removeAnalyticsListener(analytics)
         exo.release()
     }
 

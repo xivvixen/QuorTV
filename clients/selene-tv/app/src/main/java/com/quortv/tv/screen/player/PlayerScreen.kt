@@ -45,6 +45,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.onSubscription
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
@@ -130,6 +132,11 @@ fun PlayerScreen(launch: PlayerLaunch, onExit: () -> Unit, modifier: Modifier = 
     var speedTesting by remember { mutableStateOf(false) }
     var speedResults by remember { mutableStateOf<Map<String, com.quortv.tv.model.SourceSpeed>>(emptyMap()) }
     var speedTestJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    // 自动换源：默认源播不出来（播放错误 / 缓冲超时）时自动切到下一个可用源。
+    // triedSourceKeys 记录本集已经试过的源（含初始源），autoSwitchCount 限制最多自动切几次，
+    // 避免一串坏源之间来回跳；换集/手选源会重置。
+    var triedSourceKeys by remember(currentEpisode) { mutableStateOf(setOf(launch.selectedSourceKey)) }
+    var autoSwitchCount by remember(currentEpisode) { mutableIntStateOf(0) }
     // 播放倍速 + 唤出弹窗状态。speed 变化 → 推到 controller（ExoPlayer/MPV 各自原生 API）。
     var playbackSpeed by remember { androidx.compose.runtime.mutableFloatStateOf(1f) }
     var speedPopupOpen by remember { mutableStateOf(false) }
@@ -143,7 +150,7 @@ fun PlayerScreen(launch: PlayerLaunch, onExit: () -> Unit, modifier: Modifier = 
     val isPlaying = controller.isPlaying
     val positionMs = controller.positionMs
     val durationMs = if (controller.durationMs > 0) controller.durationMs else launch.durationMs
-    val currentSource = launch.sources.firstOrNull { sourceKey(it) == currentSourceKey } ?: launch.selectedSource
+    val currentSource = sources.firstOrNull { sourceKey(it) == currentSourceKey } ?: launch.selectedSource
     val episodes = currentSource?.episodes ?: emptyList()
     val episodesTitles = currentSource?.episodesTitles
     val epCount = episodes.size.coerceAtLeast(1)
@@ -201,7 +208,7 @@ fun PlayerScreen(launch: PlayerLaunch, onExit: () -> Unit, modifier: Modifier = 
     // 统一保存入口：仅在本源成功起播过（hasStarted）时才落记录——死链/未起播不存。
     fun saveProgress(force: Boolean) {
         if (!controller.hasStarted) return
-        val src = launch.sources.firstOrNull { sourceKey(it) == currentSourceKey } ?: launch.selectedSource
+        val src = sources.firstOrNull { sourceKey(it) == currentSourceKey } ?: launch.selectedSource
         val dur = if (controller.durationMs > 0) controller.durationMs else launch.durationMs
         src?.let { reporter.save(it, launch.title, currentEpisode, controller.positionMs, dur, force = force) }
     }
@@ -248,6 +255,10 @@ fun PlayerScreen(launch: PlayerLaunch, onExit: () -> Unit, modifier: Modifier = 
                 speedResults = HashMap(acc.filterValues { it.state != com.quortv.tv.model.SpeedTestState.TESTING })
                 speedTesting = false
                 throw e
+            } catch (_: Throwable) {
+                // 极端情况下测速仍可能抛错：收敛成「已出结果」而不是崩掉播放页
+                speedResults = HashMap(acc.filterValues { it.state != com.quortv.tv.model.SpeedTestState.TESTING })
+                speedTesting = false
             }
         }
     }
@@ -256,7 +267,7 @@ fun PlayerScreen(launch: PlayerLaunch, onExit: () -> Unit, modifier: Modifier = 
     // 该 source+id 的播放记录（用于逐集续看：记录的 index 与目标集吻合时恢复其位置）
     var sourceRecord by remember { mutableStateOf<com.quortv.tv.model.PlayRecord?>(null) }
     LaunchedEffect(currentSourceKey) {
-        val src = launch.sources.firstOrNull { sourceKey(it) == currentSourceKey } ?: launch.selectedSource
+        val src = sources.firstOrNull { sourceKey(it) == currentSourceKey } ?: launch.selectedSource
         sourceRecord = if (src != null) {
             try {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -284,7 +295,7 @@ fun PlayerScreen(launch: PlayerLaunch, onExit: () -> Unit, modifier: Modifier = 
 
     // 载入指定集；startMs 为续播位置（切集默认 0，进入时用 launch.startPositionMs）
     fun playEpisode(index: Int, startMs: Long) {
-        val src = launch.sources.firstOrNull { sourceKey(it) == currentSourceKey } ?: launch.selectedSource
+        val src = sources.firstOrNull { sourceKey(it) == currentSourceKey } ?: launch.selectedSource
         val raw = src?.episodes?.getOrNull(index) ?: return
         // 已离线缓存完成 → 直接放本地文件，免流量、免源站不稳
         val cached = src?.let {
@@ -306,6 +317,40 @@ fun PlayerScreen(launch: PlayerLaunch, onExit: () -> Unit, modifier: Modifier = 
         }
     }
 
+    /**
+     * 自动换源：当前源播放出错或缓冲超时时，从「本集还没试过的源」里挑一个切过去（不用手点换源）。
+     * 有测速结果时按分数从高到低挑，没测过则沿用线路原始顺序；最多自动切 4 次，避免在坏源之间来回跳。
+     * 返回 true 表示已经切换并开始播放。
+     */
+    fun autoSwitchNext(reason: String): Boolean {
+        if (autoSwitchCount >= 4) return false
+        val snap = speedResults
+        val maxSpeed = com.quortv.tv.service.SpeedTestService.maxSpeed(snap.values)
+        val next = sources
+            .filter { src ->
+                val k = sourceKey(src)
+                k !in triedSourceKeys && k != currentSourceKey && src.episodes.isNotEmpty()
+            }
+            .sortedByDescending {
+                com.quortv.tv.service.SpeedTestService.rank(snap[sourceKey(it)], maxSpeed)
+            }
+            .firstOrNull() ?: return false
+
+        val newKey = sourceKey(next)
+        // 带进度续播：新源集数够就保持集号与位置，否则回到第 1 集 0 秒
+        val carriedMs = controller.positionMs
+        val newEpisode = currentEpisode.coerceIn(0, next.episodes.lastIndex.coerceAtLeast(0))
+        val startMs = if (newEpisode == currentEpisode) carriedMs else 0L
+        triedSourceKeys = triedSourceKeys + newKey
+        autoSwitchCount += 1
+        reporter.resetThrottle()
+        currentSourceKey = newKey
+        currentEpisode = newEpisode
+        com.quortv.tv.ui.MoonToast.show("已自动切换至「" + next.sourceName + "」（" + reason + "）")
+        playEpisode(newEpisode, startMs)
+        return true
+    }
+
     fun goNext() {
         if (hasNext) {
             saveProgress(force = true)
@@ -315,6 +360,67 @@ fun PlayerScreen(launch: PlayerLaunch, onExit: () -> Unit, modifier: Modifier = 
             playEpisode(currentEpisode, 0)
             wake()
         }
+    }
+
+    // 画面卡顿兜底：4 秒内丢帧过多说明当前源这套编码/码率硬解吃不消，自动换一个源试试（每集只做一次）
+    var stutterSwitched by remember(currentEpisode) { mutableStateOf(false) }
+    LaunchedEffect(currentSourceKey, currentEpisode) {
+        var last = controller.droppedFrames
+        while (true) {
+            kotlinx.coroutines.delay(4_000)
+            val now = controller.droppedFrames
+            val delta = now - last
+            last = now
+            if (!stutterSwitched && delta >= 60 && controller.hasStarted && controller.error == null) {
+                stutterSwitched = true
+                if (!autoSwitchNext("当前源画面卡顿")) {
+                    com.quortv.tv.ui.MoonToast.show("画面卡顿：可在换源里挑低画质线路")
+                }
+                break
+            }
+        }
+    }
+
+    // 单源进入（片库某条线路 / 收藏记录）时换源面板只剩一个源、测速也没东西可测：
+    // 后台按标题做一次聚合搜索，把同名影片的其它线路补进 sources，换源与测速随即可用。
+    LaunchedEffect(launch.title) {
+        if (sources.size > 1) return@LaunchedEffect
+        val title = launch.title.trim()
+        if (title.isEmpty()) return@LaunchedEffect
+        val seen = sources.map { sourceKey(it) }.toMutableSet()
+        runCatching {
+            com.quortv.tv.service.SearchService.eventFlow
+                .onSubscription {
+                    scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                        com.quortv.tv.service.SearchService.startSearch(title)
+                    }
+                }
+                .collect { event ->
+                    if (event is com.quortv.tv.service.SearchEvent.Results) {
+                        val extra = event.results.filter { r ->
+                            r.episodes.isNotEmpty() &&
+                                com.quortv.tv.model.titlesMatch(r.title, title) &&
+                                !com.quortv.tv.service.ContentFilterService.shouldFilter(r.typeName) &&
+                                sourceKey(r) !in seen
+                        }
+                        if (extra.isNotEmpty()) {
+                            extra.forEach { seen += sourceKey(it) }
+                            sources = sources + extra
+                        }
+                    }
+                }
+        }
+    }
+    // 后台搜索把源补进来之后，如果此刻已经是错误态（之前因为只有一个源没能换），再试一次
+    LaunchedEffect(sources.size) {
+        if (sources.size > 1 && autoSwitchCount == 0 && controller.error != null) {
+            kotlinx.coroutines.delay(300)
+            autoSwitchNext("此源播放失败")
+        }
+    }
+
+    DisposableEffect(launch.title) {
+        onDispose { com.quortv.tv.service.SearchService.stopSearch() }
     }
 
     val scrubberFocus = remember { FocusRequester() }
@@ -462,12 +568,32 @@ fun PlayerScreen(launch: PlayerLaunch, onExit: () -> Unit, modifier: Modifier = 
         onDispose { controller.onEnded = {} }
     }
 
-    // 播放出错：唤出换源面板让用户改选其他源
+    // 播放出错：先自动换源（用户不用手点换源），全试过才唤出面板
     LaunchedEffect(controller.error) {
-        if (controller.error != null) {
+        val err = controller.error ?: return@LaunchedEffect
+        if (err.isEmpty()) return@LaunchedEffect
+        kotlinx.coroutines.delay(600)
+        // 单源进入时后台聚合搜索可能还在补其它线路：等它补到 2 个源再判定，避免「只剩一个源」直接放弃
+        var waited = 0
+        while (sources.size <= 1 && waited < 20_000) {
+            kotlinx.coroutines.delay(1_000)
+            waited += 1_000
+        }
+        if (!autoSwitchNext("此源播放失败")) {
             controlsVisible = true
             panelTab = PanelTab.Sources
             panelOpen = true
+            com.quortv.tv.ui.MoonToast.show("已试过 " + autoSwitchCount + " 个源，请手动换源")
+        }
+    }
+
+    // 缓冲超时兜底：源卡住但不报错（一直转圈不起播）也会自动换源
+    LaunchedEffect(currentSourceKey, currentEpisode, controller.isBuffering, controller.hasStarted) {
+        if (controller.isBuffering && !controller.hasStarted) {
+            kotlinx.coroutines.delay(12_000)
+            if (controller.isBuffering && !controller.hasStarted && controller.error == null) {
+                autoSwitchNext("此源加载超时")
+            }
         }
     }
 
@@ -1023,7 +1149,10 @@ fun PlayerScreen(launch: PlayerLaunch, onExit: () -> Unit, modifier: Modifier = 
                     },
                     onPickSource = { key ->
                         if (key != currentSourceKey) {
-                            val oldSrc = launch.sources.firstOrNull { sourceKey(it) == currentSourceKey } ?: launch.selectedSource
+                            // 手选视为用户决定：记录该源已试，并重置自动换源次数
+                            triedSourceKeys = triedSourceKeys + key
+                            autoSwitchCount = 0
+                            val oldSrc = sources.firstOrNull { sourceKey(it) == currentSourceKey } ?: launch.selectedSource
                             // 与 mobile 一致：切源删除旧源记录，避免同一内容残留多条续看（进度带到新源继续）
                             oldSrc?.let { old ->
                                 scope.launch {
@@ -1036,7 +1165,7 @@ fun PlayerScreen(launch: PlayerLaunch, onExit: () -> Unit, modifier: Modifier = 
                             }
                             reporter.resetThrottle()
                             val carriedMs = controller.positionMs
-                            val newSrc = launch.sources.firstOrNull { sourceKey(it) == key }
+                            val newSrc = sources.firstOrNull { sourceKey(it) == key }
                             // 带进度续播：新源集数足够则保持集号与位置，否则回落到第 1 集 0 秒
                             val newEpisode = currentEpisode.coerceIn(0, (newSrc?.episodes?.lastIndex ?: 0).coerceAtLeast(0))
                             val startMs = if (newEpisode == currentEpisode) carriedMs else 0L

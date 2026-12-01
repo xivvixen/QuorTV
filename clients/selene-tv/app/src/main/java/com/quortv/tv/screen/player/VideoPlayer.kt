@@ -17,6 +17,8 @@ interface VideoPlayer {
     val hasStarted: Boolean
     /** 抽象错误：null=无错；非 null=有错（字符串仅用于展示/日志，调用方只做 null 判定）。 */
     val error: String?
+    /** 累计丢帧数（硬解吃力时快速上涨）。后端不支持时恒为 0。 */
+    val droppedFrames: Long get() = 0L
     /** 播放自然结束回调，宿主用于自动下一集。 */
     var onEnded: () -> Unit
     /** 播放倍速（1f=原速）。直播实现可忽略。 */

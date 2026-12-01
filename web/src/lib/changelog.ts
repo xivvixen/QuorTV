@@ -11,6 +11,19 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: "1.2.1",
+    date: "2026-12-02",
+    added: [
+      "TV 播放器自动换源：当前源播放失败或缓冲 12 秒未起播时，自动按测速排名切到下一个可用源，并提示「已自动切换至 X」",
+      "TV 单源进入自动补源：从片库某条线路/播放记录进播放器时，后台按标题聚合搜索补齐全网线路，换源面板与测速随即可用",
+      "TV 画面卡顿兜底：连续丢帧过多时自动换源一次，避免一直卡成幻灯片",
+    ],
+    changed: [],
+    fixed: [
+      "修复测速优选并发探测 40+ 源时偶发闪退（OkHttp callTimeout 抛 SocketException 未捕获击穿协程）",
+    ],
+  },
+  {
     version: "1.2.0",
     date: "2026-12-01",
     added: [

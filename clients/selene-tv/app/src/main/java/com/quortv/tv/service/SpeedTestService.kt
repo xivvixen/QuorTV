@@ -3,7 +3,9 @@ package com.quortv.tv.service
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -73,21 +75,46 @@ object SpeedTestService {
     suspend fun testAll(
         sources: List<SearchResult>,
         onResult: (key: String, result: SourceSpeed) -> Unit,
-    ) = coroutineScope {
+    ) = supervisorScope {
+        // 一个源抛异常不能带走整轮测速（supervisorScope + 每源 try/catch）
         sources.mapNotNull { source ->
             val url = testUrl(source) ?: return@mapNotNull null
             val key = "${source.source}+${source.id}"
             async(Dispatchers.IO) {
-                val result = sourceGate.withPermit {
-                    withTimeoutOrNull(PER_SOURCE_TIMEOUT_MS) { probe(url) }
-                } ?: SourceSpeed(state = SpeedTestState.FAILED)
-                onResult(key, result)
+                val result = try {
+                    sourceGate.withPermit {
+                        withTimeoutOrNull(PER_SOURCE_TIMEOUT_MS) { probe(url) }
+                    } ?: SourceSpeed(state = SpeedTestState.FAILED)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    SourceSpeed(state = SpeedTestState.FAILED)
+                }
+                try {
+                    onResult(key, result)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    // 回调里的异常同样不能穿透，否则整轮测速白做
+                }
             }
         }.awaitAll()
     }
 
+    /**
+     * 单源探测的异常边界：OkHttp 的 callTimeout 会在读 body 时抛 InterruptedIOException / SocketException
+     * （实测 "Socket closed" 直接把进程崩掉），这里统一折算成 FAILED；CancellationException 继续上抛。
+     */
+    private suspend fun probe(streamUrl: String): SourceSpeed = try {
+        probeInner(streamUrl)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Throwable) {
+        SourceSpeed(state = SpeedTestState.FAILED)
+    }
+
     /** 解析单条 m3u8 的分辨率与下载速度。任何环节异常 → FAILED。 */
-    private suspend fun probe(streamUrl: String): SourceSpeed = withContext(Dispatchers.IO) {
+    private suspend fun probeInner(streamUrl: String): SourceSpeed = withContext(Dispatchers.IO) {
         val content = getText(streamUrl) ?: return@withContext SourceSpeed(state = SpeedTestState.FAILED)
         val segments = parseSegments(content, streamUrl)
         if (segments.isEmpty()) return@withContext SourceSpeed(state = SpeedTestState.FAILED)
