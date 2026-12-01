@@ -115,16 +115,16 @@ export default function StatsPage() {
   return (
     <PageLayout>
       <div className='mx-auto max-w-6xl px-4 py-6 space-y-6'>
-        <div className='flex flex-wrap items-center justify-between gap-3'>
+        <div className='flex flex-wrap items-center justify-between gap-3 pr-24'>
           <div className='flex items-center gap-2'>
             <Activity className='h-5 w-5 text-emerald-500' />
-            <h1 className='text-xl font-semibold'>观看数据与线路健康</h1>
+            <h1 className='text-xl font-semibold text-gray-900 dark:text-gray-100'>观看数据与线路健康</h1>
           </div>
           <div className='flex items-center gap-2'>
             <select
               value={days}
               onChange={(e) => setDays(Number(e.target.value))}
-              className='rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-sm'
+              className='rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 px-3 py-1.5 text-sm'
             >
               <option value={1}>近 1 天</option>
               <option value={7}>近 7 天</option>
@@ -133,7 +133,7 @@ export default function StatsPage() {
             <button
               type='button'
               onClick={load}
-              className='flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-sm hover:bg-white/10'
+              className='flex items-center gap-1 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 px-3 py-1.5 text-sm hover:bg-gray-100 dark:hover:bg-gray-700'
             >
               <RefreshCw className={'h-4 w-4 ' + (loading ? 'animate-spin' : '')} />
               刷新
@@ -142,7 +142,7 @@ export default function StatsPage() {
         </div>
 
         {error && (
-          <div className='rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-200'>
+          <div className='rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-700 dark:text-amber-300'>
             {error}
           </div>
         )}
@@ -154,40 +154,40 @@ export default function StatsPage() {
             { label: '详情失败', value: total?.detail_fail ?? 0 },
             { label: '搜索次数', value: total?.search ?? 0 },
           ].map((c) => (
-            <div key={c.label} className='rounded-xl border border-white/10 bg-white/5 p-4'>
-              <div className='text-xs text-white/50'>{c.label}</div>
+            <div key={c.label} className='rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-4'>
+              <div className='text-xs text-gray-500 dark:text-gray-400'>{c.label}</div>
               <div className='mt-1 text-2xl font-semibold tabular-nums'>{c.value}</div>
             </div>
           ))}
         </div>
 
-        <div className='rounded-xl border border-white/10 bg-white/5 p-4'>
+        <div className='rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-4'>
           <div className='flex flex-wrap items-center justify-between gap-2'>
             <div className='flex items-center gap-2 text-sm font-medium'>
-              <ShieldAlert className='h-4 w-4 text-sky-400' />
+              <ShieldAlert className='h-4 w-4 text-sky-500' />
               源巡检
             </div>
             <button
               type='button'
               onClick={runPatrol}
-              className='rounded-lg border border-white/15 bg-white/5 px-3 py-1 text-xs hover:bg-white/10'
+              className='rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 px-3 py-1 text-xs hover:bg-gray-100 dark:hover:bg-gray-700'
             >
               立即巡检一轮
             </button>
           </div>
-          <div className='mt-2 grid grid-cols-2 gap-2 text-xs text-white/70 md:grid-cols-5'>
+          <div className='mt-2 grid grid-cols-2 gap-2 text-xs text-gray-700 dark:text-gray-300 md:grid-cols-5'>
             <div>状态：{data?.patrol?.enabled ? '启用' : '停用'}{data?.patrol?.running ? '（进行中）' : ''}</div>
             <div>已跑轮次：{data?.patrol?.rounds ?? 0}</div>
             <div>上轮成功：{data?.patrol?.last_ok ?? '—'}</div>
             <div>上轮失败：{data?.patrol?.last_fail ?? '—'}</div>
             <div>间隔：{Math.round((data?.patrol?.interval_ms ?? 0) / 60000)} 分钟</div>
           </div>
-          <div className='mt-1 text-xs text-white/40'>上次巡检：{fmtTime(data?.patrol?.last_at)}</div>
+          <div className='mt-1 text-xs text-gray-400 dark:text-gray-500'>上次巡检：{fmtTime(data?.patrol?.last_at)}</div>
         </div>
 
         {cooling.length > 0 && (
           <div className='rounded-xl border border-red-500/40 bg-red-500/10 p-4'>
-            <div className='flex items-center gap-2 text-sm font-medium text-red-200'>
+            <div className='flex items-center gap-2 text-sm font-medium text-red-700 dark:text-red-500 dark:text-red-400'>
               <AlertTriangle className='h-4 w-4' />
               已熔断线路（连续失败 3 次自动冷却，5–30 分钟指数退避）
             </div>
@@ -195,19 +195,19 @@ export default function StatsPage() {
               {cooling.map((l) => (
                 <div
                   key={l.site}
-                  className='flex flex-wrap items-center justify-between gap-2 rounded-lg bg-black/20 px-3 py-2 text-xs'
+                  className='flex flex-wrap items-center justify-between gap-2 rounded-lg bg-gray-100 dark:bg-gray-800 px-3 py-2 text-xs'
                 >
                   <span className='truncate'>
                     {l.name || l.site}
-                    <span className='ml-2 text-white/40'>连续失败 {l.consec_fail ?? 0} 次</span>
+                    <span className='ml-2 text-gray-400 dark:text-gray-500'>连续失败 {l.consec_fail ?? 0} 次</span>
                   </span>
                   <span className='flex items-center gap-3'>
-                    <span className='text-white/50'>恢复于 {fmtTime(l.cool_until)}</span>
+                    <span className='text-gray-500 dark:text-gray-400'>恢复于 {fmtTime(l.cool_until)}</span>
                     <button
                       type='button'
                       onClick={() => resetCooldown(l.site)}
                       disabled={busySite === l.site}
-                      className='flex items-center gap-1 rounded-md border border-white/20 px-2 py-1 hover:bg-white/10 disabled:opacity-50'
+                      className='flex items-center gap-1 rounded-md border border-gray-300 dark:border-gray-600 px-2 py-1 hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-50'
                     >
                       <RotateCcw className='h-3 w-3' />
                       解除熔断
@@ -219,14 +219,14 @@ export default function StatsPage() {
           </div>
         )}
 
-        <div className='rounded-xl border border-white/10 bg-white/5'>
-          <div className='flex items-center justify-between border-b border-white/10 px-4 py-3 text-sm font-medium'>
-            <span>线路排行（成功率 45% · 取址速度 25% · 使用偏好 20% · 新鲜度 10%）</span>
-            <span className='text-xs text-white/40'>共 {lines.length} 条有统计</span>
+        <div className='rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900'>
+          <div className='flex items-center justify-between border-b border-gray-200 dark:border-gray-700 px-4 py-3 text-sm font-medium'>
+            <span className='whitespace-nowrap'>线路排行（成功率 45% · 取址速度 25% · 使用偏好 20% · 新鲜度 10%）</span>
+            <span className='whitespace-nowrap text-xs text-gray-400 dark:text-gray-500'>共 {lines.length} 条有统计</span>
           </div>
           <div className='overflow-x-auto'>
             <table className='w-full text-xs'>
-              <thead className='text-white/50'>
+              <thead className='text-gray-500 dark:text-gray-400'>
                 <tr className='[&>th]:px-3 [&>th]:py-2 [&>th]:text-left'>
                   <th>#</th>
                   <th>线路</th>
@@ -243,8 +243,8 @@ export default function StatsPage() {
                   const attempts = (l.ok ?? 0) + (l.fail ?? 0);
                   const rate = attempts > 0 ? (l.ok ?? 0) / attempts : null;
                   return (
-                    <tr key={l.site} className='border-t border-white/5 [&>td]:px-3 [&>td]:py-2'>
-                      <td className='text-white/40'>{i + 1}</td>
+                    <tr key={l.site} className='border-t border-gray-100 dark:border-gray-800 [&>td]:px-3 [&>td]:py-2'>
+                      <td className='text-gray-400 dark:text-gray-500'>{i + 1}</td>
                       <td className='max-w-[22rem] truncate' title={l.site}>
                         {l.name || l.site}
                       </td>
@@ -259,9 +259,9 @@ export default function StatsPage() {
                       </td>
                       <td>
                         {l.cooling ? (
-                          <span className='text-red-300'>熔断中</span>
+                          <span className='text-red-500 dark:text-red-400'>熔断中</span>
                         ) : (
-                          <span className='flex items-center gap-1 text-emerald-300'>
+                          <span className='flex items-center gap-1 text-emerald-600 dark:text-emerald-400'>
                             <CheckCircle className='h-3 w-3' />
                             正常
                           </span>
@@ -272,7 +272,7 @@ export default function StatsPage() {
                 })}
                 {lines.length === 0 && (
                   <tr>
-                    <td colSpan={8} className='px-3 py-6 text-center text-white/40'>
+                    <td colSpan={8} className='px-3 py-6 text-center text-gray-400 dark:text-gray-500'>
                       还没有统计数据，先播几部再看
                     </td>
                   </tr>
@@ -282,7 +282,7 @@ export default function StatsPage() {
           </div>
         </div>
 
-        <div className='text-xs text-white/40'>
+        <div className='text-xs text-gray-400 dark:text-gray-500'>
           数据来自本机引擎 /stats/overview（30 秒自动刷新）。播放/详情/搜索计数保留最近 30 天。
         </div>
       </div>
