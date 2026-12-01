@@ -178,7 +178,7 @@ jobs:
           "$BT" sign --ks clients/selene-tv/key.jks --ks-key-alias lunatv --ks-pass pass:lunatv2024 --key-pass pass:lunatv2024 /tmp/aligned.apk
           cp /tmp/aligned.apk "$APK"
           "$BT" verify --print-certs "$APK" | grep -m1 SHA-256
-          cp build/app/outputs/flutter-apk/app-release.apk "$GITHUB_WORKSPACE/QuorTV-android.apk"
+          cp clients/selene/build/app/outputs/flutter-apk/app-release.apk "$GITHUB_WORKSPACE/QuorTV-android.apk"
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.7"
