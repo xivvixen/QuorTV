@@ -289,3 +289,12 @@ PASSWORD=<部署口令> ./scripts/smoke-local.sh
 - 历史坑：之前 CI 没配密钥时会退回 Flutter 默认 debug 签名，而 debug keystore 是每个 runner
   随机生成的，新版本装上去会报 INSTALL_FAILED_UPDATE_INCOMPATIBLE: signatures do not match。
 - 之前装过 debug 签名旧包的，先卸载一次：adb uninstall com.quortv.app / com.quortv.tv，再装新包。
+
+
+补充（CI 实测）：手机端 com.quortv.app 的 release APK 现在由工作流在 flutter build apk --release
+之后用 apksigner 以仓库内的 clients/selene-tv/key.jks（alias lunatv）显式重签，
+不再依赖 gradle 是否读到 key.properties，因此每个 tag 出来的 APK 证书固定为
+8F:CD:6E:B0:...:8D:DA，可以直接覆盖安装旧版本。
+两个易踩的坑：① apksigner 之前必须先 zipalign -f -p 4，否则安装报 INSTALL_PARSE_FAILED；
+② 重签步骤里把产物拷到 GITHUB_WORKSPACE 的相对路径必须以 clients/selene/ 开头，
+否则整步失败、android job 6 分钟挂掉、Release 里留下旧 APK（本次就是这样被坑了一轮）。
