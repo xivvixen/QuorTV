@@ -165,6 +165,19 @@ jobs:
         run: |
           "$RUNNER_TEMP/run.sh" flutter pub get
           "$RUNNER_TEMP/run.sh" flutter build apk --release
+      - name: Re-sign phone APK with the repo test key
+        shell: bash
+        run: |
+          # 双保险：即使 gradle 没吃 key.properties，也用 apksigner 明确重签，
+          # 保证每个版本的 com.quortv.app 都是同一个证书（可覆盖升级）。
+          BT=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | tail -1)
+          ZA=$(ls "$ANDROID_HOME"/build-tools/*/zipalign | tail -1)
+          APK=clients/selene/build/app/outputs/flutter-apk/app-release.apk
+          ls -l "$APK"
+          "$ZA" -f -p 4 "$APK" /tmp/aligned.apk
+          "$BT" sign --ks clients/selene-tv/key.jks --ks-key-alias lunatv --ks-pass pass:lunatv2024 --key-pass pass:lunatv2024 /tmp/aligned.apk
+          cp /tmp/aligned.apk "$APK"
+          "$BT" verify --print-certs "$APK" | grep -m1 SHA-256
           cp build/app/outputs/flutter-apk/app-release.apk "$GITHUB_WORKSPACE/QuorTV-android.apk"
       - uses: gradle/actions/setup-gradle@v4
         with:
