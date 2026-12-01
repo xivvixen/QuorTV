@@ -11,6 +11,26 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: "1.1.1",
+    date: "2026-12-01",
+    added: [
+      "全端统一新图标（Q 环 + 播放三角），含 Android 自适应图标、iOS/macOS/Windows/Linux、Web favicon 与 TV banner",
+      "TV 端「播放时自动预缓存下一集」：边看边下，看完即点即播，可在缓存设置里关闭",
+      "三端「线路排行」入口：TV 片库首项、手机片库头部、Web 多仓片库头部，展示成功率 / 耗时 / 播放次数 / 综合分",
+      "源引擎详情响应缓存 90 秒，重复打开同一个影片更快",
+    ],
+    changed: [
+      "线路排行按服务端统计加权排序，搜索与自动选源优先高分线路",
+    ],
+    fixed: [
+      "TV 离线缓存播放报「此源播放失败 / Malformed URL」：本地路径改走 file:// + DefaultDataSource",
+      "登录地址只填 IP:端口（无 http://）时首页「继续观看 / 我的收藏」加载失败",
+      "自动预缓存失败的条目不再留在下载列表里",
+      "窄屏（720p）下载页标题与顶栏重叠、顶栏 tab 折行",
+      "片库切换仓库后线路与海报墙不刷新、仓库行到最右侧按右键无响应",
+    ],
+  },
+  {
     version: "1.1.0",
     date: "2026-11-30",
     added: [
