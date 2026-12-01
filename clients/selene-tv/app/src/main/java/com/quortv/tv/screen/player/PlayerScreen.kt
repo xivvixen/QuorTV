@@ -326,11 +326,18 @@ fun PlayerScreen(launch: PlayerLaunch, onExit: () -> Unit, modifier: Modifier = 
         if (autoSwitchCount >= 4) return false
         val snap = speedResults
         val maxSpeed = com.quortv.tv.service.SpeedTestService.maxSpeed(snap.values)
-        val next = sources
-            .filter { src ->
-                val k = sourceKey(src)
-                k !in triedSourceKeys && k != currentSourceKey && src.episodes.isNotEmpty()
-            }
+        val untried = sources.filter { src ->
+            val k = sourceKey(src)
+            k !in triedSourceKeys && k != currentSourceKey && src.episodes.isNotEmpty()
+        }
+        // 老电视硬解跑不动 4K：自动换源优先绕开标注 4K/2160 的线路（全是 4K 时才退回全量）
+        val preferUntried = if (com.quortv.tv.service.DeviceCapabilities.supports4k()) {
+            untried
+        } else {
+            untried.filterNot { com.quortv.tv.service.DeviceCapabilities.is4kLabel(it.sourceName) }
+                .ifEmpty { untried }
+        }
+        val next = preferUntried
             .sortedByDescending {
                 com.quortv.tv.service.SpeedTestService.rank(snap[sourceKey(it)], maxSpeed)
             }

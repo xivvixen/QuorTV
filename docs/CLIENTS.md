@@ -281,6 +281,14 @@ PASSWORD=<部署口令> ./scripts/smoke-local.sh
   CI 在 tag 发布时以空数据目录起引擎跑 --strict，超预算直接失败（job: engine perf budget），
   同时把 JSON 结果作为 artifact 归档。
 
+## 12. TV 播放器自动换源（1.2.1）
+
+- 触发条件：① ExoPlayer 报错（`PlayerScreen` 的 `LaunchedEffect(controller.error)`）；② 起播后 12 秒仍是 buffering 且未开始播放；③ 单轮 4 秒内丢帧 ≥ 60（画面卡顿）。
+- 选源顺序：优先"本集还没试过"的线路，按测速分数降序（无测速结果时用线路原始顺序）；每次进入播放器最多自动切 4 次，手选源或换集会重置。
+- 设备能力：`service/DeviceCapabilities.kt` 用 `MediaCodecList` 判断能否硬解 3840x2160；不能的话自动换源优先跳过名字里带 4K/2160/UHD 的线路（全是 4K 时才退回全量）——老电视（如 2019 TCL MT5879）跑 4K HEVC 会持续丢帧，这是"看着卡"的主要来源。
+- 单源进入补源：从片库某条线路进播放器时，`LaunchedEffect(launch.title)` 会用 `SearchService.startSearch(title)` 在后台聚合搜索，把同名且集数非空的线路追加进 `sources`；`autoSwitchNext` 读的就是这个追加后的列表（早期版本误读 `launch.sources`，导致"换源里只有一个源"）。
+- 兜底：所有候选都试过仍失败，才弹出换源面板并提示。
+
 ## 11. 客户端签名与升级
 
 - 手机与 TV 都使用仓库内的公开测试签名 clients/selene-tv/key.jks（alias lunatv，口令 lunatv2024）。
