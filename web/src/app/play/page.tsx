@@ -24,6 +24,7 @@ import {
 import { SearchResult } from '@/lib/types';
 import { getVideoResolutionFromM3u8, processImageUrl } from '@/lib/utils';
 
+import DanmakuOverlay, { type DanmakuItem } from '@/components/DanmakuOverlay';
 import EpisodeSelector from '@/components/EpisodeSelector';
 import PageLayout from '@/components/PageLayout';
 
@@ -313,6 +314,58 @@ function PlayPageClient() {
 
   const artPlayerRef = useRef<any>(null);
   const artRef = useRef<HTMLDivElement | null>(null);
+
+  // ── 弹幕 ──────────────────────────────────────────────
+  const [danmakuEnabled, setDanmakuEnabled] = useState(true);
+  const [danmakuList, setDanmakuList] = useState<DanmakuItem[]>([]);
+
+  // 读取/保存开关（默认开）
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    setDanmakuEnabled(window.localStorage.getItem('quortv_danmaku') !== '0');
+  }, []);
+
+  const toggleDanmaku = () => {
+    const next = !danmakuEnabled;
+    setDanmakuEnabled(next);
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem('quortv_danmaku', next ? '1' : '0');
+    }
+  };
+
+  // 按 片名 + 集数 拉 B 站弹幕（引擎侧做番剧匹配）
+  useEffect(() => {
+    if (!danmakuEnabled) {
+      setDanmakuList([]);
+      return;
+    }
+    const title = String(videoTitle || '').trim();
+    if (!title || title === '未命名视频') {
+      setDanmakuList([]);
+      return;
+    }
+    let alive = true;
+    const q = new URLSearchParams({
+      title,
+      episode: String(currentEpisodeIndex + 1),
+    });
+    const epTitle = detail?.episodes_titles?.[currentEpisodeIndex];
+    if (epTitle) q.set('episodeTitle', String(epTitle));
+
+    fetch('/api/danmaku/match?' + q.toString(), { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((j) => {
+        if (!alive) return;
+        const list = j?.data?.comments;
+        setDanmakuList(Array.isArray(list) ? list : []);
+      })
+      .catch(() => {
+        if (alive) setDanmakuList([]);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [danmakuEnabled, videoTitle, currentEpisodeIndex, detail]);
 
   // Wake Lock 相关
   const wakeLockRef = useRef<WakeLockSentinel | null>(null);
@@ -3059,6 +3112,25 @@ function PlayPageClient() {
                   ref={artRef}
                   className='bg-black w-full h-full rounded-xl overflow-hidden shadow-lg'
                 ></div>
+
+                {/* 弹幕层（B 站弹幕，跟随 video 时间轴） */}
+                <DanmakuOverlay
+                  containerRef={artRef}
+                  comments={danmakuList}
+                  enabled={danmakuEnabled}
+                />
+
+                {/* 弹幕开关 */}
+                <button
+                  type='button'
+                  onClick={toggleDanmaku}
+                  title={danmakuEnabled ? '关闭弹幕' : '开启弹幕'}
+                  className='absolute top-3 right-3 z-[450] rounded-full bg-black/55 hover:bg-black/75 px-3 py-1 text-xs font-medium text-white border border-white/25 backdrop-blur-sm transition-colors'
+                >
+                  {danmakuEnabled
+                    ? `💬 弹幕 开${danmakuList.length ? ` ${danmakuList.length}` : ''}`
+                    : '💬 弹幕 关'}
+                </button>
 
                 {/* 换源加载蒙层 */}
                 {isVideoLoading && (

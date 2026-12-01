@@ -16,6 +16,10 @@ const { SpiderRegistry } = require('./lib/spider');
 const { JarManager } = require('./lib/jar-manager');
 const { AndroidBridge } = require('./lib/android-bridge');
 const { PackImporter } = require('./lib/pack-importer');
+const lineStats = require('./lib/line-stats');
+const usageStats = require('./lib/usage-stats');
+const { createPatrol } = require('./lib/patrol');
+const { createStatsRoutes } = require('./routes/stats');
 const { Router, sendJson, CORS, envelope, wrap } = require('./lib/router');
 
 const VERSION = '1.0.0';
@@ -38,6 +42,12 @@ const spider = new SpiderRegistry({ root: ENGINE_ROOT, cache: cache, jarManager:
 
 const router = new Router();
 
+const patrol = createPatrol({ db: db, spider: spider, lineStats: lineStats, log: log });
+patrol.bindDataDir(db.dataDir);
+usageStats.configure(db.dataDir);
+lineStats.configure(db.dataDir);
+patrol.start();
+
 router.get('/health', wrap(async function () {
   const st = spider.status();
   const detail = await spider.detailStatusAsync();
@@ -58,9 +68,12 @@ router.get('/health', wrap(async function () {
 }));
 
 const routeModules = [
+  createStatsRoutes({ usageStats: usageStats, patrol: patrol }),
   require('./routes/repos'),
   require('./routes/sites'),
   require('./routes/tv'),
+  require('./routes/danmaku'),
+  require('./routes/intro'),
   require('./routes/proxy'),
   require('./routes/pan')
 ];

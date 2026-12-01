@@ -70,6 +70,42 @@ jobs:
             -t "$IMAGE_LC:${{ needs.meta.outputs.version }}" \
             --push .
 
+  perf:
+    name: engine perf budget
+    needs: meta
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Start engine with empty data dir
+        run: |
+          mkdir -p /tmp/perf-data
+          cd engine
+          TVBOX_PORT=3002 TVBOX_HOST=127.0.0.1 TVBOX_DATA_DIR=/tmp/perf-data \
+            nohup node src/main.js > /tmp/engine.log 2>&1 &
+          for i in $(seq 1 40); do
+            if curl -fsS http://127.0.0.1:3002/health >/dev/null 2>&1; then echo "engine ready"; break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:3002/health | head -c 300
+      - name: Run perf budget
+        run: |
+          node scripts/perf-budget.mjs --engine=http://127.0.0.1:3002 --strict --json > /tmp/perf.json || true
+          node scripts/perf-budget.mjs --engine=http://127.0.0.1:3002 --strict
+      - name: Engine log on failure
+        if: failure()
+        run: tail -120 /tmp/engine.log || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: perf-budget
+          path: /tmp/perf.json
+          retention-days: 7
+
   android:
     name: android (phone + bridge)
     needs: meta
@@ -388,7 +424,7 @@ jobs:
 
   release:
     name: publish github release
-    needs: [meta, android, tv, linux, macos, macos-intel, windows]
+    needs: [meta, docker, perf, android, tv, linux, macos, macos-intel, windows]
     if: always()
     runs-on: ubuntu-latest
     steps:

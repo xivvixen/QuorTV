@@ -236,3 +236,47 @@ PASSWORD=<部署口令> ./scripts/smoke-local.sh
   再也连不上（客厅那台 TCL 只能靠遥控器重新开 WLAN）。要证明「本地播放不依赖网络」，
   看日志确认 `controller.load` 收到的是 `file://` 即可。
 
+
+## 10. 弹幕 / 跳过片头 / 熔断与巡检 / 数据面板
+
+### 10.1 弹幕（三端共用服务端）
+
+- 引擎：GET /danmaku/match?title=片名&episode=1&episodeTitle=第1集
+  返回 { ok, data: { mediaTitle, episodeTitle, count, comments:[{timeMs,mode,color,content}] } }；
+  低层另有 /danmaku/search、/danmaku/episodes、/danmaku/list。
+- 实现：B 站 search/all/v2 找番剧（PGC media_bangumi 优先，找不到退 UGC），
+  pgc/view web v3（或 x/player/pagelist）取分集 cid，逐段拉 x/v2/dm/web/seg.so，
+  手写 varint/length-delimited 解析 DanmakuElem（字段 2 progress、3 mode、5 color、7 content）。
+  结果在引擎内存缓存 30 分钟、最多 500 条查询。
+- 客户端：Web 用 web/src/components/DanmakuOverlay.tsx（rAF 跟随 video.currentTime，8 轨道，
+  暂停/拖动自动同步）；手机用 lib/widgets/danmaku_overlay.dart（由
+  VideoPlayerWidgetController.currentPosition 驱动，用视频时间当钟，因此暂停与 seek 天然正确）；
+  TV 复用已有 DanmakuService。
+- 开关：Web 存 localStorage 键 quortv_danmaku；手机与 TV 在播放器右上角切换。关闭时不发请求。
+
+### 10.2 跳过片头
+
+- 引擎：GET /intro/segments?imdb=tt1234567&season=1&episode=1 → IntroDB
+  https://api.introdb.app/segments?imdb_id=...，返回
+  segments:[{type:intro|recap|outro,startMs,endMs}]；引擎缓存 30 天（空结果 3 天）。
+- 客户端取 imdb 的方式：先用豆瓣 id 调 DoubanService.getDoubanDetails 取 imdbId，再请求上面的接口；
+  命中 intro/recap 且当前位置落在区间内就 seekTo(endMs) 一次（每集只跳一次）。
+- IntroDB 只认 imdb_id；TIDB 的 v3/media 目前对该出口返回 HTML，已不再依赖它。
+- 失败一律静默：拿不到数据不影响起播。
+
+### 10.3 熔断与巡检
+
+- engine/src/lib/line-stats.js：连续失败 3 次进入冷却，时长 5min × 2^(n-3)，上限 30 分钟；
+  冷却期 score 固定 0.05；任意一次成功后清零冷却与连续失败计数。
+- engine/src/lib/patrol.js：每 10 分钟轮转探测 12 条启用线路（并发 3、超时 6s），
+  spider.probeHome 判定成功（有 list 或 class），写回健康分，落盘 data/patrol.json。
+- 接口：GET /patrol/status、POST /patrol/run|start|stop、
+  POST /lines/cooldown/reset?site=<key>（需 admin，Web 侧 ADMIN_ONLY_PREFIXES 已含 lines/patrol）。
+
+### 10.4 数据面板与性能预算
+
+- /admin/stats：读 /api/tvbox/stats/overview?days=7，30 秒自动刷新；熔断线路可一键解除；
+  Web 线路排行弹窗也会显示熔断标记与解除按钮。
+- scripts/perf-budget.mjs：本地 node scripts/perf-budget.mjs --site=<线路key>；
+  CI 在 tag 发布时以空数据目录起引擎跑 --strict，超预算直接失败（job: engine perf budget），
+  同时把 JSON 结果作为 artifact 归档。

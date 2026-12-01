@@ -174,3 +174,23 @@ div[data-media-provider] video {
     display: none !important;
   }
 }
+
+/* ── 弹幕层（DanmakuOverlay） ── */
+.quortv-danmaku-layer { animation-play-state: running; }
+.quortv-danmaku-item {
+  position: absolute;
+  left: 100%;
+  white-space: nowrap;
+  font-size: 18px;
+  line-height: 28px;
+  font-weight: 600;
+  color: #fff;
+  text-shadow: 0 0 4px rgba(0, 0, 0, 0.9), 0 1px 2px rgba(0, 0, 0, 0.8);
+  will-change: transform;
+  animation-play-state: inherit;
+}
+.quortv-danmaku-paused .quortv-danmaku-item { animation-play-state: paused; }
+@keyframes quortv-danmaku-move {
+  from { transform: translateX(0); }
+  to { transform: translateX(calc(-100vw - 100%)); }
+}

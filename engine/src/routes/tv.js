@@ -13,6 +13,7 @@ const { probeLiveSource } = require('../lib/live-prober');
 const proxyRoutes = require('./proxy');
 const responseCache = require('../lib/response-cache');
 const lineStats = require('../lib/line-stats');
+const usageStats = require('../lib/usage-stats');
 const { resolveDataDir } = require('../lib/db');
 
 const HOME_TTL_MS = 5 * 60 * 1000;
@@ -77,14 +78,16 @@ function getSiteOrVirtual(ctx, key) {
 
 
 /** 统一给线路记一次健康数据（详情/首页取址耗时即「起播前耗时」） */
-async function timedSite(siteKey, fn) {
+async function timedSite(siteKey, fn, kind) {
   const started = Date.now();
   try {
     const value = await fn();
     lineStats.record(siteKey, { ok: true, ms: Date.now() - started });
+    if (kind === 'detail') usageStats.bump('detail_ok', siteKey);
     return value;
   } catch (err) {
     lineStats.record(siteKey, { ok: false });
+    if (kind === 'detail') usageStats.bump('detail_fail', siteKey);
     throw err;
   }
 }
@@ -121,6 +124,7 @@ async function linesRecord(req, res, ctx) {
     ms: Number(body.ms) || 0,
     plays: Number(body.plays) || 0,
   });
+  if (Number(body.plays) > 0) usageStats.bump('plays', site);
   return { site: site, score: Number(lineStats.score(site).toFixed(3)) };
 }
 
@@ -173,7 +177,7 @@ async function category(req, res, ctx) {
 }
 
 async function resolveDetailInternal(ctx, site, id) {
-  const data = await timedSite(site.key, () => ctx.spider.detail(site, id));
+  const data = await timedSite(site.key, () => ctx.spider.detail(site, id), 'detail');
   const vod = (data && data.vod) || null;
   if (vod && vod.vod_name && vod.vod_pic) {
     proxyRoutes.recordPoster(vod.vod_name, vod.vod_pic);
@@ -463,10 +467,13 @@ async function searchAll(req, res, ctx) {
       seenEndpoint.add(sig);
       filtered.push(s);
     }
-    const tier0Count = filtered.filter((s) => getProbeHealthTier(s) === 0).length;
+    // 熔断中的线路不参与聚合搜索（冷却结束后自动回归）
+    const healthy = filtered.filter((s) => !lineStats.isCooling(s.key));
+    const base = healthy.length > 0 ? healthy : filtered;
+    const tier0Count = base.filter((s) => getProbeHealthTier(s) === 0).length;
     const activeTargets = tier0Count >= 30
-      ? filtered.filter((s) => getProbeHealthTier(s) < 2)
-      : filtered;
+      ? base.filter((s) => getProbeHealthTier(s) < 2)
+      : base;
 
     const quarkLoggedIn = !!PA.getCookie('quark');
     activeTargets.sort((a, b) => {

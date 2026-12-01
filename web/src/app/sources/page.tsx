@@ -417,6 +417,21 @@ export default function SourcesPage() {
   const siteDisplayName = (key: string) =>
     rankNames[key] || sites.find((s) => s.key === key)?.name || key;
 
+  const resetCooldown = async (site: string) => {
+    if (!site) return;
+    try {
+      await fetch(
+        '/api/tvbox/lines/cooldown/reset?site=' + encodeURIComponent(site),
+        { method: 'POST' }
+      );
+      const res = await fetch('/api/tvbox/lines/rank', { cache: 'no-store' });
+      const json = await res.json();
+      if (json?.ok) setRankRows(json.data?.lines || []);
+    } catch {
+      // 忽略：下次打开弹窗会重新拉
+    }
+  };
+
   const openVod = (v: VodItem) => {
     router.push(
       `/play?source=${encodeURIComponent(`tvbox:${activeSiteKey}`)}&id=${encodeURIComponent(v.vod_id)}&title=${encodeURIComponent(v.vod_name)}`
@@ -512,9 +527,27 @@ export default function SourcesPage() {
                       {Math.round(Number(r?.success_rate ?? 0) * 100)}% · {Number(r?.avg_ms ?? 0)}ms · 播
                       {Number(r?.plays ?? 0)} · {Number(r?.score ?? 0).toFixed(2)}
                     </span>
+                    {r?.cooling ? (
+                      <button
+                        type='button'
+                        onClick={() => resetCooldown(String(r?.site || ''))}
+                        className='shrink-0 rounded border border-red-400/60 px-1.5 py-0.5 text-[10px] text-red-500 hover:bg-red-500/10'
+                        title={'连续失败 ' + Number(r?.consec_fail ?? 0) + ' 次，已冷却'}
+                      >
+                        熔断 · 解除
+                      </button>
+                    ) : null}
                   </div>
                 ))
               )}
+              <div className='border-t border-gray-200 pt-2 dark:border-gray-700'>
+                <Link
+                  href='/admin/stats'
+                  className='text-[11px] text-blue-500 hover:underline'
+                >
+                  查看完整数据面板（播放 / 详情 / 搜索 / 巡检）→
+                </Link>
+              </div>
             </div>
           </div>
         )}

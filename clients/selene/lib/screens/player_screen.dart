@@ -14,6 +14,8 @@ import '../services/user_data_service.dart';
 import '../services/search_service.dart';
 import '../services/download_service.dart';
 import '../services/next_episode_preloader.dart';
+import '../services/danmaku_service.dart';
+import '../services/intro_skip_service.dart';
 import '../services/video_cache_manager.dart';
 import '../services/cache_telemetry.dart';
 import '../models/download_task.dart';
@@ -28,6 +30,7 @@ import '../widgets/switch_loading_overlay.dart';
 import '../widgets/dlna_player.dart';
 import '../widgets/dlna_device_dialog.dart';
 import '../utils/device_utils.dart';
+import '../widgets/danmaku_overlay.dart';
 import '../widgets/player_details_panel.dart';
 import '../widgets/player_episodes_panel.dart';
 import '../widgets/player_sources_panel.dart';
@@ -153,6 +156,14 @@ class _PlayerScreenState extends State<PlayerScreen>
 
   // 下一集自动预缓存 & 统一缓存/离线状态
   bool _preloadNextEnabled = true;
+
+  // ── 弹幕 / 跳过片头 ────────────────────────────────
+  bool _danmakuEnabled = true;
+  List<DanmakuComment> _danmakuComments = const [];
+  String _danmakuKey = '';
+  bool _danmakuLoading = false;
+  List<IntroSegment> _introSegments = const [];
+  bool _introSkipped = false;
   Timer? _preloadDelayTimer;
   final ValueNotifier<int> _sourcesChangedNotifier = ValueNotifier<int>(0);
   bool _isBackgroundProbing = false;
@@ -663,6 +674,8 @@ class _PlayerScreenState extends State<PlayerScreen>
     }
     // 重置上次保存的位置，因为切换了集数
     _lastSavePosition = null;
+    // 弹幕 + 片头（异步，失败不影响播放）
+    unawaited(_loadDanmakuAndIntro());
     // 将 playTime 转换为 Duration 并传递给 updateVideoUrl
     final startAt = playTime > 0 ? Duration(seconds: playTime) : null;
     _resumeStartAt = startAt;
@@ -2190,6 +2203,62 @@ class _PlayerScreenState extends State<PlayerScreen>
     }
   }
 
+  /// 拉取当前集的弹幕与片头时间段（best-effort）
+  Future<void> _loadDanmakuAndIntro() async {
+    final key = '$videoTitle|$currentSource|$currentEpisodeIndex';
+    if (key == _danmakuKey) return;
+    _danmakuKey = key;
+    _introSkipped = false;
+    if (mounted) {
+      setState(() {
+        _danmakuComments = const [];
+        _introSegments = const [];
+      });
+    }
+
+    final epTitle =
+        (currentDetail != null &&
+                currentEpisodeIndex < currentDetail!.episodesTitles.length)
+            ? currentDetail!.episodesTitles[currentEpisodeIndex]
+            : null;
+
+    if (_danmakuEnabled) {
+      _danmakuLoading = true;
+      final match = await DanmakuService.match(
+        title: videoTitle,
+        episode: currentEpisodeIndex + 1,
+        episodeTitle: epTitle,
+      );
+      _danmakuLoading = false;
+      if (mounted && key == _danmakuKey) {
+        setState(() => _danmakuComments = match.comments);
+      }
+    }
+
+    final doubanId = videoDoubanID;
+    if (doubanId == null || doubanId.toString().isEmpty) return;
+    if (!mounted) return;
+    final ctx = context;
+    try {
+      final res = await DoubanService.getDoubanDetails(
+        ctx,
+        doubanId: doubanId.toString(),
+      );
+      final imdb = res.data?.imdbId;
+      if (imdb == null || imdb.isEmpty) return;
+      final segs = await IntroSkipService.fetch(
+        imdbId: imdb,
+        season: 1,
+        episode: currentEpisodeIndex + 1,
+      );
+      if (mounted && key == _danmakuKey && segs.isNotEmpty) {
+        setState(() => _introSegments = segs);
+      }
+    } catch (_) {
+      // 片头信息拿不到就算了
+    }
+  }
+
   /// 移除视频播放进度监听器
   void _removeVideoProgressListener() {
     if (_videoPlayerController != null) {
@@ -2204,6 +2273,27 @@ class _PlayerScreenState extends State<PlayerScreen>
     if (pos != null && dur != null) {
       VideoCacheManager.instance
           .updatePlaybackPosition(_activeCacheEntryId, pos, dur);
+    }
+    // 自动跳过片头（只在本地有该集片头时间段时触发一次）
+    if (!_introSkipped && _introSegments.isNotEmpty && pos != null && dur != null) {
+      final seg = IntroSkipService.pickIntro(
+        _introSegments,
+        pos.inMilliseconds,
+        dur.inMilliseconds,
+      );
+      if (seg != null) {
+        final endMs = seg.resolveEnd(dur.inMilliseconds);
+        if (endMs > pos.inMilliseconds + 1000) {
+          _introSkipped = true;
+          debugPrint('IntroSkip: 跳过 ${seg.type} 到 ${endMs}ms');
+          unawaited(
+            _videoPlayerController?.seekTo(
+                  Duration(milliseconds: endMs),
+                ) ??
+                Future<void>.value(),
+          );
+        }
+      }
     }
     // 检查并保存进度（基于时间间隔）
     _checkAndSaveProgress();
@@ -2715,6 +2805,24 @@ class _PlayerScreenState extends State<PlayerScreen>
             onControllerCreated: (controller) {
               _dlnaPlayerController = controller;
             },
+          ),
+        // 弹幕层（B 站弹幕，随视频时间轴走；右上角带开关）
+        if (!_isCasting)
+          Positioned.fill(
+            child: DanmakuOverlay(
+              controller: _videoPlayerController,
+              comments: _danmakuComments,
+              enabled: _danmakuEnabled,
+              onToggle: () {
+                setState(() => _danmakuEnabled = !_danmakuEnabled);
+                if (!_danmakuEnabled) {
+                  setState(() => _danmakuComments = const []);
+                } else {
+                  _danmakuKey = '';
+                  unawaited(_loadDanmakuAndIntro());
+                }
+              },
+            ),
           ),
         // 切换播放源/集数时的加载蒙版（只遮挡播放器）
         SwitchLoadingOverlay(

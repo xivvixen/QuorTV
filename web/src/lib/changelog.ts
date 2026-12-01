@@ -11,6 +11,22 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: "1.2.0",
+    date: "2026-12-01",
+    added: [
+      "全端弹幕：服务端聚合 B 站弹幕（番剧匹配 + 分集），Web 播放器右上角可开关，TV 与手机端同步上线",
+      "全端跳过片头：按豆瓣 imdb 从 IntroDB 取片头/回顾时间段，播放到点自动跳过",
+      "线路自动熔断：同一线路连续失败 3 次自动冷却 5–30 分钟（指数退避），搜索与自动选源自动避开熔断线路",
+      "源巡检定时任务：每 10 分钟轮转探测 12 条线路并回写健康分，可在数据面板手动触发一轮",
+      "观看数据面板 /admin/stats：播放 / 详情成功失败 / 搜索计数、线路健康排行、熔断列表与一键解除",
+      "性能预算 CI 门禁：tag 发布前跑 scripts/perf-budget.mjs，接口超预算直接失败并归档 JSON",
+    ],
+    changed: [
+      "Web 端线路排行弹窗直接显示熔断线路并可一键解除",
+    ],
+    fixed: [],
+  },
+  {
     version: "1.1.1",
     date: "2026-12-01",
     added: [

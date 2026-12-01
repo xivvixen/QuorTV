@@ -15,7 +15,15 @@ import { getAllowedTvboxSiteKeys, getEnabledTvboxSites, getTvboxEngineUrl } from
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-const ADMIN_ONLY_PREFIXES = ['repos', 'sites', 'probe', 'pan', 'lives'];
+const ADMIN_ONLY_PREFIXES = [
+  'repos',
+  'sites',
+  'probe',
+  'pan',
+  'lives',
+  'lines',
+  'patrol',
+];
 const SITE_SCOPED_ENDPOINTS = new Set(['home', 'category', 'detail', 'play']);
 
 function needsAdmin(method: string, subPath: string): boolean {
