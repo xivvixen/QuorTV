@@ -270,9 +270,21 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
+  /// 允许用户只填 IP:端口（例如 192.168.1.10:3000），缺协议时自动补 http://，
+  /// 否则 Uri.tryParse 拿不到 scheme，校验会直接拦下、登录也发不出去。
+  String _normalizeUrl(String url) {
+    String v = url.trim();
+    if (v.isEmpty) return v;
+    final lower = v.toLowerCase();
+    if (!lower.startsWith('http://') && !lower.startsWith('https://')) {
+      v = 'http://' + v;
+    }
+    return v;
+  }
+
   String _processUrl(String url) {
     // 去除尾部斜杠
-    String processedUrl = url.trim();
+    String processedUrl = _normalizeUrl(url);
     if (processedUrl.endsWith('/')) {
       processedUrl = processedUrl.substring(0, processedUrl.length - 1);
     }
@@ -667,7 +679,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         if (value == null || value.isEmpty) {
                           return '请输入服务器地址';
                         }
-                        final uri = Uri.tryParse(value);
+                        final uri = Uri.tryParse(_normalizeUrl(value));
                         if (uri == null ||
                             uri.scheme.isEmpty ||
                             uri.host.isEmpty) {
@@ -934,7 +946,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           if (value == null || value.isEmpty) {
                             return '请输入服务器地址';
                           }
-                          final uri = Uri.tryParse(value);
+                          final uri = Uri.tryParse(_normalizeUrl(value));
                           if (uri == null ||
                               uri.scheme.isEmpty ||
                               uri.host.isEmpty) {

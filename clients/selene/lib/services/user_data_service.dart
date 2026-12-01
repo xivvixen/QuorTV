@@ -41,11 +41,19 @@ class UserDataService {
     required String cookies,
   }) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_serverUrlKey, serverUrl);
+    // 统一补协议：历史数据或用户手输可能只有 IP:端口，缺 scheme 会让 Uri.parse 失败
+    String normalized = serverUrl.trim();
+    final lower = normalized.toLowerCase();
+    if (normalized.isNotEmpty &&
+        !lower.startsWith('http://') &&
+        !lower.startsWith('https://')) {
+      normalized = 'http://' + normalized;
+    }
+    await prefs.setString(_serverUrlKey, normalized);
     await prefs.setString(_usernameKey, username);
     await prefs.setString(_passwordKey, password);
     await prefs.setString(_cookiesKey, cookies);
-    _serverUrlCache = serverUrl;
+    _serverUrlCache = normalized;
     _cookiesCache = cookies;
   }
 
