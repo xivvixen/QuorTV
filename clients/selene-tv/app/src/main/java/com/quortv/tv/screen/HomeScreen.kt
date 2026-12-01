@@ -386,7 +386,9 @@ fun HomeScreen(navController: androidx.navigation.NavController) {
                     id = entry.vodId,
                     title = entry.title,
                     poster = entry.poster,
-                    episodes = listOf(entry.localPath),
+                    episodes = listOf(
+                        if (entry.localPath.startsWith("file://")) entry.localPath else "file://" + entry.localPath,
+                    ),
                     episodesTitles = listOf(entry.episodeTitle),
                     source = entry.source,
                     sourceName = entry.sourceName,

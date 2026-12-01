@@ -219,3 +219,20 @@ PASSWORD=<部署口令> ./scripts/smoke-local.sh
 
 依次校验引擎健康、站点名/版本、登录、线路清单、`lines/rank`、`lines/record` 写路径、首页缓存二次提速，任一失败即以非 0 退出，可直接接进 CI 或本地回归。
 
+
+## 9. 排查记录：TV 端离线（本地文件）播放
+
+- 症状：下载页里「已完成」的条目点播放会提示「此源播放失败」，logcat 关键字：
+  `ExoPlayerImplInternal: Playback error / Source error / Caused by: ym1: Malformed URL`。
+- 两个叠加原因：
+  1. 本地路径是裸绝对路径（`/data/user/0/.../video.ts`），Media3 需要 `file://` 方案；
+  2. 播放器统一注入的是 OkHttp 的 `OkHttpDataSource`（为了兼容自签名证书站点），
+     它只接受 http(s)，遇到 `file://` 直接抛 `Malformed URL`。
+- 修法：`PlayerScreen` 本地分支补 `file://`；`PlayerController` 用
+  `DefaultDataSource.Factory(context, okHttpFactory)` 包一层，file/content 交给本地
+  `FileDataSource`，http(s) 仍走 OkHttp。离线缓存里 `auto=true`（播放时自动预缓存）
+  且失败的条目会自动删除，不再污染下载列表。
+- 验证坑：**不要用 `svc wifi disable` 给电视做断网测试** —— adbd 也走 WiFi，一断网就
+  再也连不上（客厅那台 TCL 只能靠遥控器重新开 WLAN）。要证明「本地播放不依赖网络」，
+  看日志确认 `controller.load` 收到的是 `file://` 即可。
+

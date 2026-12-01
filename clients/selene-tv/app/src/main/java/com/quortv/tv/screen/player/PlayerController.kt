@@ -31,7 +31,13 @@ class PlayerController(
 ) : VideoPlayer {
 
     private val exo: ExoPlayer = ExoPlayer.Builder(context)
-        .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
+        // DefaultDataSource 前置：file:// / content:// 走本地 FileDataSource，
+        // 其余仍交给 OkHttp（OkHttpDataSource 不能处理 file 方案，会抛 Malformed URL）
+        .setMediaSourceFactory(
+            DefaultMediaSourceFactory(
+                androidx.media3.datasource.DefaultDataSource.Factory(context, dataSourceFactory),
+            ),
+        )
         .apply {
             // 软解：用把系统软件解码器排前的 RenderersFactory；硬解保持默认。
             if (decodeMode == AppDataService.DecodeMode.SOFTWARE) {

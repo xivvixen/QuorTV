@@ -299,7 +299,9 @@ fun PlayerScreen(launch: PlayerLaunch, onExit: () -> Unit, modifier: Modifier = 
         }
         scope.launch {
             val proxy = com.quortv.tv.service.AppDataService.getM3u8ProxyUrl()
-            controller.load(PlayProgress.buildPlayUrl(raw, proxy), startMs)
+            // 兜底：裸文件路径补 file:// 方案，避免 Media3 Malformed URL
+            val rawUrl = if (raw.startsWith("/")) "file://" + raw else raw
+            controller.load(PlayProgress.buildPlayUrl(rawUrl, proxy), startMs)
             preloadNext(src, index)
         }
     }
