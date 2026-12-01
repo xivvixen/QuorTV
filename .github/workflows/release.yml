@@ -124,16 +124,18 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           cache: true
-      - name: Optional release signing
-        if: env.KEYSTORE_B64 != ''
+      - name: Sign APK with the repo test key
         shell: bash
         run: |
-          echo "$KEYSTORE_B64" | base64 -d > clients/selene/android/app/release.keystore
+          # 仓库里有公开的测试签名（clients/selene-tv/key.jks，alias lunatv）。
+          # 用固定密钥签名，跨版本才能覆盖安装升级；没有密钥时 Flutter 会退回
+          # 每次 runner 随机生成的 debug key，导致用户「安装失败：签名不一致」。
+          cp clients/selene-tv/key.jks clients/selene/android/app/lunatv.jks
           cat > clients/selene/android/key.properties <<EOF
-          storeFile=release.keystore
-          storePassword=${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          keyAlias=${{ secrets.ANDROID_KEY_ALIAS }}
-          keyPassword=${{ secrets.ANDROID_KEY_PASSWORD }}
+          storeFile=lunatv.jks
+          storePassword=lunatv2024
+          keyAlias=lunatv
+          keyPassword=lunatv2024
           EOF
       - name: Preinstall NDK
         run: |

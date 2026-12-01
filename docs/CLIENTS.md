@@ -280,3 +280,12 @@ PASSWORD=<部署口令> ./scripts/smoke-local.sh
 - scripts/perf-budget.mjs：本地 node scripts/perf-budget.mjs --site=<线路key>；
   CI 在 tag 发布时以空数据目录起引擎跑 --strict，超预算直接失败（job: engine perf budget），
   同时把 JSON 结果作为 artifact 归档。
+
+## 11. 客户端签名与升级
+
+- 手机与 TV 都使用仓库内的公开测试签名 clients/selene-tv/key.jks（alias lunatv，口令 lunatv2024）。
+  CI 每次都把它复制成 clients/selene/android/app/lunatv.jks 并写 key.properties，
+  因此跨版本可以覆盖安装升级。
+- 历史坑：之前 CI 没配密钥时会退回 Flutter 默认 debug 签名，而 debug keystore 是每个 runner
+  随机生成的，新版本装上去会报 INSTALL_FAILED_UPDATE_INCOMPATIBLE: signatures do not match。
+- 之前装过 debug 签名旧包的，先卸载一次：adb uninstall com.quortv.app / com.quortv.tv，再装新包。
