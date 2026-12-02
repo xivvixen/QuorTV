@@ -9,6 +9,7 @@ import com.quortv.tv.model.FavoriteItem
 import com.quortv.tv.model.LiveSource
 import com.quortv.tv.model.PlayRecord
 import com.quortv.tv.model.SearchResource
+import com.quortv.tv.model.SkipConfig
 
 /**
  * 本地模式存储：SharedPreferences `selene_tv_local`。
@@ -28,6 +29,7 @@ object LocalStore {
     private const val KEY_PLAY_RECORDS = "play_records"
     private const val KEY_FAVORITES = "favorites"
     private const val KEY_SEARCH_HISTORY = "search_history"
+    private const val KEY_SKIP_CONFIGS = "skip_configs"
 
     private lateinit var prefs: SharedPreferences
     private val json = Json { ignoreUnknownKeys = true; isLenient = true; encodeDefaults = true }
@@ -107,7 +109,6 @@ object LocalStore {
         val list = if (s.isNullOrBlank()) emptyList() else safeDecode("收藏夹", emptyList<FavoriteItem>()) {
             json.decodeFromString<Map<String, FavoriteItem>>(s).values
                 .sortedByDescending { it.saveTime }
-                .filter { it.origin != "live" }
         }
         favoritesCache = list
         return list
@@ -117,7 +118,6 @@ object LocalStore {
         val map = favorites.associateBy { "${it.source}+${it.id}" }
         prefs.edit().putString(KEY_FAVORITES, json.encodeToString(map)).apply()
         favoritesCache = favorites
-            .filter { it.origin != "live" }
             .sortedByDescending { it.saveTime }
     }
 
@@ -132,6 +132,17 @@ object LocalStore {
         prefs.edit().putString(KEY_SEARCH_HISTORY, json.encodeToString(history)).apply()
     }
 
+    // ==================== 跳过片头片尾 ====================
+
+    fun getSkipConfigs(): Map<String, SkipConfig> {
+        val s = prefs.getString(KEY_SKIP_CONFIGS, null) ?: return emptyMap()
+        return safeDecode("跳过配置", emptyMap()) { json.decodeFromString<Map<String, SkipConfig>>(s) }
+    }
+
+    fun saveSkipConfigs(configs: Map<String, SkipConfig>) {
+        prefs.edit().putString(KEY_SKIP_CONFIGS, json.encodeToString(configs)).apply()
+    }
+
     // ==================== 清空 ====================
 
     fun clearAll() {
@@ -142,6 +153,7 @@ object LocalStore {
             .remove(KEY_PLAY_RECORDS)
             .remove(KEY_FAVORITES)
             .remove(KEY_SEARCH_HISTORY)
+            .remove(KEY_SKIP_CONFIGS)
             .apply()
         favoritesCache = null
     }

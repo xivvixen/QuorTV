@@ -16,6 +16,7 @@ import '../services/download_service.dart';
 import '../services/next_episode_preloader.dart';
 import '../services/danmaku_service.dart';
 import '../services/intro_skip_service.dart';
+import '../services/local_mode_storage_service.dart';
 import '../services/video_cache_manager.dart';
 import '../services/cache_telemetry.dart';
 import '../models/download_task.dart';
@@ -31,6 +32,7 @@ import '../widgets/dlna_player.dart';
 import '../widgets/dlna_device_dialog.dart';
 import '../utils/device_utils.dart';
 import '../widgets/danmaku_overlay.dart';
+import '../widgets/danmaku_settings_sheet.dart';
 import '../widgets/player_details_panel.dart';
 import '../widgets/player_episodes_panel.dart';
 import '../widgets/player_sources_panel.dart';
@@ -157,13 +159,26 @@ class _PlayerScreenState extends State<PlayerScreen>
   // 下一集自动预缓存 & 统一缓存/离线状态
   bool _preloadNextEnabled = true;
 
-  // ── 弹幕 / 跳过片头 ────────────────────────────────
-  bool _danmakuEnabled = true;
+  // ── 弹幕 / 跳过片头片尾 / 跨源迁移 ────────────────────────────────
+  DanmakuSettingsData _danmakuSettings = const DanmakuSettingsData();
+  bool get _danmakuEnabled => _danmakuSettings.enabled;
   List<DanmakuComment> _danmakuComments = const [];
+  String _danmakuProvider = '';
+  String _danmakuMediaTitle = '';
+  List<DanmakuCandidate> _danmakuCandidates = const [];
   String _danmakuKey = '';
   bool _danmakuLoading = false;
   List<IntroSegment> _introSegments = const [];
   bool _introSkipped = false;
+  bool _outroSkipped = false;
+  String _skipMode = 'auto'; // 'auto' | 'manual'
+  bool _manualSkipEnabled = false;
+  double _manualIntroSec = 0;
+  double _manualOutroSec = 0; // 负数表示片尾前多少秒
+  String? _activeSkipLabel;
+  int _activeSkipTargetMs = 0;
+  bool _activeSkipIsOutro = false;
+  PlayRecord? _migrateCandidate;
   Timer? _preloadDelayTimer;
   final ValueNotifier<int> _sourcesChangedNotifier = ValueNotifier<int>(0);
   bool _isBackgroundProbing = false;
@@ -230,6 +245,14 @@ class _PlayerScreenState extends State<PlayerScreen>
     });
     UserDataService.getPreloadNextEnabled().then((v) {
       if (mounted) setState(() => _preloadNextEnabled = v);
+    });
+    UserDataService.getSkipMode().then((v) {
+      if (mounted) setState(() => _skipMode = v);
+    });
+    UserDataService.getDanmakuSettings().then((raw) {
+      if (mounted && raw.isNotEmpty) {
+        setState(() => _danmakuSettings = DanmakuSettingsData.fromJson(raw));
+      }
     });
     VideoCacheManager.instance.init();
     VideoCacheManager.instance.addListener(_onDownloadServiceUpdated);
@@ -622,6 +645,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     // 获取播放记录
     int playEpisodeIndex = 0;
     int playTime = 0;
+    PlayRecord? migrateHit;
     if (mounted) {
       final allPlayRecords = await PageCacheService().getPlayRecords(context);
       if (!_isActiveLoad(loadGeneration)) return;
@@ -632,9 +656,27 @@ class _PlayerScreenState extends State<PlayerScreen>
         if (matchingRecords.isNotEmpty) {
           playEpisodeIndex = matchingRecords.first.index - 1;
           playTime = matchingRecords.first.playTime;
+        } else {
+          final normCur = _normTitle(videoTitle);
+          if (normCur.isNotEmpty) {
+            final maxEps = currentDetail?.episodes.length ?? 999;
+            for (final rec in allPlayRecords.data!) {
+              if (rec.source == currentSource && rec.id == currentID) continue;
+              if (_normTitle(rec.title) == normCur &&
+                  rec.index >= 1 &&
+                  rec.index <= maxEps) {
+                migrateHit = rec;
+                break;
+              }
+            }
+          }
         }
       }
     }
+    if (mounted) {
+      setState(() => _migrateCandidate = migrateHit);
+    }
+    unawaited(_loadManualSkipConfig());
 
     // 设置进度为 100%
     updateLoadingProgress(1.0);
@@ -1796,6 +1838,27 @@ class _PlayerScreenState extends State<PlayerScreen>
                     ),
                   ),
                 ),
+                GestureDetector(
+                  onTap: _showSkipConfigDialog,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: (_manualSkipEnabled || _introSegments.isNotEmpty)
+                          ? const Color(0xFF27AE60).withValues(alpha: 0.14)
+                          : (isDarkMode ? const Color(0xFF252525) : const Color(0xFFF0F2F5)),
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(
+                        color: (_manualSkipEnabled || _introSegments.isNotEmpty)
+                            ? const Color(0xFF27AE60)
+                            : (isDarkMode ? const Color(0xFF3A3A3A) : const Color(0xFFD8DEE4)),
+                      ),
+                    ),
+                    child: Text(
+                      '跳过片头: ${_skipMode == 'auto' ? '自动' : '按钮'}',
+                      style: theme.textTheme.bodySmall?.copyWith(fontSize: 12),
+                    ),
+                  ),
+                ),
               if (totalEpisodes > 1)
                 GestureDetector(
                   onTap: () {
@@ -2203,16 +2266,197 @@ class _PlayerScreenState extends State<PlayerScreen>
     }
   }
 
-  /// 拉取当前集的弹幕与片头时间段（best-effort）
+  String _normTitle(String s) => s
+      .toLowerCase()
+      .replaceAll(RegExp(r'\[[^\]]*\]|【[^】]*】|\([^)]*\)|（[^）]*）'), '')
+      .replaceAll(RegExp(r'''[\s·\-_:：()（）【】\[\]'"《》/]+'''), '')
+      .trim();
+
+  String _fmtSec(double s) {
+    final total = s.abs().round();
+    final m = total ~/ 60;
+    final sec = total % 60;
+    return '${m.toString().padLeft(2, '0')}:${sec.toString().padLeft(2, '0')}';
+  }
+
+  Future<void> _loadManualSkipConfig() async {
+    if (currentSource.isEmpty || currentID.isEmpty) return;
+    final isLocal = await UserDataService.getIsLocalMode();
+    final cfg = isLocal
+        ? await LocalModeStorageService.getSkipConfig(currentSource, currentID)
+        : await ApiService.getSkipConfig(currentSource, currentID,
+            context: mounted ? context : null);
+    if (!mounted || cfg == null) return;
+    setState(() {
+      _manualSkipEnabled = cfg['enable'] == true;
+      _manualIntroSec = (cfg['intro_time'] as num?)?.toDouble() ?? 0;
+      _manualOutroSec = (cfg['outro_time'] as num?)?.toDouble() ?? 0;
+    });
+  }
+
+  Future<void> _saveManualSkipConfig({
+    required bool enable,
+    required double introSec,
+    required double outroSec,
+  }) async {
+    setState(() {
+      _manualSkipEnabled = enable;
+      _manualIntroSec = introSec;
+      _manualOutroSec = outroSec;
+    });
+    final isLocal = await UserDataService.getIsLocalMode();
+    if (!enable && introSec == 0 && outroSec == 0) {
+      if (isLocal) {
+        await LocalModeStorageService.deleteSkipConfig(
+            currentSource, currentID);
+      } else if (mounted) {
+        await ApiService.deleteSkipConfig(currentSource, currentID,
+            context: context);
+      }
+      return;
+    }
+    final payload = {
+      'enable': enable,
+      'intro_time': introSec,
+      'outro_time': outroSec,
+    };
+    if (isLocal) {
+      await LocalModeStorageService.saveSkipConfig(
+          currentSource, currentID, payload);
+    } else if (mounted) {
+      await ApiService.saveSkipConfig(currentSource, currentID, payload,
+          context: context);
+    }
+  }
+
+  Future<void> _showSkipConfigDialog() async {
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlg) => AlertDialog(
+          title: const Text('跳过片头 / 片尾设置'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('启用手动跳过时间'),
+                subtitle: Text(
+                  '片头: ${_fmtSec(_manualIntroSec)} · 片尾: ${_manualOutroSec < 0 ? '-${_fmtSec(_manualOutroSec)}' : '未设'}',
+                ),
+                value: _manualSkipEnabled,
+                onChanged: (v) async {
+                  await _saveManualSkipConfig(
+                    enable: v,
+                    introSec: _manualIntroSec,
+                    outroSec: _manualOutroSec,
+                  );
+                  if (ctx.mounted) setDlg(() {});
+                },
+              ),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  OutlinedButton(
+                    onPressed: () async {
+                      final cur =
+                          (_videoPlayerController?.currentPosition?.inSeconds ??
+                                  0)
+                              .toDouble();
+                      if (cur <= 0) return;
+                      await _saveManualSkipConfig(
+                        enable: true,
+                        introSec: cur,
+                        outroSec: _manualOutroSec,
+                      );
+                      if (ctx.mounted) setDlg(() {});
+                    },
+                    child: const Text('设当前为片头'),
+                  ),
+                  OutlinedButton(
+                    onPressed: () async {
+                      final cur =
+                          (_videoPlayerController?.currentPosition?.inSeconds ??
+                                  0)
+                              .toDouble();
+                      final dur =
+                          (_videoPlayerController?.duration?.inSeconds ?? 0)
+                              .toDouble();
+                      if (dur <= cur || cur <= 0) return;
+                      await _saveManualSkipConfig(
+                        enable: true,
+                        introSec: _manualIntroSec,
+                        outroSec: -(dur - cur),
+                      );
+                      if (ctx.mounted) setDlg(() {});
+                    },
+                    child: const Text('设当前为片尾'),
+                  ),
+                  TextButton(
+                    onPressed: () async {
+                      await _saveManualSkipConfig(
+                        enable: false,
+                        introSec: 0,
+                        outroSec: 0,
+                      );
+                      if (ctx.mounted) setDlg(() {});
+                    },
+                    child: const Text('清除配置',
+                        style: TextStyle(color: Colors.redAccent)),
+                  ),
+                ],
+              ),
+              const Divider(height: 20),
+              const Text('触发方式（无手动配置时自动查 IntroDB）',
+                  style: TextStyle(fontSize: 12, color: Colors.grey)),
+              const SizedBox(height: 6),
+              SegmentedButton<String>(
+                segments: const [
+                  ButtonSegment(value: 'auto', label: Text('自动跳过')),
+                  ButtonSegment(value: 'manual', label: Text('显示跳过按钮')),
+                ],
+                selected: {_skipMode},
+                onSelectionChanged: (s) async {
+                  final mode = s.first;
+                  await UserDataService.saveSkipMode(mode);
+                  if (mounted) {
+                    setState(() {
+                      _skipMode = mode;
+                      _activeSkipLabel = null;
+                    });
+                  }
+                  if (ctx.mounted) setDlg(() {});
+                },
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('关闭'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 拉取当前集的 6 平台弹幕与片头时间段（best-effort）
   Future<void> _loadDanmakuAndIntro() async {
-    final key = '$videoTitle|$currentSource|$currentEpisodeIndex';
+    final key =
+        '$videoTitle|$currentSource|$currentEpisodeIndex|${_danmakuSettings.enabledSources.join(',')}';
     if (key == _danmakuKey) return;
     _danmakuKey = key;
     _introSkipped = false;
+    _outroSkipped = false;
     if (mounted) {
       setState(() {
         _danmakuComments = const [];
         _introSegments = const [];
+        _activeSkipLabel = null;
       });
     }
 
@@ -2228,27 +2472,35 @@ class _PlayerScreenState extends State<PlayerScreen>
         title: videoTitle,
         episode: currentEpisodeIndex + 1,
         episodeTitle: epTitle,
+        sources: _danmakuSettings.enabledSources,
       );
       _danmakuLoading = false;
       if (mounted && key == _danmakuKey) {
-        setState(() => _danmakuComments = match.comments);
+        setState(() {
+          _danmakuComments = match.comments;
+          _danmakuProvider = match.display ?? match.provider ?? '';
+          _danmakuMediaTitle = match.mediaTitle ?? '';
+          _danmakuCandidates = match.candidates;
+        });
       }
     }
 
     final doubanId = videoDoubanID;
     if (doubanId == null || doubanId.toString().isEmpty) return;
     if (!mounted) return;
-    final ctx = context;
     try {
-      final res = await DoubanService.getDoubanDetails(
-        ctx,
-        doubanId: doubanId.toString(),
-      );
-      final imdb = res.data?.imdbId;
-      if (imdb == null || imdb.isEmpty) return;
+      String? imdb;
+      try {
+        final res = await DoubanService.getDoubanDetails(
+          context,
+          doubanId: doubanId.toString(),
+        );
+        imdb = res.data?.imdbId;
+      } catch (_) {}
       final segs = await IntroSkipService.fetch(
         imdbId: imdb,
-        season: 1,
+        doubanId: doubanId.toString(),
+        title: videoTitle,
         episode: currentEpisodeIndex + 1,
       );
       if (mounted && key == _danmakuKey && segs.isNotEmpty) {
@@ -2266,6 +2518,42 @@ class _PlayerScreenState extends State<PlayerScreen>
     }
   }
 
+  void _updateSkipPrompt(String? label, int targetMs, bool isOutro) {
+    if (!mounted) return;
+    if (_activeSkipLabel == label &&
+        _activeSkipTargetMs == targetMs &&
+        _activeSkipIsOutro == isOutro) {
+      return;
+    }
+    setState(() {
+      _activeSkipLabel = label;
+      _activeSkipTargetMs = targetMs;
+      _activeSkipIsOutro = isOutro;
+    });
+  }
+
+  void _triggerSkipAction(int targetMs, bool isOutro, String notice) {
+    _updateSkipPrompt(null, 0, false);
+    if (isOutro) {
+      if (currentDetail != null &&
+          currentEpisodeIndex < currentDetail!.episodes.length - 1) {
+        _onNextEpisode();
+      } else {
+        _videoPlayerController?.pause();
+      }
+    } else {
+      unawaited(
+        _videoPlayerController?.seekTo(Duration(milliseconds: targetMs)) ??
+            Future<void>.value(),
+      );
+    }
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(notice), duration: const Duration(seconds: 2)),
+      );
+    }
+  }
+
   /// 视频播放进度更新回调
   void _onVideoProgressUpdate() {
     final pos = _videoPlayerController?.currentPosition;
@@ -2274,24 +2562,50 @@ class _PlayerScreenState extends State<PlayerScreen>
       VideoCacheManager.instance
           .updatePlaybackPosition(_activeCacheEntryId, pos, dur);
     }
-    // 自动跳过片头（只在本地有该集片头时间段时触发一次）
-    if (!_introSkipped && _introSegments.isNotEmpty && pos != null && dur != null) {
-      final seg = IntroSkipService.pickIntro(
-        _introSegments,
-        pos.inMilliseconds,
-        dur.inMilliseconds,
-      );
-      if (seg != null) {
-        final endMs = seg.resolveEnd(dur.inMilliseconds);
-        if (endMs > pos.inMilliseconds + 1000) {
-          _introSkipped = true;
-          debugPrint('IntroSkip: 跳过 ${seg.type} 到 ${endMs}ms');
-          unawaited(
-            _videoPlayerController?.seekTo(
-                  Duration(milliseconds: endMs),
-                ) ??
-                Future<void>.value(),
-          );
+
+    if (pos != null && dur != null && dur.inMilliseconds > 0) {
+      final posMs = pos.inMilliseconds;
+      final durMs = dur.inMilliseconds;
+      final hasManual = _manualSkipEnabled &&
+          (_manualIntroSec > 0 || _manualOutroSec < 0);
+      if (hasManual) {
+        final introMs = (_manualIntroSec * 1000).round();
+        final outroStartMs = durMs + (_manualOutroSec * 1000).round();
+        if (introMs > 0 && posMs < introMs && introMs > posMs + 800) {
+          if (_skipMode == 'manual') {
+            _updateSkipPrompt('跳过片头 (${_fmtSec(_manualIntroSec)})', introMs, false);
+          } else if (!_introSkipped) {
+            _introSkipped = true;
+            _triggerSkipAction(introMs, false, '已自动跳过片头');
+          }
+        } else if (_manualOutroSec < 0 && posMs > outroStartMs) {
+          if (_skipMode == 'manual') {
+            _updateSkipPrompt('跳过片尾', durMs, true);
+          } else if (!_outroSkipped) {
+            _outroSkipped = true;
+            _triggerSkipAction(durMs, true, '已自动跳过片尾');
+          }
+        } else {
+          _updateSkipPrompt(null, 0, false);
+        }
+      } else if (_introSegments.isNotEmpty) {
+        final seg = IntroSkipService.pickSegment(_introSegments, posMs, durMs);
+        if (seg != null) {
+          final endMs = seg.resolveEnd(durMs);
+          final isOutro = seg.type == 'outro';
+          final typeText =
+              seg.type == 'recap' ? '前情回顾' : (isOutro ? '片尾' : '片头');
+          if (_skipMode == 'manual') {
+            _updateSkipPrompt('跳过$typeText', endMs, isOutro);
+          } else if (isOutro && !_outroSkipped) {
+            _outroSkipped = true;
+            _triggerSkipAction(endMs, true, '已自动跳过片尾');
+          } else if (!isOutro && !_introSkipped && endMs > posMs + 1000) {
+            _introSkipped = true;
+            _triggerSkipAction(endMs, false, '已自动跳过$typeText');
+          }
+        } else {
+          _updateSkipPrompt(null, 0, false);
         }
       }
     }
@@ -2806,22 +3120,99 @@ class _PlayerScreenState extends State<PlayerScreen>
               _dlnaPlayerController = controller;
             },
           ),
-        // 弹幕层（B 站弹幕，随视频时间轴走；右上角带开关）
+        // 弹幕层（6 平台服务端聚合，随视频时间轴走；右上角带开关与设置）
         if (!_isCasting)
           Positioned.fill(
             child: DanmakuOverlay(
               controller: _videoPlayerController,
               comments: _danmakuComments,
               enabled: _danmakuEnabled,
+              settings: _danmakuSettings,
               onToggle: () {
-                setState(() => _danmakuEnabled = !_danmakuEnabled);
-                if (!_danmakuEnabled) {
+                final next = _danmakuSettings.copyWith(
+                    enabled: !_danmakuSettings.enabled);
+                setState(() => _danmakuSettings = next);
+                unawaited(UserDataService.saveDanmakuSettings(next.toJson()));
+                if (!next.enabled) {
                   setState(() => _danmakuComments = const []);
                 } else {
                   _danmakuKey = '';
                   unawaited(_loadDanmakuAndIntro());
                 }
               },
+              onOpenSettings: () {
+                DanmakuSettingsSheet.show(
+                  context,
+                  isPC: DeviceUtils.isPC(),
+                  initialSettings: _danmakuSettings,
+                  onSettingsChanged: (next) {
+                    final sourcesChanged = next.enabledSources.join(',') !=
+                        _danmakuSettings.enabledSources.join(',');
+                    setState(() => _danmakuSettings = next);
+                    unawaited(
+                        UserDataService.saveDanmakuSettings(next.toJson()));
+                    if (sourcesChanged && next.enabled) {
+                      _danmakuKey = '';
+                      unawaited(_loadDanmakuAndIntro());
+                    }
+                  },
+                  currentProvider: _danmakuProvider,
+                  currentMediaTitle: _danmakuMediaTitle,
+                  commentCount: _danmakuComments.length,
+                  candidates: _danmakuCandidates,
+                  defaultKeyword: videoTitle,
+                  onPickCandidate: (cand) async {
+                    final epTitle = (currentDetail != null &&
+                            currentEpisodeIndex <
+                                currentDetail!.episodesTitles.length)
+                        ? currentDetail!.episodesTitles[currentEpisodeIndex]
+                        : null;
+                    final m = await DanmakuService.match(
+                      title: videoTitle.isNotEmpty ? videoTitle : cand.title,
+                      episode: currentEpisodeIndex + 1,
+                      episodeTitle: epTitle,
+                      provider: cand.provider,
+                      mediaId: cand.mediaId,
+                    );
+                    if (mounted) {
+                      setState(() {
+                        _danmakuComments = m.comments;
+                        _danmakuProvider = m.display ?? cand.display;
+                        _danmakuMediaTitle = m.mediaTitle ?? cand.title;
+                      });
+                    }
+                  },
+                  onSearchKeyword: (kw) => DanmakuService.search(
+                    title: kw,
+                    sources: _danmakuSettings.enabledSources,
+                  ),
+                );
+              },
+            ),
+          ),
+        // 手动跳过片头/片尾浮动按钮（skipMode == 'manual'）
+        if (_activeSkipLabel != null && !_isCasting)
+          Positioned(
+            right: 14,
+            bottom: 58,
+            child: ElevatedButton.icon(
+              onPressed: () => _triggerSkipAction(
+                _activeSkipTargetMs,
+                _activeSkipIsOutro,
+                '已$_activeSkipLabel',
+              ),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF27AE60).withValues(alpha: 0.92),
+                foregroundColor: Colors.white,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20),
+                ),
+              ),
+              icon: const Icon(Icons.skip_next, size: 16),
+              label: Text(_activeSkipLabel!,
+                  style: const TextStyle(fontSize: 12)),
             ),
           ),
         // 切换播放源/集数时的加载蒙版（只遮挡播放器）
@@ -3046,6 +3437,44 @@ class _PlayerScreenState extends State<PlayerScreen>
                 ],
               ),
             ),
+
+            if (_migrateCandidate != null)
+              Container(
+                margin: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(
+                  color: Colors.amber.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: Colors.amber.withValues(alpha: 0.5)),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '发现「${_migrateCandidate!.sourceName}」第 ${_migrateCandidate!.index} 集（${_fmtSec(_migrateCandidate!.playTime.toDouble())}）进度',
+                        style: theme.textTheme.bodySmall?.copyWith(fontSize: 12),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () async {
+                        final rec = _migrateCandidate!;
+                        final idx = (rec.index - 1)
+                            .clamp(0, (currentDetail?.episodes.length ?? 1) - 1);
+                        setState(() => _migrateCandidate = null);
+                        startPlay(idx, rec.playTime);
+                        _saveProgress(force: true, scene: '迁移记录');
+                      },
+                      child: const Text('一键迁移', style: TextStyle(fontSize: 12)),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.close, size: 16),
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(),
+                      onPressed: () => setState(() => _migrateCandidate = null),
+                    ),
+                  ],
+                ),
+              ),
 
             // 源名称、年份和分类信息行
             Padding(

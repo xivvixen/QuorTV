@@ -32,6 +32,7 @@ class MainLayout extends StatefulWidget {
   final Function(String)? onSearchSubmitted;
   final VoidCallback? onClearSearch;
   final bool showBottomNav;
+  final bool showCustomCategory;
 
   const MainLayout({
     super.key,
@@ -50,6 +51,7 @@ class MainLayout extends StatefulWidget {
     this.onSearchSubmitted,
     this.onClearSearch,
     this.showBottomNav = true,
+    this.showCustomCategory = false,
   });
 
   @override
@@ -1071,6 +1073,7 @@ class _MainLayoutState extends State<MainLayout> {
       {'icon': LucideIcons.clover, 'label': '综艺'},
       {'icon': LucideIcons.radio, 'label': '直播'},
       {'icon': LucideIcons.compass, 'label': '片库'},
+      if (widget.showCustomCategory) {'icon': LucideIcons.star, 'label': '自定义'},
     ];
 
     final isTablet = DeviceUtils.isTablet(context);

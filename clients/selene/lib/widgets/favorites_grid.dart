@@ -481,16 +481,42 @@ class _FavoritesGridState extends State<FavoritesGrid>
               final favorite = _favorites[index];
               final playRecord = _favoriteToPlayRecord(favorite);
 
-              return VideoCard(
-                videoInfo: VideoInfo.fromPlayRecord(playRecord),
-                onTap: () => widget.onVideoTap(playRecord),
-                from: 'favorite', // 统一设置为收藏场景
-                cardWidth: itemWidth, // 传递计算出的宽度
-                onGlobalMenuAction: widget.onGlobalMenuAction != null
-                    ? (action) => widget.onGlobalMenuAction!(
-                        VideoInfo.fromPlayRecord(playRecord), action)
-                    : null,
-                isFavorited: true, // 收藏页面默认已收藏
+              return Stack(
+                children: [
+                  VideoCard(
+                    videoInfo: VideoInfo.fromPlayRecord(playRecord),
+                    onTap: () => widget.onVideoTap(playRecord),
+                    from: 'favorite', // 统一设置为收藏场景
+                    cardWidth: itemWidth, // 传递计算出的宽度
+                    onGlobalMenuAction: widget.onGlobalMenuAction != null
+                        ? (action) => widget.onGlobalMenuAction!(
+                            VideoInfo.fromPlayRecord(playRecord), action)
+                        : null,
+                    isFavorited: true, // 收藏页面默认已收藏
+                  ),
+                  if (favorite.origin == 'live' ||
+                      favorite.source.startsWith('live_'))
+                    Positioned(
+                      top: 6,
+                      left: 6,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF27ae60),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: const Text(
+                          '直播',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
               );
             },
           );

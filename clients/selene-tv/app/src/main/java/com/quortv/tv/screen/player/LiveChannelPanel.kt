@@ -93,6 +93,7 @@ fun LiveChannelPanel(
     osdFocus: FocusRequester,
     activeTabFocus: FocusRequester,
     onContentExitUp: () -> Unit,
+    epgSummary: String? = null,
     modifier: Modifier = Modifier,
 ) {
     val tabs = remember(groups) { listOf(AllTab) + groups.map { it.name } }
@@ -123,17 +124,38 @@ fun LiveChannelPanel(
             )
             .padding(start = 56.dp, end = 56.dp, top = 12.dp, bottom = 14.dp),
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            tabs.forEachIndexed { index, tab ->
-                LivePanelTabItem(
-                    label = tab,
-                    selected = tab == selectedTab,
-                    upTarget = osdFocus,
-                    isFirst = index == 0,
-                    isLast = index == tabs.lastIndex,
-                    onEnterContent = ::enterContent,
-                    onFocused = { selectedTab = tab },
-                    modifier = if (tab == selectedTab) Modifier.focusRequester(activeTabFocus) else Modifier,
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                tabs.forEachIndexed { index, tab ->
+                    LivePanelTabItem(
+                        label = tab,
+                        selected = tab == selectedTab,
+                        upTarget = osdFocus,
+                        isFirst = index == 0,
+                        isLast = index == tabs.lastIndex,
+                        onEnterContent = ::enterContent,
+                        onFocused = { selectedTab = tab },
+                        modifier = if (tab == selectedTab) Modifier.focusRequester(activeTabFocus) else Modifier,
+                    )
+                }
+            }
+            if (!epgSummary.isNullOrBlank()) {
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    text = epgSummary,
+                    color = Color.White.copy(alpha = 0.65f),
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.width(340.dp),
+                    textAlign = TextAlign.End,
                 )
             }
         }

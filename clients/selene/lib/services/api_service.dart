@@ -819,6 +819,91 @@ class ApiService {
     }
   }
 
+  /// 读取 /api/server-config（含公开自定义分类）
+  static Future<Map<String, dynamic>?> getServerConfig() async {
+    try {
+      final baseUrl = await _getBaseUrl();
+      if (baseUrl == null || baseUrl.isEmpty) return null;
+      final cleanBase =
+          baseUrl.endsWith('/') ? baseUrl.substring(0, baseUrl.length - 1) : baseUrl;
+      final response = await http
+          .get(
+            Uri.parse('$cleanBase/api/server-config'),
+            headers: const {'Accept': 'application/json'},
+          )
+          .timeout(const Duration(seconds: 10));
+      if (response.statusCode == 200) {
+        final decoded = json.decode(response.body);
+        if (decoded is Map<String, dynamic>) return decoded;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  /// 修改密码（非站长且非 localstorage 模式）
+  static Future<ApiResponse<void>> changePassword(
+    String oldPassword,
+    String newPassword, {
+    BuildContext? context,
+  }) async {
+    return post<void>(
+      '/api/change-password',
+      body: {
+        'oldPassword': oldPassword,
+        'newPassword': newPassword,
+      },
+      context: context,
+    );
+  }
+
+  /// 读取跳过片头片尾配置
+  static Future<Map<String, dynamic>?> getSkipConfig(
+    String source,
+    String id, {
+    BuildContext? context,
+  }) async {
+    try {
+      final response = await get<dynamic>(
+        '/api/skipconfigs',
+        queryParameters: {'source': source, 'id': id},
+        context: context,
+      );
+      if (response.success && response.data is Map) {
+        return Map<String, dynamic>.from(response.data as Map);
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  /// 保存跳过片头片尾配置
+  static Future<ApiResponse<void>> saveSkipConfig(
+    String source,
+    String id,
+    Map<String, dynamic> config, {
+    BuildContext? context,
+  }) async {
+    return post<void>(
+      '/api/skipconfigs',
+      body: {
+        'key': '$source+$id',
+        'config': config,
+      },
+      context: context,
+    );
+  }
+
+  /// 删除跳过片头片尾配置
+  static Future<ApiResponse<void>> deleteSkipConfig(
+    String source,
+    String id, {
+    BuildContext? context,
+  }) async {
+    return delete<void>(
+      '/api/skipconfigs?key=${Uri.encodeComponent('$source+$id')}',
+      context: context,
+    );
+  }
+
   /// 获取搜索建议
   static Future<List<String>> getSearchSuggestions(String query) async {
     try {

@@ -24,7 +24,14 @@ import {
 import { SearchResult } from '@/lib/types';
 import { getVideoResolutionFromM3u8, processImageUrl } from '@/lib/utils';
 
-import DanmakuOverlay, { type DanmakuItem } from '@/components/DanmakuOverlay';
+import DanmakuOverlay, {
+  type DanmakuItem,
+  type DanmakuSettings,
+  DEFAULT_DANMAKU_SETTINGS,
+} from '@/components/DanmakuOverlay';
+import DanmakuSettingsModal, {
+  type DanmakuCandidate,
+} from '@/components/DanmakuSettingsModal';
 import EpisodeSelector from '@/components/EpisodeSelector';
 import PageLayout from '@/components/PageLayout';
 
@@ -315,15 +322,101 @@ function PlayPageClient() {
   const artPlayerRef = useRef<any>(null);
   const artRef = useRef<HTMLDivElement | null>(null);
 
-  // ── 弹幕 ──────────────────────────────────────────────
+  // ── 弹幕（6 平台服务端聚合 + 样式设置 + 手动切换） ─────────────────────
   const [danmakuEnabled, setDanmakuEnabled] = useState(true);
   const [danmakuList, setDanmakuList] = useState<DanmakuItem[]>([]);
+  const [danmakuProvider, setDanmakuProvider] = useState('');
+  const [danmakuMediaTitle, setDanmakuMediaTitle] = useState('');
+  const [danmakuCandidates, setDanmakuCandidates] = useState<DanmakuCandidate[]>([]);
+  const [danmakuSettingsOpen, setDanmakuSettingsOpen] = useState(false);
+  const [danmakuSettings, setDanmakuSettings] = useState<DanmakuSettings>(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const raw = window.localStorage.getItem('quortv_danmaku_settings');
+        if (raw) return { ...DEFAULT_DANMAKU_SETTINGS, ...JSON.parse(raw) };
+      } catch { /* ignore */ }
+    }
+    return DEFAULT_DANMAKU_SETTINGS;
+  });
+  const [aspectRatioMode, setAspectRatioMode] = useState<'contain' | 'cover' | 'fill'>(() => {
+    if (typeof window !== 'undefined') {
+      const v = window.localStorage.getItem('quortv_aspect_ratio');
+      if (v === 'cover' || v === 'fill' || v === 'contain') return v;
+    }
+    return 'contain';
+  });
+  const [skipMode, setSkipMode] = useState<'auto' | 'manual'>(() => {
+    if (typeof window !== 'undefined') {
+      const v = window.localStorage.getItem('quortv_skip_mode');
+      if (v === 'manual' || v === 'auto') return v;
+    }
+    return 'auto';
+  });
+  const skipModeRef = useRef<'auto' | 'manual'>(skipMode);
+  useEffect(() => {
+    skipModeRef.current = skipMode;
+  }, [skipMode]);
+
+  const [introSegments, setIntroSegments] = useState<
+    Array<{ type: 'intro' | 'recap' | 'outro'; startMs: number; endMs: number | null }>
+  >([]);
+  const introSegmentsRef = useRef(introSegments);
+  useEffect(() => {
+    introSegmentsRef.current = introSegments;
+  }, [introSegments]);
+  const introSkippedEpisodeRef = useRef<string>('');
+  const [activeSkipPrompt, setActiveSkipPrompt] = useState<{
+    label: string;
+    targetSec: number;
+    isOutro?: boolean;
+  } | null>(null);
+  const [migratePrompt, setMigratePrompt] = useState<{
+    key: string;
+    sourceName: string;
+    index: number;
+    playTime: number;
+  } | null>(null);
+  const tvboxPlayStartRef = useRef<{ site: string; at: number } | null>(null);
 
   // 读取/保存开关（默认开）
   useEffect(() => {
     if (typeof window === 'undefined') return;
     setDanmakuEnabled(window.localStorage.getItem('quortv_danmaku') !== '0');
   }, []);
+
+  const updateDanmakuSettings = (next: DanmakuSettings) => {
+    setDanmakuSettings(next);
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem('quortv_danmaku_settings', JSON.stringify(next));
+      } catch { /* ignore */ }
+    }
+  };
+
+  const applyAspectRatio = (mode: 'contain' | 'cover' | 'fill') => {
+    setAspectRatioMode(mode);
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem('quortv_aspect_ratio', mode);
+      } catch { /* ignore */ }
+    }
+    const video = artRef.current?.querySelector('video') as HTMLVideoElement | null;
+    if (video) {
+      video.style.objectFit = mode;
+    }
+  };
+
+  const handleToggleSkipMode = () => {
+    const next: 'auto' | 'manual' = skipMode === 'auto' ? 'manual' : 'auto';
+    setSkipMode(next);
+    skipModeRef.current = next;
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem('quortv_skip_mode', next);
+      } catch { /* ignore */ }
+    }
+    setActiveSkipPrompt(null);
+  };
 
   const toggleDanmaku = () => {
     const next = !danmakuEnabled;
@@ -333,7 +426,9 @@ function PlayPageClient() {
     }
   };
 
-  // 按 片名 + 集数 拉 B 站弹幕（引擎侧做番剧匹配）
+  const enabledSourcesKey = (danmakuSettings.enabledSources || []).join(',');
+
+  // 按 片名 + 集数 拉 6 平台弹幕（服务端聚合）
   useEffect(() => {
     if (!danmakuEnabled) {
       setDanmakuList([]);
@@ -349,6 +444,7 @@ function PlayPageClient() {
       title,
       episode: String(currentEpisodeIndex + 1),
     });
+    if (enabledSourcesKey) q.set('sources', enabledSourcesKey);
     const epTitle = detail?.episodes_titles?.[currentEpisodeIndex];
     if (epTitle) q.set('episodeTitle', String(epTitle));
 
@@ -356,8 +452,11 @@ function PlayPageClient() {
       .then((r) => r.json())
       .then((j) => {
         if (!alive) return;
-        const list = j?.data?.comments;
-        setDanmakuList(Array.isArray(list) ? list : []);
+        const d = j?.data;
+        setDanmakuList(Array.isArray(d?.comments) ? d.comments : []);
+        setDanmakuProvider(String(d?.display || d?.provider || ''));
+        setDanmakuMediaTitle(String(d?.mediaTitle || ''));
+        setDanmakuCandidates(Array.isArray(d?.candidates) ? d.candidates : []);
       })
       .catch(() => {
         if (alive) setDanmakuList([]);
@@ -365,7 +464,38 @@ function PlayPageClient() {
     return () => {
       alive = false;
     };
-  }, [danmakuEnabled, videoTitle, currentEpisodeIndex, detail]);
+  }, [danmakuEnabled, videoTitle, currentEpisodeIndex, detail, enabledSourcesKey]);
+
+  // 自动片头片尾兜底：无手动配置时查 /api/tvbox/intro/segments（服务端用 doubanId 提取 imdb）
+  useEffect(() => {
+    introSkippedEpisodeRef.current = '';
+    setActiveSkipPrompt(null);
+    const dId = Number(videoDoubanId || detail?.douban_id || 0);
+    const title = String(videoTitle || '').trim();
+    if (!dId || dId <= 0) {
+      setIntroSegments([]);
+      return;
+    }
+    let alive = true;
+    const q = new URLSearchParams({
+      doubanId: String(dId),
+      episode: String(currentEpisodeIndex + 1),
+    });
+    if (title) q.set('title', title);
+    fetch('/api/tvbox/intro/segments?' + q.toString(), { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((j) => {
+        if (!alive) return;
+        const segs = j?.data?.segments;
+        setIntroSegments(Array.isArray(segs) ? segs : []);
+      })
+      .catch(() => {
+        if (alive) setIntroSegments([]);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [videoDoubanId, detail?.douban_id, videoTitle, currentEpisodeIndex]);
 
   // Wake Lock 相关
   const wakeLockRef = useRef<WakeLockSentinel | null>(null);
@@ -971,6 +1101,8 @@ function PlayPageClient() {
 
       const seq = ++playRequestSeqRef.current;
       const reqGen = switchGenRef.current;
+      const tvboxSiteKey = currentSourceRef.current.replace(/^tvbox:/, '');
+      tvboxPlayStartRef.current = tvboxSiteKey ? { site: tvboxSiteKey, at: Date.now() } : null;
       const ctrl = new AbortController();
       playFetchAbortRef.current = ctrl;
       const timer = setTimeout(() => {
@@ -1004,6 +1136,19 @@ function PlayPageClient() {
         })
         .catch(async (err) => {
           clearTimeout(timer);
+          if (tvboxSiteKey) {
+            fetch('/api/tvbox/lines/record', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                site: tvboxSiteKey,
+                ok: false,
+                ms: Math.max(1, Date.now() - (tvboxPlayStartRef.current?.at || Date.now())),
+                plays: 0,
+              }),
+            }).catch(() => { /* ignore */ });
+            tvboxPlayStartRef.current = null;
+          }
           if (seq !== playRequestSeqRef.current || reqGen !== switchGenRef.current || isManualSwitchingRef.current) return;
           const msg = err?.name === 'AbortError'
             ? '解析播放地址超时'
@@ -1680,6 +1825,33 @@ function PlayPageClient() {
 
           // 保存待恢复的播放进度，待播放器就绪后跳转
           resumeTimeRef.current = targetTime;
+          setMigratePrompt(null);
+        } else {
+          const curTitleNorm = normVideoTitle(
+            cleanVideoTitle(detailRef.current?.title || videoTitleRef.current || searchTitle || '')
+          );
+          if (curTitleNorm) {
+            let bestRecKey = '';
+            let bestRec: any = null;
+            for (const [recKey, rec] of Object.entries(allRecords)) {
+              if (!rec || recKey === key) continue;
+              const rNorm = normVideoTitle(cleanVideoTitle(rec.title || rec.search_title || ''));
+              if (!rNorm || rNorm !== curTitleNorm) continue;
+              if (!bestRec || (rec.save_time || 0) > (bestRec.save_time || 0)) {
+                bestRec = rec;
+                bestRecKey = recKey;
+              }
+            }
+            const maxEps = detailRef.current?.episodes?.length || 999;
+            if (bestRec && bestRec.index >= 1 && bestRec.index <= maxEps) {
+              setMigratePrompt({
+                key: bestRecKey,
+                sourceName: bestRec.source_name || bestRecKey.split('+')[0] || '其他源',
+                index: bestRec.index,
+                playTime: bestRec.play_time || 0,
+              });
+            }
+          }
         }
       } catch (err) {
         console.error('读取播放记录失败:', err);
@@ -2573,6 +2745,24 @@ function PlayPageClient() {
 
       // 监听视频可播放事件，这时恢复播放进度并启动下一集预缓存
       artPlayerRef.current.on('video:canplay', () => {
+        const videoEl = artRef.current?.querySelector('video') as HTMLVideoElement | null;
+        if (videoEl) {
+          videoEl.style.objectFit = aspectRatioMode;
+        }
+        if (tvboxPlayStartRef.current) {
+          const rec = tvboxPlayStartRef.current;
+          tvboxPlayStartRef.current = null;
+          fetch('/api/tvbox/lines/record', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              site: rec.site,
+              ok: true,
+              ms: Math.max(1, Date.now() - rec.at),
+              plays: 1,
+            }),
+          }).catch(() => { /* ignore */ });
+        }
         if (nextPreloadTimerRef.current) clearTimeout(nextPreloadTimerRef.current);
         nextPreloadTimerRef.current = setTimeout(() => {
           preloadNextEpisode();
@@ -2614,10 +2804,8 @@ function PlayPageClient() {
         setIsVideoLoading(false);
       });
 
-      // 监听视频时间更新事件，实现跳过片头片尾
+      // 监听视频时间更新事件，实现跳过片头片尾（手动配置优先，无则走 IntroDB 兜底；支持自动/按钮两种模式）
       artPlayerRef.current.on('video:timeupdate', () => {
-        if (!skipConfigRef.current.enable) return;
-
         const currentTime = artPlayerRef.current.currentTime || 0;
         const duration = artPlayerRef.current.duration || 0;
         const now = Date.now();
@@ -2626,24 +2814,96 @@ function PlayPageClient() {
         if (now - lastSkipCheckRef.current < 1500) return;
         lastSkipCheckRef.current = now;
 
-        // 跳过片头
-        if (
-          skipConfigRef.current.intro_time > 0 &&
-          currentTime < skipConfigRef.current.intro_time
-        ) {
-          artPlayerRef.current.currentTime = skipConfigRef.current.intro_time;
-          artPlayerRef.current.notice.show = `已跳过片头 (${formatTime(
-            skipConfigRef.current.intro_time
-          )})`;
+        const hasManual =
+          skipConfigRef.current.enable &&
+          (skipConfigRef.current.intro_time > 0 || skipConfigRef.current.outro_time < 0);
+
+        if (hasManual) {
+          if (
+            skipConfigRef.current.intro_time > 0 &&
+            currentTime < skipConfigRef.current.intro_time
+          ) {
+            if (skipModeRef.current === 'manual') {
+              setActiveSkipPrompt({
+                label: `跳过片头 (${formatTime(skipConfigRef.current.intro_time)})`,
+                targetSec: skipConfigRef.current.intro_time,
+              });
+              return;
+            }
+            artPlayerRef.current.currentTime = skipConfigRef.current.intro_time;
+            artPlayerRef.current.notice.show = `已跳过片头 (${formatTime(
+              skipConfigRef.current.intro_time
+            )})`;
+            setActiveSkipPrompt(null);
+            return;
+          }
+
+          if (
+            skipConfigRef.current.outro_time < 0 &&
+            duration > 0 &&
+            currentTime >
+              artPlayerRef.current.duration + skipConfigRef.current.outro_time
+          ) {
+            if (skipModeRef.current === 'manual') {
+              setActiveSkipPrompt({
+                label: '跳过片尾',
+                targetSec: duration,
+                isOutro: true,
+              });
+              return;
+            }
+            if (
+              currentEpisodeIndexRef.current <
+              (detailRef.current?.episodes?.length || 1) - 1
+            ) {
+              handleNextEpisode();
+            } else {
+              artPlayerRef.current.pause();
+            }
+            artPlayerRef.current.notice.show = `已跳过片尾 (${formatTime(
+              skipConfigRef.current.outro_time
+            )})`;
+            setActiveSkipPrompt(null);
+            return;
+          }
+          setActiveSkipPrompt(null);
+          return;
         }
 
-        // 跳过片尾
-        if (
-          skipConfigRef.current.outro_time < 0 &&
-          duration > 0 &&
-          currentTime >
-          artPlayerRef.current.duration + skipConfigRef.current.outro_time
-        ) {
+        // IntroDB 兜底
+        const segs = introSegmentsRef.current || [];
+        if (!segs.length) {
+          setActiveSkipPrompt(null);
+          return;
+        }
+        const curMs = currentTime * 1000;
+        const hit = segs.find((s) => {
+          const endMs = s.endMs ?? duration * 1000;
+          return curMs >= s.startMs && curMs < endMs - 800;
+        });
+        if (!hit) {
+          setActiveSkipPrompt(null);
+          return;
+        }
+        const targetSec = hit.endMs ? hit.endMs / 1000 : duration;
+        const epKey = `${currentSourceRef.current}|${currentIdRef.current}|${currentEpisodeIndexRef.current}|${hit.type}`;
+        if (skipModeRef.current === 'manual') {
+          const label =
+            hit.type === 'recap'
+              ? '跳过前情回顾'
+              : hit.type === 'outro'
+              ? '跳过片尾'
+              : '跳过片头';
+          setActiveSkipPrompt({
+            label,
+            targetSec,
+            isOutro: hit.type === 'outro',
+          });
+          return;
+        }
+        if (introSkippedEpisodeRef.current === epKey) return;
+        introSkippedEpisodeRef.current = epKey;
+        if (hit.type === 'outro') {
           if (
             currentEpisodeIndexRef.current <
             (detailRef.current?.episodes?.length || 1) - 1
@@ -2652,10 +2912,13 @@ function PlayPageClient() {
           } else {
             artPlayerRef.current.pause();
           }
-          artPlayerRef.current.notice.show = `已跳过片尾 (${formatTime(
-            skipConfigRef.current.outro_time
-          )})`;
+          artPlayerRef.current.notice.show = '已自动跳过片尾';
+        } else {
+          artPlayerRef.current.currentTime = targetSec;
+          artPlayerRef.current.notice.show =
+            hit.type === 'recap' ? '已自动跳过前情回顾' : '已自动跳过片头';
         }
+        setActiveSkipPrompt(null);
       });
 
       artPlayerRef.current.on('error', (err: any) => {
@@ -2981,6 +3244,26 @@ function PlayPageClient() {
                 </select>
               )}
 
+              <select
+                aria-label='画面比例'
+                value={aspectRatioMode}
+                onChange={(e) => applyAspectRatio(e.target.value as 'contain' | 'cover' | 'fill')}
+                className='px-2.5 py-1 rounded-full text-xs border border-gray-200 dark:border-gray-700 bg-white/80 dark:bg-gray-800/80 text-gray-700 dark:text-gray-200 focus:outline-none'
+              >
+                <option value='contain'>画面: 默认</option>
+                <option value='cover'>画面: 铺满</option>
+                <option value='fill'>画面: 拉伸</option>
+              </select>
+
+              <button
+                type='button'
+                onClick={handleToggleSkipMode}
+                className='px-3 py-1.5 rounded-full text-xs font-medium bg-white/80 hover:bg-white dark:bg-gray-800/80 dark:hover:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 shadow-sm transition-all'
+                title='切换跳过片头片尾的交互方式'
+              >
+                跳过片头: {skipMode === 'auto' ? '自动' : '按钮'}
+              </button>
+
               <button
                 type='button'
                 data-testid='manual-next-source'
@@ -3113,24 +3396,61 @@ function PlayPageClient() {
                   className='bg-black w-full h-full rounded-xl overflow-hidden shadow-lg'
                 ></div>
 
-                {/* 弹幕层（B 站弹幕，跟随 video 时间轴） */}
+                {/* 弹幕层（6 平台服务端聚合，跟随 video 时间轴） */}
                 <DanmakuOverlay
                   containerRef={artRef}
                   comments={danmakuList}
                   enabled={danmakuEnabled}
+                  settings={danmakuSettings}
                 />
 
-                {/* 弹幕开关 */}
-                <button
-                  type='button'
-                  onClick={toggleDanmaku}
-                  title={danmakuEnabled ? '关闭弹幕' : '开启弹幕'}
-                  className='absolute top-3 right-3 z-[450] rounded-full bg-black/55 hover:bg-black/75 px-3 py-1 text-xs font-medium text-white border border-white/25 backdrop-blur-sm transition-colors'
-                >
-                  {danmakuEnabled
-                    ? `💬 弹幕 开${danmakuList.length ? ` ${danmakuList.length}` : ''}`
-                    : '💬 弹幕 关'}
-                </button>
+                {/* 弹幕开关 + 设置按钮 */}
+                <div className='absolute top-3 right-3 z-[450] flex items-center gap-1.5'>
+                  <button
+                    type='button'
+                    onClick={toggleDanmaku}
+                    title={danmakuEnabled ? '关闭弹幕' : '开启弹幕'}
+                    className='rounded-full bg-black/55 hover:bg-black/75 px-3 py-1 text-xs font-medium text-white border border-white/25 backdrop-blur-sm transition-colors'
+                  >
+                    {danmakuEnabled
+                      ? `💬 弹幕 开${danmakuList.length ? ` ${danmakuList.length}` : ''}`
+                      : '💬 弹幕 关'}
+                  </button>
+                  <button
+                    type='button'
+                    onClick={() => setDanmakuSettingsOpen(true)}
+                    title='弹幕来源与显示设置'
+                    className='rounded-full bg-black/55 hover:bg-black/75 px-2.5 py-1 text-xs font-medium text-white border border-white/25 backdrop-blur-sm transition-colors'
+                  >
+                    ⚙
+                  </button>
+                </div>
+
+                {/* 手动跳过片头/片尾按钮（skipMode === 'manual' 时触发） */}
+                {activeSkipPrompt && (
+                  <button
+                    type='button'
+                    onClick={() => {
+                      if (!artPlayerRef.current) return;
+                      if (activeSkipPrompt.isOutro) {
+                        if (
+                          currentEpisodeIndexRef.current <
+                          (detailRef.current?.episodes?.length || 1) - 1
+                        ) {
+                          handleNextEpisode();
+                        } else {
+                          artPlayerRef.current.pause();
+                        }
+                      } else {
+                        artPlayerRef.current.currentTime = activeSkipPrompt.targetSec;
+                      }
+                      setActiveSkipPrompt(null);
+                    }}
+                    className='absolute bottom-16 right-4 z-[460] rounded-full bg-green-600/90 hover:bg-green-500 px-3.5 py-1.5 text-xs font-semibold text-white shadow-lg border border-white/25 backdrop-blur-sm transition-all'
+                  >
+                    {activeSkipPrompt.label} ⏭
+                  </button>
+                )}
 
                 {/* 换源加载蒙层 */}
                 {isVideoLoading && (
@@ -3235,6 +3555,55 @@ function PlayPageClient() {
           </div>
         </div>
 
+        {/* 跨源迁移播放记录提示 */}
+        {migratePrompt && (
+          <div className='flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-xl bg-amber-50 dark:bg-amber-900/25 border border-amber-200 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-200'>
+            <span>
+              发现来自「{migratePrompt.sourceName}」第 {migratePrompt.index} 集（{formatTime(migratePrompt.playTime)}）的观看进度
+            </span>
+            <div className='flex items-center gap-2'>
+              <button
+                type='button'
+                onClick={async () => {
+                  const targetIdx = Math.max(0, migratePrompt.index - 1);
+                  const targetTime = migratePrompt.playTime;
+                  setCurrentEpisodeIndex(targetIdx);
+                  resumeTimeRef.current = targetTime;
+                  if (artPlayerRef.current && targetTime > 0) {
+                    try { artPlayerRef.current.currentTime = targetTime; } catch { /* ignore */ }
+                  }
+                  if (currentSourceRef.current && currentIdRef.current) {
+                    await savePlayRecord(currentSourceRef.current, currentIdRef.current, {
+                      title: videoTitleRef.current || detailRef.current?.title || '',
+                      source_name: detailRef.current?.source_name || currentSourceRef.current,
+                      cover: detailRef.current?.poster || videoCover || '',
+                      year: detailRef.current?.year || videoYear || '',
+                      index: migratePrompt.index,
+                      total_episodes: detailRef.current?.episodes?.length || 1,
+                      play_time: targetTime,
+                      total_time: artPlayerRef.current?.duration || 0,
+                      save_time: Date.now(),
+                      search_title: searchTitle || videoTitleRef.current || '',
+                    }).catch(() => { /* ignore */ });
+                  }
+                  setMigratePrompt(null);
+                  setAutoSwitchNotice(`已迁移至第 ${migratePrompt.index} 集 ${formatTime(targetTime)}`);
+                }}
+                className='px-3 py-1 rounded-full bg-amber-600 hover:bg-amber-700 text-white font-medium'
+              >
+                一键迁移进度
+              </button>
+              <button
+                type='button'
+                onClick={() => setMigratePrompt(null)}
+                className='px-2 py-1 text-amber-700 dark:text-amber-300 hover:underline'
+              >
+                忽略
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* 详情展示 */}
         <div className='grid grid-cols-1 md:grid-cols-4 gap-4'>
           {/* 文字区 */}
@@ -3330,6 +3699,41 @@ function PlayPageClient() {
             </div>
           </div>
         </div>
+        <DanmakuSettingsModal
+          open={danmakuSettingsOpen}
+          onClose={() => setDanmakuSettingsOpen(false)}
+          settings={danmakuSettings}
+          onSettingsChange={updateDanmakuSettings}
+          currentProvider={danmakuProvider}
+          currentMediaTitle={danmakuMediaTitle}
+          commentCount={danmakuList.length}
+          candidates={danmakuCandidates}
+          defaultKeyword={String(videoTitle || '').trim()}
+          onPickCandidate={async (cand) => {
+            const q = new URLSearchParams({
+              provider: cand.provider,
+              mediaId: cand.mediaId,
+              title: String(videoTitle || cand.title || '').trim(),
+              episode: String(currentEpisodeIndex + 1),
+            });
+            const epTitle = detail?.episodes_titles?.[currentEpisodeIndex];
+            if (epTitle) q.set('episodeTitle', String(epTitle));
+            const r = await fetch('/api/danmaku/match?' + q.toString(), { cache: 'no-store' });
+            const j = await r.json();
+            const d = j?.data;
+            setDanmakuList(Array.isArray(d?.comments) ? d.comments : []);
+            setDanmakuProvider(String(d?.display || cand.display || cand.provider));
+            setDanmakuMediaTitle(String(d?.mediaTitle || cand.title || ''));
+          }}
+          onSearchKeyword={async (keyword) => {
+            const q = new URLSearchParams({ title: keyword });
+            if (enabledSourcesKey) q.set('sources', enabledSourcesKey);
+            const r = await fetch('/api/danmaku/search?' + q.toString(), { cache: 'no-store' });
+            const j = await r.json();
+            const flat = j?.data?.media;
+            return Array.isArray(flat) ? flat : [];
+          }}
+        />
       </div>
     </PageLayout>
   );

@@ -9,12 +9,24 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
 import com.quortv.tv.model.DanmakuComment
 import com.quortv.tv.service.danmaku.DanmakuEpisode
 import com.quortv.tv.service.danmaku.DanmakuMedia
 import com.quortv.tv.service.danmaku.DanmakuSource
 import com.quortv.tv.service.danmaku.DanmakuSources
 import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -35,6 +47,7 @@ object DanmakuService {
 
     private const val TTL_HIT = 7L * 24 * 60 * 60 * 1000   // 命中 7 天
     private const val CACHE_DIR = "danmaku_cache"
+    private val serverEpisodeCache = ConcurrentHashMap<String, List<DanmakuComment>>()
 
     /** 某源 search 命中的一条候选剧集。score = matchScore（仅供排序/调试）。 */
     data class Candidate(val mediaId: String, val title: String, val score: Int)
@@ -59,15 +72,118 @@ object DanmakuService {
     private fun sourceFor(context: Context, def: DanmakuSources.Def): DanmakuSource =
         sources.getOrPut(def.key) { def.factory() }
 
+    private fun canUseServerDanmaku(): Boolean =
+        !AppDataService.isLocalModeSync() &&
+            AppDataService.isLoggedInSync() &&
+            !AppDataService.getServerUrlSync().isNullOrBlank() &&
+            !AppDataService.getCookiesSync().isNullOrBlank()
+
+    private fun serverGetJson(pathAndQuery: String, timeoutMs: Int = 15000): JsonObject? {
+        val base = AppDataService.getServerUrlSync()?.trimEnd('/') ?: return null
+        val cookies = AppDataService.getCookiesSync() ?: return null
+        val conn = URL(base + pathAndQuery).openConnection() as HttpURLConnection
+        return try {
+            conn.requestMethod = "GET"
+            conn.connectTimeout = timeoutMs
+            conn.readTimeout = timeoutMs
+            conn.setRequestProperty("Accept", "application/json")
+            conn.setRequestProperty("Cookie", cookies)
+            if (conn.responseCode !in 200..299) return null
+            val body = conn.inputStream.bufferedReader().use { it.readText() }
+            val root = json.parseToJsonElement(body).jsonObject
+            (root["data"] as? JsonObject) ?: root
+        } catch (_: Exception) {
+            null
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun probeViaServer(title: String, defs: List<DanmakuSources.Def>): List<SourceMatch> {
+        val sourcesCsv = defs.joinToString(",") { it.key }
+        val qTitle = URLEncoder.encode(title.trim(), "UTF-8")
+        val qSources = URLEncoder.encode(sourcesCsv, "UTF-8")
+        val data = serverGetJson("/api/danmaku/search?title=$qTitle&sources=$qSources", 12000) ?: return emptyList()
+        val arr = data["sources"] as? JsonArray ?: return emptyList()
+        val out = mutableListOf<SourceMatch>()
+        arr.forEach { el ->
+            val srcObj = el as? JsonObject ?: return@forEach
+            val key = srcObj["key"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+            val def = DanmakuSources.byKey[key] ?: return@forEach
+            if (def !in defs) return@forEach
+            val mediaArr = srcObj["media"] as? JsonArray ?: return@forEach
+            val cands = mediaArr.mapNotNull { mEl ->
+                val m = mEl as? JsonObject ?: return@mapNotNull null
+                val mediaId = m["mediaId"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+                val mediaTitle = m["title"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+                if (mediaId.isEmpty() || mediaTitle.isEmpty()) return@mapNotNull null
+                val rawScore = m["matchScore"]?.jsonPrimitive?.doubleOrNull ?: 0.0
+                val intScore = (rawScore * 10000).toInt().coerceAtLeast(1)
+                Candidate(mediaId, mediaTitle, intScore)
+            }.take(3)
+            if (cands.isNotEmpty()) {
+                out.add(SourceMatch(def.key, def.display, cands))
+            }
+        }
+        return out.sortedByDescending { it.candidates.firstOrNull()?.score ?: 0 }
+    }
+
+    private fun parseCommentColor(raw: kotlinx.serialization.json.JsonElement?): Long {
+        if (raw == null) return 16777215L
+        val p = raw as? kotlinx.serialization.json.JsonPrimitive ?: return 16777215L
+        p.longOrNull?.let { return it }
+        val s = p.contentOrNull?.trim().orEmpty()
+        if (s.startsWith("#")) {
+            return s.removePrefix("#").toLongOrNull(16) ?: 16777215L
+        }
+        return s.toLongOrNull() ?: 16777215L
+    }
+
+    private fun fetchEpisodeCommentsViaServer(
+        sourceKey: String,
+        mediaId: String,
+        episode1Based: Int,
+    ): List<DanmakuComment> {
+        val memoKey = "$sourceKey|$mediaId|$episode1Based"
+        serverEpisodeCache[memoKey]?.let { return it }
+        val qProv = URLEncoder.encode(sourceKey, "UTF-8")
+        val qMedia = URLEncoder.encode(mediaId, "UTF-8")
+        val data = serverGetJson(
+            "/api/danmaku/match?provider=$qProv&mediaId=$qMedia&episode=$episode1Based",
+            22000,
+        ) ?: return emptyList()
+        val arr = data["comments"] as? JsonArray ?: return emptyList()
+        val parsed = arr.mapNotNull { el ->
+            val obj = el as? JsonObject ?: return@mapNotNull null
+            val text = (obj["content"] ?: obj["text"] ?: obj["m"])?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+            if (text.isEmpty()) return@mapNotNull null
+            val timeMs = obj["timeMs"]?.jsonPrimitive?.longOrNull
+                ?: ((obj["time"] ?: obj["t"])?.jsonPrimitive?.doubleOrNull?.times(1000.0)?.toLong())
+                ?: return@mapNotNull null
+            val mode = (obj["mode"] ?: obj["type"])?.jsonPrimitive?.intOrNull ?: DanmakuComment.MODE_SCROLL
+            val color = parseCommentColor(obj["color"])
+            DanmakuComment(timeMs = timeMs, mode = mode, color = color, content = text)
+        }
+        if (parsed.isNotEmpty()) {
+            serverEpisodeCache[memoKey] = parsed
+        }
+        return parsed
+    }
+
     /**
      * 并发对所有启用源跑 **search**，返回命中该剧的候选源（按注册表优先级顺序，首项即默认渲染源）。
-     * 只调 search，不拉弹幕正文 —— 轻量，进页/切集即可全量跑。
+     * 服务端模式优先走后端 `/api/danmaku/search` 6 平台聚合，本地模式或服务端异常时回退到客户端直连。
      */
     suspend fun probe(context: Context, title: String): List<SourceMatch> = withContext(Dispatchers.IO) {
         if (title.isBlank()) return@withContext emptyList()
         val enabled = AppDataService.getEnabledDanmakuSourcesSync()
         val defs = DanmakuSources.ALL.filter { it.key in enabled }
         if (defs.isEmpty()) return@withContext emptyList()
+
+        if (canUseServerDanmaku()) {
+            val serverHits = runCatching { probeViaServer(title, defs) }.getOrDefault(emptyList())
+            if (serverHits.isNotEmpty()) return@withContext serverHits
+        }
 
         val matched = coroutineScope {
             defs.map { def ->
@@ -265,6 +381,21 @@ object DanmakuService {
         val toSec = fromSec + CHUNK_SEC
         val file = cacheFile(context, "${sourceKey}_${mediaId}_${episode1Based}_c$chunk")
         readCache(file)?.let { return@withContext it }
+
+        if (canUseServerDanmaku()) {
+            val full = runCatching { fetchEpisodeCommentsViaServer(sourceKey, mediaId, episode1Based) }
+                .getOrDefault(emptyList())
+            if (full.isNotEmpty()) {
+                val fromMs = fromSec * 1000L
+                val toMs = toSec * 1000L
+                val slice = full.filter { it.timeMs in fromMs until toMs }
+                if (slice.isNotEmpty()) {
+                    runCatching { file.writeText(json.encodeToString(Cached(System.currentTimeMillis(), slice))) }
+                }
+                return@withContext slice
+            }
+        }
+
         val epId = resolveEpisodeId(context, sourceKey, mediaId, episode1Based) ?: return@withContext emptyList()
         val src = sourceFor(context, DanmakuSources.byKey[sourceKey]!!)
         val list = runCatching { src.getComments(epId, fromSec, toSec) }.getOrDefault(emptyList())
@@ -275,6 +406,8 @@ object DanmakuService {
 
     /** 清空弹幕缓存目录。 */
     suspend fun clearCache(context: Context) = withContext(Dispatchers.IO) {
+        serverEpisodeCache.clear()
+        epIdMemo.clear()
         runCatching { File(context.cacheDir, CACHE_DIR).deleteRecursively() }
         Unit
     }

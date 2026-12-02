@@ -63,29 +63,33 @@ fun TabSwitcher(
     onBackPressed: () -> Unit,
     modifier: Modifier = Modifier,
     focusRequester: FocusRequester = remember { FocusRequester() },
-    onFocusChanged: (Boolean) -> Unit = {}
+    onFocusChanged: (Boolean) -> Unit = {},
+    showCustomTab: Boolean = false,
 ) {
     // 内置标签页列表
-    val tabs = remember {
-        listOf(
-            TabItem("search", "搜索", Icons.Default.Search, isIconOnly = true),
-            TabItem("home", "首页", Icons.Default.Home),
-            TabItem("movies", "电影", Icons.Default.Movie),
-            TabItem("series", "剧集", Icons.Default.Tv),
-            TabItem("anime", "动漫", Icons.Default.Pets),
-            TabItem("show", "综艺", Icons.Default.Stars),
-            TabItem("live", "直播", Icons.Default.RadioButtonChecked),
-            TabItem("library", "片库", Icons.Default.VideoLibrary),
-            TabItem("downloads", "下载", Icons.Default.Download),
-            TabItem("settings", "设置", Icons.Default.Settings)
-        )
+    val tabs = remember(showCustomTab) {
+        buildList {
+            add(TabItem("search", "搜索", Icons.Default.Search, isIconOnly = true))
+            add(TabItem("home", "首页", Icons.Default.Home))
+            add(TabItem("movies", "电影", Icons.Default.Movie))
+            add(TabItem("series", "剧集", Icons.Default.Tv))
+            add(TabItem("anime", "动漫", Icons.Default.Pets))
+            add(TabItem("show", "综艺", Icons.Default.Stars))
+            if (showCustomTab) {
+                add(TabItem("custom", "自定义", Icons.Default.Star))
+            }
+            add(TabItem("live", "直播", Icons.Default.RadioButtonChecked))
+            add(TabItem("library", "片库", Icons.Default.VideoLibrary))
+            add(TabItem("downloads", "下载", Icons.Default.Download))
+            add(TabItem("settings", "设置", Icons.Default.Settings))
+        }
     }
     
     // 焦点请求器，用于控制初始焦点
-    val focusRequesters = remember { tabs.map { FocusRequester() } }
+    val focusRequesters = remember(tabs) { tabs.map { FocusRequester() } }
     
     // 获取当前选中 tab 的 FocusRequester，用于 focusRestorer
-    val selectedTabIndex = remember(selectedTabId) { tabs.indexOfFirst { it.id == selectedTabId } }
+    val selectedTabIndex = remember(selectedTabId, tabs) { tabs.indexOfFirst { it.id == selectedTabId } }
     val selectedTabFocusRequester = if (selectedTabIndex >= 0) focusRequesters[selectedTabIndex] else focusRequesters[0]
     
     // 当前聚焦的标签 ID（用于自动切换逻辑）

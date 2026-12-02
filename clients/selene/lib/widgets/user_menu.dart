@@ -43,6 +43,8 @@ class _UserMenuState extends State<UserMenu> {
   bool _preferSpeedTest = true;
   bool _localSearch = false;
   bool _isLocalMode = false;
+  String _decodeMode = 'hardware';
+  String _storageType = 'sqlite';
 
   @override
   void initState() {
@@ -71,6 +73,8 @@ class _UserMenuState extends State<UserMenu> {
     final m3u8ProxyUrl = await UserDataService.getM3u8ProxyUrl();
     final preferSpeedTest = await UserDataService.getPreferSpeedTest();
     final localSearch = await UserDataService.getLocalSearch();
+    final decodeMode = await UserDataService.getDecodeMode();
+    final serverCfg = !isLocalMode ? await ApiService.getServerConfig() : null;
 
     if (mounted) {
       setState(() {
@@ -82,6 +86,10 @@ class _UserMenuState extends State<UserMenu> {
         _m3u8ProxyUrl = m3u8ProxyUrl;
         _preferSpeedTest = preferSpeedTest;
         _localSearch = localSearch;
+        _decodeMode = decodeMode;
+        if (serverCfg != null && serverCfg['StorageType'] != null) {
+          _storageType = serverCfg['StorageType'].toString();
+        }
       });
     }
   }
@@ -282,6 +290,118 @@ class _UserMenuState extends State<UserMenu> {
         (route) => false,
       );
     }
+  }
+
+  Future<void> _showChangePasswordDialog() async {
+    final oldCtrl = TextEditingController();
+    final newCtrl = TextEditingController();
+    final confirmCtrl = TextEditingController();
+    String? errMsg;
+    bool submitting = false;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlgState) => AlertDialog(
+          backgroundColor:
+              widget.isDarkMode ? const Color(0xFF2c2c2c) : Colors.white,
+          title: const Text('修改密码'),
+          content: SizedBox(
+            width: 340,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: oldCtrl,
+                  obscureText: true,
+                  decoration: const InputDecoration(
+                    labelText: '旧密码',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: newCtrl,
+                  obscureText: true,
+                  decoration: const InputDecoration(
+                    labelText: '新密码（至少 6 位）',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: confirmCtrl,
+                  obscureText: true,
+                  decoration: const InputDecoration(
+                    labelText: '确认新密码',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+                if (errMsg != null) ...[
+                  const SizedBox(height: 10),
+                  Text(errMsg!,
+                      style:
+                          const TextStyle(color: Colors.red, fontSize: 12.5)),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: submitting ? null : () => Navigator.pop(ctx),
+              child: const Text('取消'),
+            ),
+            ElevatedButton(
+              onPressed: submitting
+                  ? null
+                  : () async {
+                      final oldP = oldCtrl.text;
+                      final newP = newCtrl.text;
+                      final confP = confirmCtrl.text;
+                      if (oldP.isEmpty) {
+                        setDlgState(() => errMsg = '旧密码不能为空');
+                        return;
+                      }
+                      if (newP.trim().length < 6) {
+                        setDlgState(() => errMsg = '新密码长度至少为 6 位');
+                        return;
+                      }
+                      if (oldP == newP) {
+                        setDlgState(() => errMsg = '新密码不能与旧密码相同');
+                        return;
+                      }
+                      if (newP != confP) {
+                        setDlgState(() => errMsg = '两次输入的新密码不一致');
+                        return;
+                      }
+                      setDlgState(() {
+                        submitting = true;
+                        errMsg = null;
+                      });
+                      final res = await ApiService.changePassword(oldP, newP);
+                      if (!ctx.mounted) return;
+                      if (res.success) {
+                        Navigator.pop(ctx);
+                        await _handleLogout();
+                      } else {
+                        setDlgState(() {
+                          submitting = false;
+                          errMsg = res.message ?? '修改密码失败';
+                        });
+                      }
+                    },
+              child: Text(submitting ? '提交中...' : '确认修改'),
+            ),
+          ],
+        ),
+      ),
+    );
+    oldCtrl.dispose();
+    newCtrl.dispose();
+    confirmCtrl.dispose();
   }
 
   /// 自动换源超时设置：允许用户自定义切源等待秒数
@@ -990,6 +1110,28 @@ class _UserMenuState extends State<UserMenu> {
                           ? const Color(0xFF374151)
                           : const Color(0xFFe5e7eb),
                     ),
+                    // 播放器解码方式
+                    _buildOptionSelector(
+                      title: '视频解码方式',
+                      currentValue: _decodeMode == 'software' ? '软解' : '硬解',
+                      options: const ['硬解', '软解'],
+                      onChanged: (value) async {
+                        final mode = value == '软解' ? 'software' : 'hardware';
+                        await UserDataService.saveDecodeMode(mode);
+                        if (!mounted) return;
+                        setState(() {
+                          _decodeMode = mode;
+                        });
+                      },
+                      icon: LucideIcons.cpu,
+                    ),
+                    // 分割线
+                    Container(
+                      height: 1,
+                      color: widget.isDarkMode
+                          ? const Color(0xFF374151)
+                          : const Color(0xFFe5e7eb),
+                    ),
                     // 优选测速选项
                     _buildToggleOption(
                       title: '优选测速',
@@ -1235,6 +1377,48 @@ class _UserMenuState extends State<UserMenu> {
                         ),
                       ),
                     ),
+                    if (!_isLocalMode &&
+                        _role != 'owner' &&
+                        _storageType != 'localstorage') ...[
+                      Container(
+                        height: 1,
+                        color: widget.isDarkMode
+                            ? const Color(0xFF374151)
+                            : const Color(0xFFe5e7eb),
+                      ),
+                      Material(
+                        color: Colors.transparent,
+                        child: InkWell(
+                          onTap: _showChangePasswordDialog,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 10,
+                            ),
+                            child: Row(
+                              children: [
+                                const Icon(
+                                  LucideIcons.keyRound,
+                                  size: 20,
+                                  color: Color(0xFF10b981),
+                                ),
+                                const SizedBox(width: 12),
+                                Text(
+                                  '修改密码',
+                                  style: FontUtils.poppins(
+                                    fontSize: 16,
+                                    color: widget.isDarkMode
+                                        ? const Color(0xFFffffff)
+                                        : const Color(0xFF1f2937),
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                     // 分割线
                     Container(
                       height: 1,

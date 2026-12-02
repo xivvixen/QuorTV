@@ -16,6 +16,7 @@ object OfflineCacheSettings {
     private const val KEY_AUTO_CLEAN_DAYS = "auto_clean_days"
     private const val KEY_CLEAN_ON_START = "clean_on_start"
     private const val KEY_PRELOAD_NEXT = "preload_next_enabled"
+    private const val KEY_VIEW_MODE = "view_mode"
 
     const val MIN_CONCURRENCY = 1
     const val MAX_CONCURRENCY = 4
@@ -45,4 +46,10 @@ object OfflineCacheSettings {
     /** 播放时自动预缓存下一集（默认开启，与手机端 preload_next_enabled 一致） */
     fun preloadNextEnabled(): Boolean = prefs.getBoolean(KEY_PRELOAD_NEXT, true)
     fun setPreloadNextEnabled(v: Boolean) = prefs.edit().putBoolean(KEY_PRELOAD_NEXT, v).apply()
+
+    /** 离线下载视图模式：poster（海报墙分组） / list（平铺列表） */
+    fun viewMode(): String =
+        prefs.getString(KEY_VIEW_MODE, "poster")?.takeIf { it == "list" || it == "poster" } ?: "poster"
+    fun setViewMode(mode: String) =
+        prefs.edit().putString(KEY_VIEW_MODE, if (mode == "list") "list" else "poster").apply()
 }

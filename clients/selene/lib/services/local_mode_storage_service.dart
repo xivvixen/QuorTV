@@ -14,6 +14,7 @@ class LocalModeStorageService {
   static const String _playRecordsKey = 'local_mode_play_records';
   static const String _favoritesKey = 'local_mode_favorites';
   static const String _searchHistoryKey = 'local_mode_search_history';
+  static const String _skipConfigsKey = 'local_mode_skip_configs';
 
   // 内存缓存
   static List<FavoriteItem>? _favoritesCache;
@@ -321,6 +322,51 @@ class LocalModeStorageService {
     await prefs.remove(_searchHistoryKey);
   }
 
+  // ==================== 跳过片头片尾配置 ====================
+
+  static Future<Map<String, dynamic>?> getSkipConfig(
+      String source, String id) async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_skipConfigsKey);
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final map = jsonDecode(raw);
+      if (map is Map && map['$source+$id'] is Map) {
+        return Map<String, dynamic>.from(map['$source+$id'] as Map);
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  static Future<void> saveSkipConfig(
+      String source, String id, Map<String, dynamic> config) async {
+    final prefs = await SharedPreferences.getInstance();
+    Map<String, dynamic> map = {};
+    final raw = prefs.getString(_skipConfigsKey);
+    if (raw != null && raw.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map) map = Map<String, dynamic>.from(decoded);
+      } catch (_) {}
+    }
+    map['$source+$id'] = config;
+    await prefs.setString(_skipConfigsKey, jsonEncode(map));
+  }
+
+  static Future<void> deleteSkipConfig(String source, String id) async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_skipConfigsKey);
+    if (raw == null || raw.isEmpty) return;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map) {
+        final map = Map<String, dynamic>.from(decoded);
+        map.remove('$source+$id');
+        await prefs.setString(_skipConfigsKey, jsonEncode(map));
+      }
+    } catch (_) {}
+  }
+
   // ==================== 清除所有本地模式数据 ====================
 
   /// 清除所有本地模式数据
@@ -331,5 +377,7 @@ class LocalModeStorageService {
     await clearPlayRecords();
     await clearFavorites();
     await clearSearchHistory();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_skipConfigsKey);
   }
 }

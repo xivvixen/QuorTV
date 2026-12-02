@@ -3,6 +3,7 @@ package com.quortv.tv.data.local
 import com.quortv.tv.data.UserDataRepository
 import com.quortv.tv.model.FavoriteItem
 import com.quortv.tv.model.PlayRecord
+import com.quortv.tv.model.SkipConfig
 
 /**
  * 本地模式的用户数据实现：基于 LocalStore SharedPreferences。
@@ -91,5 +92,19 @@ object LocalUserDataRepository : UserDataRepository {
 
     override fun clearSearchHistory() {
         LocalStore.saveSearchHistory(emptyList())
+    }
+
+    override fun getSkipConfig(source: String, id: String): SkipConfig? {
+        return LocalStore.getSkipConfigs()["$source+$id"]
+    }
+
+    override fun saveSkipConfig(source: String, id: String, config: SkipConfig) {
+        val next = LocalStore.getSkipConfigs().toMutableMap()
+        next["$source+$id"] = config
+        LocalStore.saveSkipConfigs(next)
+    }
+
+    override fun deleteSkipConfig(source: String, id: String) {
+        LocalStore.saveSkipConfigs(LocalStore.getSkipConfigs() - "$source+$id")
     }
 }

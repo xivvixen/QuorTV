@@ -70,6 +70,8 @@ class PCPlayerControls extends StatefulWidget {
   final bool live;
   final ValueNotifier<double> playbackSpeedListenable;
   final Future<void> Function(double speed) onSetSpeed;
+  final String aspectMode;
+  final VoidCallback? onCycleAspectMode;
 
   const PCPlayerControls({
     super.key,
@@ -93,6 +95,8 @@ class PCPlayerControls extends StatefulWidget {
     this.live = false,
     required this.playbackSpeedListenable,
     required this.onSetSpeed,
+    this.aspectMode = 'contain',
+    this.onCycleAspectMode,
   });
 
   @override
@@ -934,6 +938,26 @@ class _PCPlayerControlsState extends State<PCPlayerControls> {
                               ),
                             ),
                           if (widget.live) const Spacer(),
+                          if (widget.onCycleAspectMode != null)
+                            HoverButton(
+                              onTap: () {
+                                _onUserInteraction();
+                                widget.onCycleAspectMode?.call();
+                              },
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                              child: Text(
+                                widget.aspectMode == 'cover'
+                                    ? '铺满'
+                                    : widget.aspectMode == 'fill'
+                                        ? '拉伸'
+                                        : '默认',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ),
                           // 网页全屏按钮（仅在非真全屏时显示）
                           if (!_isFullscreen)
                             HoverButton(
@@ -992,7 +1016,7 @@ class _PCPlayerControlsState extends State<PCPlayerControls> {
   }
 
   Widget _buildSpeedMenu() {
-    final speeds = [0.5, 0.75, 1.0, 1.5, 2.0];
+    final speeds = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
     final currentSpeed = widget.player.state.rate;
 
     // 获取速度按钮的位置

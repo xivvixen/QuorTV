@@ -51,6 +51,7 @@ data class FavoriteItem(
             totalTime = 0L,
             saveTime = saveTime,
             searchTitle = title,
+            origin = origin.ifBlank { null },
         )
     }
 }

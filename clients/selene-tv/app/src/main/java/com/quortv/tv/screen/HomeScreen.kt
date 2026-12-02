@@ -87,6 +87,54 @@ fun HomeScreen(navController: androidx.navigation.NavController) {
         }
     }
 
+    val coroutineScope = rememberCoroutineScope()
+    var customCategories by remember { mutableStateOf<List<com.quortv.tv.service.ApiService.CustomCategory>>(emptyList()) }
+
+    LaunchedEffect(homeRefreshKey) {
+        if (!com.quortv.tv.service.AppDataService.isLocalModeSync() &&
+            com.quortv.tv.service.AppDataService.isLoggedInSync()
+        ) {
+            customCategories = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { com.quortv.tv.service.ApiService.getServerConfig().customCategories }
+                    .getOrDefault(emptyList())
+            }
+        } else {
+            customCategories = emptyList()
+        }
+    }
+
+    val openLiveFavorite: (VideoInfo) -> Unit = { video ->
+        coroutineScope.launch {
+            val launched = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    val sources = com.quortv.tv.service.LiveService.getLiveSources()
+                    val wantKey = video.source.removePrefix("live_")
+                    val src = sources.firstOrNull { it.key == wantKey } ?: sources.firstOrNull()
+                        ?: return@runCatching null
+                    val channels = com.quortv.tv.service.LiveService.getLiveChannels(src)
+                    val wantId = video.id.removePrefix("live_")
+                    val ch = channels.firstOrNull { it.id == wantId || it.name == video.title }
+                        ?: return@runCatching null
+                    val groups = com.quortv.tv.service.LiveService.groupChannels(channels)
+                    com.quortv.tv.screen.player.LiveLaunch(ch, src, groups)
+                }.getOrNull()
+            }
+            if (launched != null) {
+                liveLaunch = launched
+            } else {
+                com.quortv.tv.ui.MoonToast.show("未找到对应直播频道「${video.title}」")
+            }
+        }
+    }
+
+    val onCardSelected: (VideoInfo) -> Unit = { video ->
+        if (video.origin == "live" || video.source.startsWith("live_")) {
+            openLiveFavorite(video)
+        } else {
+            openDetail(video)
+        }
+    }
+
     // 为每个 Tab 创建 FocusRequester (指向各 Tab 的分类筛选器)
     val searchFocusRequester = remember { FocusRequester() }
     val homeTabFocusRequester = remember { FocusRequester() }
@@ -94,6 +142,7 @@ fun HomeScreen(navController: androidx.navigation.NavController) {
     val tvCategoryFocusRequester = remember { FocusRequester() }
     val animeCategoryFocusRequester = remember { FocusRequester() }
     val showCategoryFocusRequester = remember { FocusRequester() }
+    val customCategoryFocusRequester = remember { FocusRequester() }
     val liveFocusRequester = remember { FocusRequester() }
     val libraryFocusRequester = remember { FocusRequester() }
     val downloadsFocusRequester = remember { FocusRequester() }
@@ -105,9 +154,6 @@ fun HomeScreen(navController: androidx.navigation.NavController) {
     // 关闭详情覆盖层后用于把焦点还原到来源卡片：包裹全部 Tab 内容，
     // 其 focusRestorer 会恢复上次聚焦的后代（即用户点进详情前的那张卡片）。
     val contentRestoreFocusRequester = remember { FocusRequester() }
-    
-    // 协程作用域
-    val coroutineScope = rememberCoroutineScope()
     
     // 共享的滚动状态，用于让 TabSwitcher 跟随滚动
     val scrollState = rememberScrollState()
@@ -232,6 +278,7 @@ fun HomeScreen(navController: androidx.navigation.NavController) {
                 TabSwitcher(
                     selectedTabId = selectedTabId,
                     onTabSelected = { tabId -> selectedTabId = tabId },
+                    showCustomTab = customCategories.isNotEmpty(),
                     onNavigateDown = { currentTab ->
                         when (currentTab) {
                             "search" -> searchFocusRequester.requestFocus()
@@ -240,6 +287,7 @@ fun HomeScreen(navController: androidx.navigation.NavController) {
                             "series" -> tvCategoryFocusRequester.requestFocus()
                             "anime" -> animeCategoryFocusRequester.requestFocus()
                             "show" -> showCategoryFocusRequester.requestFocus()
+                            "custom" -> customCategoryFocusRequester.requestFocus()
                             "live" -> liveFocusRequester.requestFocus()
                             "library" -> libraryFocusRequester.requestFocus()
                             "downloads" -> downloadsFocusRequester.requestFocus()
@@ -273,7 +321,7 @@ fun HomeScreen(navController: androidx.navigation.NavController) {
                 "home" -> HomeTab(
                     focusRequester = homeTabFocusRequester,
                     scrollState = scrollState,
-                    onVideoSelected = openDetail,
+                    onVideoSelected = onCardSelected,
                     homeRefreshKey = homeRefreshKey,
                 )
                 "movies" -> MovieTab(
@@ -293,6 +341,12 @@ fun HomeScreen(navController: androidx.navigation.NavController) {
                 )
                 "show" -> ShowTab(
                     categoryFocusRequester = showCategoryFocusRequester,
+                    scrollState = scrollState,
+                    onVideoSelected = openDetail,
+                )
+                "custom" -> CustomTab(
+                    categories = customCategories,
+                    focusRequester = customCategoryFocusRequester,
                     scrollState = scrollState,
                     onVideoSelected = openDetail,
                 )
@@ -317,7 +371,10 @@ fun HomeScreen(navController: androidx.navigation.NavController) {
                         scrollState = scrollState,
                         onShowLoginScreen = {
                             navController.navigate(LoginRoute)
-                        }
+                        },
+                        onAccountSwitched = {
+                            homeRefreshKey++
+                        },
                     )
                 }
             }

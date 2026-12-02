@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -29,6 +31,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,9 +56,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import com.quortv.tv.data.Repositories
 import com.quortv.tv.model.LiveChannel
+import com.quortv.tv.service.LiveService
 import com.quortv.tv.service.MediaHttp
+import com.quortv.tv.ui.MoonToast
 
 private const val LIVE_AUTO_HIDE_MS = 5_000L
 // 二次返回退出的确认窗口：首按弹 toast，窗口内再按才退出
@@ -71,18 +80,28 @@ fun LivePlayerScreen(launch: LiveLaunch, onExit: () -> Unit, modifier: Modifier 
     val controller: VideoPlayer = remember { PlayerFactory.create(context, launch.source.ua) }
 
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    val coroutineScope = androidx.compose.runtime.rememberCoroutineScope()
     var currentChannel by remember { mutableStateOf(launch.channel) }
     var controlsVisible by remember { mutableStateOf(true) }
     var panelOpen by remember { mutableStateOf(false) }
     var stalled by remember { mutableStateOf(false) }
     var interactionTick by remember { mutableIntStateOf(0) }
+    var epgInfo by remember { mutableStateOf<LiveService.EpgInfo?>(null) }
+    var isFavorited by remember { mutableStateOf(false) }
+    var retryCount by remember { mutableIntStateOf(0) }
+    var failoverCount by remember { mutableIntStateOf(0) }
+    val triedUrls = remember { mutableSetOf(launch.channel.url) }
     // 频道网格（LazyHorizontalGrid）困焦：网格内向上 requestFocus 回标签栏恒失败，需清焦解困后
     // 从网格外回交焦点。详见 PlayerScreen 的同名处理（与点播选集/换源同一根因）。
     var routeContentUpToTab by remember { mutableStateOf(false) }
 
     val osdFocus = remember { FocusRequester() }
+    val favFocus = remember { FocusRequester() }
     val panelTabFocus = remember { FocusRequester() }
     val isPlaying = controller.isPlaying
+
+    val favSourceKey = "live_${launch.source.key}"
+    val favIdKey = "live_${currentChannel.id}"
 
     fun wake() {
         controlsVisible = true
@@ -105,9 +124,90 @@ fun LivePlayerScreen(launch: LiveLaunch, onExit: () -> Unit, modifier: Modifier 
     fun pickChannel(channel: LiveChannel) {
         currentChannel = channel
         stalled = false
+        retryCount = 0
+        failoverCount = 0
+        triedUrls.clear()
+        triedUrls.add(channel.url)
         controller.load(channel.url, 0)
         panelOpen = false
         wake()
+    }
+
+    fun normLiveName(name: String): String =
+        name.lowercase().replace(Regex("""[\s\-_()（）\[\]【】]"""), "").trim()
+
+    fun tryRetryOrFailover(reason: String) {
+        if (retryCount < 1) {
+            retryCount++
+            stalled = false
+            controller.load(currentChannel.url, 0)
+            MoonToast.show("$reason，正在重连当前频道…")
+            return
+        }
+        if (failoverCount < 2) {
+            val wantName = normLiveName(currentChannel.name)
+            val alt = launch.groups.asSequence()
+                .flatMap { it.channels.asSequence() }
+                .firstOrNull { ch ->
+                    ch.url !in triedUrls &&
+                        normLiveName(ch.name) == wantName
+                }
+            if (alt != null) {
+                failoverCount++
+                retryCount = 0
+                triedUrls.add(alt.url)
+                currentChannel = alt
+                stalled = false
+                controller.load(alt.url, 0)
+                MoonToast.show("信号异常，已切换备用线路")
+                return
+            }
+        }
+        if (reason.contains("无响应")) stalled = true
+        controlsVisible = true
+        panelOpen = true
+    }
+
+    fun toggleFavorite() {
+        val ch = currentChannel
+        val wasFav = isFavorited
+        isFavorited = !wasFav
+        coroutineScope.launch(Dispatchers.IO) {
+            runCatching {
+                if (wasFav) {
+                    Repositories.userData().unfavorite(favSourceKey, favIdKey)
+                } else {
+                    Repositories.userData().addFavorite(
+                        favSourceKey,
+                        favIdKey,
+                        mapOf(
+                            "title" to ch.name,
+                            "source_name" to launch.source.name,
+                            "year" to "",
+                            "cover" to ch.logo,
+                            "total_episodes" to 1,
+                            "save_time" to System.currentTimeMillis(),
+                            "origin" to "live",
+                        ),
+                    )
+                }
+            }
+        }
+        MoonToast.show(if (wasFav) "已取消收藏「${ch.name}」" else "已收藏「${ch.name}」")
+        wake()
+    }
+
+    LaunchedEffect(currentChannel.id, launch.source.key) {
+        isFavorited = withContext(Dispatchers.IO) {
+            runCatching {
+                Repositories.userData().getFavorites().any {
+                    it.source == favSourceKey && (it.id == favIdKey || it.title == currentChannel.name)
+                }
+            }.getOrDefault(false)
+        }
+        epgInfo = withContext(Dispatchers.IO) {
+            runCatching { LiveService.getEpg(launch.source, currentChannel) }.getOrNull()
+        }
     }
 
     LaunchedEffect(Unit) {
@@ -123,19 +223,16 @@ fun LivePlayerScreen(launch: LiveLaunch, onExit: () -> Unit, modifier: Modifier 
 
     LaunchedEffect(controller.error) {
         if (controller.error != null) {
-            controlsVisible = true
-            panelOpen = true
+            tryRetryOrFailover("播放异常")
         }
     }
 
-    LaunchedEffect(controller.isBuffering, controller.isPlaying, currentChannel) {
+    LaunchedEffect(controller.isBuffering, controller.isPlaying, currentChannel, retryCount) {
         stalled = false
         if (controller.isBuffering && !controller.isPlaying) {
             delay(LIVE_STALL_TIMEOUT_MS)
             if (controller.isBuffering && !controller.isPlaying && controller.error == null) {
-                stalled = true
-                controlsVisible = true
-                panelOpen = true
+                tryRetryOrFailover("频道无响应")
             }
         }
     }
@@ -296,6 +393,11 @@ fun LivePlayerScreen(launch: LiveLaunch, onExit: () -> Unit, modifier: Modifier 
                 .fillMaxWidth()
                 .animateContentSize(animationSpec = tween(280)),
         ) {
+            val epgSummary = remember(epgInfo) {
+                val cur = epgInfo?.current?.let { "正在播出：${it.title}" }
+                val nxt = epgInfo?.next?.let { "即将播出：${it.title}" }
+                listOfNotNull(cur, nxt).joinToString("  ·  ").ifEmpty { null }
+            }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -312,12 +414,16 @@ fun LivePlayerScreen(launch: LiveLaunch, onExit: () -> Unit, modifier: Modifier 
                 Column {
                     LiveOsd(
                         channelName = currentChannel.name,
+                        epgSummary = epgSummary,
+                        isFavorited = isFavorited,
                         controlsVisible = controlsVisible,
                         focusRequester = osdFocus,
+                        favFocus = favFocus,
                         // 频道网格「上」回标签栏的中转期间，OSD 可能短暂获焦——此时不收面板。
                         onFocused = { if (!routeContentUpToTab) panelOpen = false },
                         onWake = { wake() },
                         onToggle = { togglePlay() },
+                        onToggleFavorite = { toggleFavorite() },
                         onOpenPanel = { openPanel() },
                     )
                     if (!panelOpen) {
@@ -348,6 +454,7 @@ fun LivePlayerScreen(launch: LiveLaunch, onExit: () -> Unit, modifier: Modifier 
                     onPickChannel = ::pickChannel,
                     osdFocus = osdFocus,
                     activeTabFocus = panelTabFocus,
+                    epgSummary = epgSummary,
                     onContentExitUp = {
                         // 顺序要紧：先置抑制标志再清焦（clearFocus 同步把焦点丢给 OSD 并触发 onFocused）
                         routeContentUpToTab = true
@@ -368,71 +475,141 @@ fun LivePlayerScreen(launch: LiveLaunch, onExit: () -> Unit, modifier: Modifier 
 @Composable
 private fun LiveOsd(
     channelName: String,
+    epgSummary: String?,
+    isFavorited: Boolean,
     controlsVisible: Boolean,
     focusRequester: FocusRequester,
+    favFocus: FocusRequester,
     onFocused: () -> Unit,
     onWake: () -> Unit,
     onToggle: () -> Unit,
+    onToggleFavorite: () -> Unit,
     onOpenPanel: () -> Unit,
 ) {
+    var favFocused by remember { mutableStateOf(false) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(58.dp)
-            .focusRequester(focusRequester)
-            .onFocusChanged { if (it.isFocused) onFocused() }
-            .focusProperties { up = FocusRequester.Cancel }
-            .onKeyEvent { e ->
-                if (e.type != KeyEventType.KeyDown) return@onKeyEvent false
-                // 返回键一律交给 BackHandler 处理：不在此唤醒控制条，否则会与「隐藏/退出」逻辑打架
-                if (e.key == Key.Back) return@onKeyEvent false
-                if (!controlsVisible) {
-                    if (e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter) {
-                        onToggle()
-                    } else {
-                        onWake()
-                    }
-                    return@onKeyEvent true
-                }
-                when (e.key) {
-                    Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
-                        onToggle()
-                        true
-                    }
-                    Key.DirectionDown -> {
-                        onOpenPanel()
-                        true
-                    }
-                    else -> {
-                        onWake()
-                        false
-                    }
-                }
-            }
-            .focusable(),
+            .height(64.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Text(
-            text = channelName,
-            color = Color.White,
-            fontSize = 30.sp,
-            fontWeight = FontWeight.W700,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        Spacer(modifier = Modifier.width(22.dp))
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .focusRequester(focusRequester)
+                .onFocusChanged { if (it.isFocused) onFocused() }
+                .focusProperties {
+                    up = FocusRequester.Cancel
+                    right = favFocus
+                }
+                .onKeyEvent { e ->
+                    if (e.type != KeyEventType.KeyDown) return@onKeyEvent false
+                    // 返回键一律交给 BackHandler 处理：不在此唤醒控制条，否则会与「隐藏/退出」逻辑打架
+                    if (e.key == Key.Back) return@onKeyEvent false
+                    if (!controlsVisible) {
+                        if (e.key == Key.DirectionCenter || e.key == Key.Enter || e.key == Key.NumPadEnter) {
+                            onToggle()
+                        } else {
+                            onWake()
+                        }
+                        return@onKeyEvent true
+                    }
+                    when (e.key) {
+                        Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
+                            onToggle()
+                            true
+                        }
+                        Key.DirectionDown -> {
+                            onOpenPanel()
+                            true
+                        }
+                        else -> {
+                            onWake()
+                            false
+                        }
+                    }
+                }
+                .focusable(),
+        ) {
+            Text(
+                text = channelName,
+                color = Color.White,
+                fontSize = 30.sp,
+                fontWeight = FontWeight.W700,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!epgSummary.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = epgSummary,
+                    color = Color.White.copy(alpha = 0.65f),
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Spacer(modifier = Modifier.width(16.dp))
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier
-                .clip(RoundedCornerShape(999.dp))
-                .background(Color.White.copy(alpha = 0.10f))
-                .padding(horizontal = 13.dp, vertical = 7.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(LiveGreen))
-            Text(text = "LIVE", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.W800)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier
+                    .focusRequester(favFocus)
+                    .onFocusChanged {
+                        favFocused = it.isFocused
+                        if (it.isFocused) onWake()
+                    }
+                    .focusProperties { left = focusRequester }
+                    .onKeyEvent { e ->
+                        if (e.type == KeyEventType.KeyDown) {
+                            when (e.key) {
+                                Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
+                                    onToggleFavorite()
+                                    true
+                                }
+                                Key.DirectionDown -> {
+                                    onOpenPanel()
+                                    true
+                                }
+                                else -> false
+                            }
+                        } else false
+                    }
+                    .focusable()
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(if (favFocused) Color.White else Color.White.copy(alpha = 0.12f))
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+            ) {
+                Icon(
+                    imageVector = if (isFavorited) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                    contentDescription = "收藏",
+                    tint = if (isFavorited) Color(0xFFE74C3C) else if (favFocused) Color(0xFF0A0A0A) else Color.White,
+                    modifier = Modifier.size(16.dp),
+                )
+                Text(
+                    text = if (isFavorited) "已收藏" else "收藏",
+                    color = if (favFocused) Color(0xFF0A0A0A) else Color.White,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.W600,
+                )
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(Color.White.copy(alpha = 0.10f))
+                    .padding(horizontal = 13.dp, vertical = 7.dp),
+            ) {
+                Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(LiveGreen))
+                Text(text = "LIVE", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.W800)
+            }
         }
     }
 }

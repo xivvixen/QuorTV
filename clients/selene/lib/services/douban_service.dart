@@ -609,4 +609,46 @@ class DoubanService {
       return ApiResponse.error('豆瓣详情数据请求异常: ${e.toString()}');
     }
   }
+
+  /// 获取自定义分类列表（走服务端 /api/douban）
+  static Future<ApiResponse<List<DoubanMovie>>> getDoubanList(
+    BuildContext context, {
+    required String type,
+    required String tag,
+    int pageSize = 25,
+    int pageStart = 0,
+  }) async {
+    try {
+      final resp = await ApiService.get<dynamic>(
+        '/api/douban',
+        queryParameters: {
+          'type': type,
+          'tag': tag,
+          'pageSize': pageSize.toString(),
+          'pageStart': pageStart.toString(),
+        },
+        context: context,
+      );
+      if (!resp.success || resp.data == null) {
+        return ApiResponse.error(resp.message ?? '加载自定义分类失败');
+      }
+      final rawList = (resp.data is Map) ? resp.data['list'] : null;
+      if (rawList is! List) {
+        return ApiResponse.success(const []);
+      }
+      final list = rawList
+          .whereType<Map>()
+          .map((item) => DoubanMovie(
+                id: (item['id'] ?? '').toString(),
+                title: (item['title'] ?? '').toString(),
+                poster: (item['poster'] ?? '').toString(),
+                rate: item['rate']?.toString(),
+                year: (item['year'] ?? '').toString(),
+              ))
+          .toList();
+      return ApiResponse.success(list);
+    } catch (e) {
+      return ApiResponse.error('加载自定义分类异常: $e');
+    }
+  }
 }

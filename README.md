@@ -44,7 +44,7 @@ QuorTV 把三件事装进一个仓库：
 - 片库秒开：TV 端把仓库/线路列表存本地快照（6 小时有效，先秒开再静默刷新），源引擎对 `home`/`category` 做 5 分钟 / 3 分钟响应缓存，支持 `?nocache=1` 强制刷新
 - 横向列表跟随光标：TV 端仓库/线路/分类等横向筛选条在焦点到达左右边缘时自动滚动（右侧还有内容时按右键即可继续，留 1 项预览）；Web 端支持 Shift+滚轮与鼠标左键拖拽横向滚动
 - 包名独立：手机 `com.quortv.app`、TV `com.quortv.tv`、桥接 `com.quortv.bridge`，与上游 `org.moontechlab.*` 不冲突，可与上游版本同机共存
-- 全端弹幕：服务端聚合 B 站弹幕（按番剧名/集名匹配，分片拉取 protobuf 后解析），Web 播放器右上角一键开关，TV 与手机端同源同数据；关闭时完全不发请求
+- 全端弹幕：服务端聚合 6 平台弹幕源（B站 / 腾讯 / 爱奇艺 / 优酷 / 芒果 / 乐视，按番剧名/集名匹配解析，Web 与手机、TV 同源并支持完整外观调节及手动搜源切集；TV 额外保留直连 Kotlin 6 源本地兜底）；关闭时完全不发请求
 - 全端跳过片头：用豆瓣详情里的 imdb id 到 IntroDB 取片头/回顾时间段，播放到点自动跳过（拿不到数据不影响起播）
 - 线路自动熔断：同一线路连续失败 3 次自动冷却，冷却时长 5→10→20→30 分钟指数退避；熔断期内综合分固定 0.05，搜索与自动选源自动跳过；Web 线路排行/数据面板可一键解除
 - 源巡检定时任务：引擎每 10 分钟轮转探测 12 条线路（并发 3、超时 6 秒），结果回写健康分，data/patrol.json 记录进度
@@ -268,6 +268,7 @@ TV 端仓库内已带一份公开测试签名（`clients/selene-tv/key.jks`，al
 | [docs/DEPLOY.md](docs/DEPLOY.md) | 部署、环境变量、HTTPS 反代、备份、排障 |
 | [docs/SOURCES.md](docs/SOURCES.md) | 源怎么导入、源包格式、四道验源闸门 |
 | [docs/CLIENTS.md](docs/CLIENTS.md) | 七端客户端构建与已知坑 |
+| [docs/FEATURE_PARITY.md](docs/FEATURE_PARITY.md) | v1.2.2 全平台客户端功能对齐矩阵、后端接口与验收记录 |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 进程、请求链路、数据布局、接口 |
 | [docs/RELEASE.md](docs/RELEASE.md) | CI、发版、签名、GHCR |
 

@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -5,6 +8,7 @@ import 'package:provider/provider.dart';
 import '../services/theme_service.dart';
 import '../services/api_service.dart';
 import '../services/tvbox_service.dart';
+import '../services/user_data_service.dart';
 import '../utils/font_utils.dart';
 import 'player_screen.dart';
 
@@ -30,6 +34,10 @@ class _SourcesScreenState extends State<SourcesScreen> {
   int _page = 1;
   int _pageCount = 1;
   List<TvboxVodItem> _items = [];
+  Map<String, dynamic> _filtersMap = {};
+  Map<String, String> _selectedFilters = {};
+  bool _hasQuark = false;
+  bool _isAdminUser = false;
 
   bool _loadingRepos = true;
   bool _loadingGrid = false;
@@ -42,7 +50,31 @@ class _SourcesScreenState extends State<SourcesScreen> {
   @override
   void initState() {
     super.initState();
+    _detectRole();
     _loadReposAndSites();
+  }
+
+  Future<void> _detectRole() async {
+    try {
+      final cookies = await UserDataService.getCookies();
+      if (cookies == null || cookies.isEmpty) return;
+      for (final pair in cookies.split(';')) {
+        final t = pair.trim();
+        final eq = t.indexOf('=');
+        if (eq > 0 && t.substring(0, eq) == 'auth') {
+          var dec = Uri.decodeComponent(t.substring(eq + 1));
+          if (dec.contains('%')) dec = Uri.decodeComponent(dec);
+          final m = jsonDecode(dec);
+          if (m is Map) {
+            final role = (m['role'] ?? '').toString();
+            if (mounted) {
+              setState(() => _isAdminUser = role == 'owner' || role == 'admin');
+            }
+          }
+          break;
+        }
+      }
+    } catch (_) {}
   }
 
   @override
@@ -51,19 +83,48 @@ class _SourcesScreenState extends State<SourcesScreen> {
     super.dispose();
   }
 
-  Future<void> _loadReposAndSites({String? keepSiteKey}) async {
-    setState(() {
-      _loadingRepos = true;
-      _errorMsg = null;
-    });
+  Future<void> _loadReposAndSites({
+    String? keepSiteKey,
+    bool forceRefresh = false,
+  }) async {
+    bool usedSnap = false;
+    if (!forceRefresh) {
+      final snap = await TvboxService.loadShelfSnapshot();
+      if (snap != null && mounted) {
+        final snapRepos = snap['repos'] as List<TvboxRepo>;
+        final snapSites = snap['sites'] as List<TvboxSite>;
+        final snapQuark = snap['hasQuark'] == true;
+        if (snapRepos.isNotEmpty || snapSites.isNotEmpty) {
+          usedSnap = true;
+          setState(() {
+            _repos = snapRepos;
+            _allSites = snapSites;
+            _hasQuark = snapQuark;
+            _loadingRepos = false;
+          });
+          final firstFiltered = _filteredSites();
+          if (firstFiltered.isNotEmpty && _selectedSite == null) {
+            unawaited(_selectSite(firstFiltered.first));
+          }
+        }
+      }
+    }
+    if (!usedSnap) {
+      setState(() {
+        _loadingRepos = true;
+        _errorMsg = null;
+      });
+    }
     try {
       final results = await Future.wait([
         TvboxService.getRepos(context: context),
         TvboxService.getSites(enabledOnly: true, context: context),
         ApiService.getSearchResources(),
+        TvboxService.hasQuarkLoggedIn(),
       ]);
       if (!mounted) return;
       final lunaResources = results[2] as List<dynamic>;
+      final hasQuark = results[3] == true;
       // 仅保留 LunaTV 订阅线路（api_site），排除带 tvbox: 前缀的 TVBox 线路，
       // 否则会把 TVBox 线路误当作订阅线路，导致 /tvbox/home 返回 404「请求的资源不存在」
       final lunaSites = lunaResources
@@ -101,8 +162,34 @@ class _SourcesScreenState extends State<SourcesScreen> {
       setState(() {
         _repos = repos;
         _allSites = sites;
+        _hasQuark = hasQuark;
         _loadingRepos = false;
       });
+
+      unawaited(TvboxService.saveShelfSnapshot(
+        rawRepos: repos
+            .map((r) => {
+                  'id': r.id,
+                  'name': r.name,
+                  'kind': r.kind,
+                  'source_url': r.sourceUrl,
+                  'parent_id': r.parentId,
+                  'site_count': r.siteCount,
+                  'enabled': r.enabled,
+                })
+            .toList(),
+        rawSites: sites
+            .map((s) => {
+                  'key': s.key,
+                  'name': s.name,
+                  'type': s.type,
+                  'repo_id': s.repoId,
+                  'enabled': s.enabled,
+                  'searchable': s.searchable,
+                })
+            .toList(),
+        hasQuark: hasQuark,
+      ));
 
       final filtered = _filteredSites();
       TvboxSite? nextSite;
@@ -211,27 +298,33 @@ class _SourcesScreenState extends State<SourcesScreen> {
     }
   }
 
-  Future<void> _selectSite(TvboxSite site) async {
+  Future<void> _selectSite(TvboxSite site, {bool nocache = false}) async {
     setState(() {
       _selectedSite = site;
       _selectedTid = '';
       _page = 1;
       _pageCount = 1;
       _searchText = '';
+      _selectedFilters = {};
       _searchCtrl.clear();
       _loadingGrid = true;
       _errorMsg = null;
     });
     try {
-      final home = await TvboxService.getSiteHome(site.key, context: context);
+      final home = await TvboxService.getSiteHome(
+        site.key,
+        nocache: nocache,
+        context: context,
+      );
       if (!mounted || _selectedSite?.key != site.key) return;
       setState(() {
         _categories = home.classes;
+        _filtersMap = home.filters;
         _items = home.list;
         _loadingGrid = false;
       });
       if (_items.isEmpty && _categories.isNotEmpty) {
-        await _selectCategory(_categories.first.typeId);
+        await _selectCategory(_categories.first.typeId, nocache: nocache);
       }
     } catch (e) {
       if (!mounted) return;
@@ -242,11 +335,17 @@ class _SourcesScreenState extends State<SourcesScreen> {
     }
   }
 
-  Future<void> _selectCategory(String tid) async {
+  Future<void> _selectCategory(
+    String tid, {
+    Map<String, String>? extend,
+    bool nocache = false,
+  }) async {
     final site = _selectedSite;
     if (site == null) return;
+    final nextFilters = extend ?? <String, String>{};
     setState(() {
       _selectedTid = tid;
+      _selectedFilters = nextFilters;
       _searchText = '';
       _loadingGrid = true;
       _errorMsg = null;
@@ -254,7 +353,7 @@ class _SourcesScreenState extends State<SourcesScreen> {
     });
 
     if (tid.isEmpty) {
-      await _selectSite(site);
+      await _selectSite(site, nocache: nocache);
       return;
     }
 
@@ -263,6 +362,8 @@ class _SourcesScreenState extends State<SourcesScreen> {
         site.key,
         tid,
         page: 1,
+        extend: nextFilters,
+        nocache: nocache,
         context: context,
       );
       if (!mounted || _selectedSite?.key != site.key) return;
@@ -295,6 +396,7 @@ class _SourcesScreenState extends State<SourcesScreen> {
         site.key,
         _selectedTid,
         page: _page + 1,
+        extend: _selectedFilters,
         context: context,
       );
       if (!mounted) return;
@@ -343,7 +445,7 @@ class _SourcesScreenState extends State<SourcesScreen> {
 
   /// 线路排行：服务端统计综合分（成功率 45% / 取址速度 25% / 偏好 20% / 新鲜度 10%）
   Future<void> _showLineRank(bool isDark) async {
-    final rows = await TvboxService.getLineRank();
+    var rows = await TvboxService.getLineRank();
     if (!mounted) return;
     final nameOf = <String, String>{};
     for (final s in _allSites) {
@@ -351,68 +453,101 @@ class _SourcesScreenState extends State<SourcesScreen> {
     }
     await showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: isDark ? const Color(0xFF1E1E1E) : Colors.white,
-        title: Text(
-          '线路排行（服务端统计）',
-          style: FontUtils.poppins(fontWeight: FontWeight.w600, fontSize: 18),
-        ),
-        content: SizedBox(
-          width: 460,
-          child: rows.isEmpty
-              ? const Text('暂无统计，先去播几部片就会开始累计。')
-              : ListView.builder(
-                  shrinkWrap: true,
-                  itemCount: rows.length > 20 ? 20 : rows.length,
-                  itemBuilder: (c, i) {
-                    final r = rows[i];
-                    final key = (r['site'] ?? '').toString();
-                    final name = nameOf[key] ?? key;
-                    final rate = ((r['success_rate'] as num?)?.toDouble() ?? 0) * 100;
-                    final ms = (r['avg_ms'] as num?)?.toInt() ?? 0;
-                    final score = (r['score'] as num?)?.toDouble() ?? 0;
-                    final plays = (r['plays'] as num?)?.toInt() ?? 0;
-                    return Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 5),
-                      child: Row(
-                        children: [
-                          SizedBox(
-                            width: 26,
-                            child: Text(
-                              '${i + 1}',
-                              style: FontUtils.poppins(
-                                fontWeight: FontWeight.w700,
-                                color: _accent,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlgState) => AlertDialog(
+          backgroundColor: isDark ? const Color(0xFF1E1E1E) : Colors.white,
+          title: Text(
+            '线路排行（服务端统计）',
+            style: FontUtils.poppins(fontWeight: FontWeight.w600, fontSize: 18),
+          ),
+          content: SizedBox(
+            width: 480,
+            child: rows.isEmpty
+                ? const Text('暂无统计，先去播几部片就会开始累计。')
+                : ListView.builder(
+                    shrinkWrap: true,
+                    itemCount: rows.length > 20 ? 20 : rows.length,
+                    itemBuilder: (c, i) {
+                      final r = rows[i];
+                      final key = (r['site'] ?? '').toString();
+                      final name = nameOf[key] ?? key;
+                      final rate = ((r['success_rate'] as num?)?.toDouble() ?? 0) * 100;
+                      final ms = (r['avg_ms'] as num?)?.toInt() ?? 0;
+                      final score = (r['score'] as num?)?.toDouble() ?? 0;
+                      final plays = (r['plays'] as num?)?.toInt() ?? 0;
+                      final cooling = r['cooling'] == true;
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 5),
+                        child: Row(
+                          children: [
+                            SizedBox(
+                              width: 26,
+                              child: Text(
+                                '${i + 1}',
+                                style: FontUtils.poppins(
+                                  fontWeight: FontWeight.w700,
+                                  color: _accent,
+                                ),
                               ),
                             ),
-                          ),
-                          Expanded(
-                            child: Text(
-                              name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontSize: 13),
+                            Expanded(
+                              child: Text(
+                                name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 13),
+                              ),
                             ),
-                          ),
-                          Text(
-                            '${rate.toStringAsFixed(0)}% · ${ms}ms · 播$plays · ${score.toStringAsFixed(2)}',
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: isDark ? Colors.grey[400] : Colors.grey[600],
+                            Text(
+                              '${rate.toStringAsFixed(0)}% · ${ms}ms · 播$plays · ${score.toStringAsFixed(2)}',
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: isDark ? Colors.grey[400] : Colors.grey[600],
+                              ),
                             ),
-                          ),
-                        ],
-                      ),
-                    );
-                  },
-                ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('关闭'),
+                            if (cooling) ...[
+                              const SizedBox(width: 6),
+                              if (_isAdminUser)
+                                TextButton(
+                                  style: TextButton.styleFrom(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 6, vertical: 2),
+                                    minimumSize: Size.zero,
+                                    tapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
+                                  ),
+                                  onPressed: () async {
+                                    final ok =
+                                        await TvboxService.resetLineCooldown(key);
+                                    if (ok) {
+                                      rows = await TvboxService.getLineRank();
+                                      if (ctx.mounted) setDlgState(() {});
+                                    }
+                                  },
+                                  child: const Text('熔断·解除',
+                                      style: TextStyle(
+                                          fontSize: 11,
+                                          color: Colors.redAccent)),
+                                )
+                              else
+                                const Text('熔断',
+                                    style: TextStyle(
+                                        fontSize: 11,
+                                        color: Colors.redAccent)),
+                            ],
+                          ],
+                        ),
+                      );
+                    },
+                  ),
           ),
-        ],
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('关闭'),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -626,13 +761,30 @@ class _SourcesScreenState extends State<SourcesScreen> {
               IconButton(
                 onPressed: _loadingRepos
                     ? null
-                    : () => _loadReposAndSites(keepSiteKey: _selectedSite?.key),
+                    : () async {
+                        await TvboxService.clearShelfSnapshot();
+                        await _loadReposAndSites(
+                          keepSiteKey: _selectedSite?.key,
+                          forceRefresh: true,
+                        );
+                        if (_selectedSite != null) {
+                          if (_selectedTid.isNotEmpty) {
+                            await _selectCategory(
+                              _selectedTid,
+                              extend: _selectedFilters,
+                              nocache: true,
+                            );
+                          } else {
+                            await _selectSite(_selectedSite!, nocache: true);
+                          }
+                        }
+                      },
                 icon: Icon(
                   LucideIcons.refreshCw,
                   size: 20,
                   color: isDark ? Colors.grey[300] : Colors.grey[700],
                 ),
-                tooltip: '刷新仓库',
+                tooltip: '强制刷新（绕过缓存）',
               ),
               ElevatedButton.icon(
                 onPressed: () => _showImportDialog(isDark),
@@ -723,6 +875,21 @@ class _SourcesScreenState extends State<SourcesScreen> {
                       onTap: () => _selectRootRepo(r.id),
                     ),
                   ),
+                  if (_hasQuark)
+                    _buildFocusableChip(
+                      label: '我的夸克网盘',
+                      badge: '网盘',
+                      selected: _selectedSite?.key == 'builtin_quark',
+                      isDark: isDark,
+                      onTap: () => _selectSite(TvboxSite(
+                        key: 'builtin_quark',
+                        name: '我的夸克网盘',
+                        type: 'quark',
+                        repoId: 'quark',
+                        enabled: true,
+                        searchable: true,
+                      )),
+                    ),
                 ],
               ),
             ),
@@ -846,6 +1013,58 @@ class _SourcesScreenState extends State<SourcesScreen> {
                 ],
               ),
             ),
+            if (_selectedTid.isNotEmpty &&
+                _filtersMap[_selectedTid] is List &&
+                (_filtersMap[_selectedTid] as List).isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 2, 16, 4),
+                child: SizedBox(
+                  height: 34,
+                  child: ListView(
+                    scrollDirection: Axis.horizontal,
+                    children: (_filtersMap[_selectedTid] as List)
+                        .whereType<Map>()
+                        .map((f) {
+                      final fKey = (f['key'] ?? '').toString();
+                      final fName = (f['name'] ?? fKey).toString();
+                      final opts = (f['value'] as List? ?? const [])
+                          .whereType<Map>()
+                          .toList();
+                      final curVal = _selectedFilters[fKey] ?? '';
+                      final curOpt = opts.where((o) => (o['v'] ?? '').toString() == curVal).firstOrNull;
+                      final label = curOpt != null
+                          ? '$fName: ${curOpt['n']}'
+                          : fName;
+                      return Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: PopupMenuButton<String>(
+                          onSelected: (val) {
+                            final next = Map<String, String>.from(_selectedFilters);
+                            if (val.isEmpty) {
+                              next.remove(fKey);
+                            } else {
+                              next[fKey] = val;
+                            }
+                            _selectCategory(_selectedTid, extend: next);
+                          },
+                          itemBuilder: (_) => [
+                            PopupMenuItem<String>(
+                                value: '', child: Text('$fName · 全部')),
+                            ...opts.map((o) => PopupMenuItem<String>(
+                                  value: (o['v'] ?? '').toString(),
+                                  child: Text((o['n'] ?? '').toString()),
+                                )),
+                          ],
+                          child: Chip(
+                            label: Text(label, style: const TextStyle(fontSize: 12)),
+                            visualDensity: VisualDensity.compact,
+                          ),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                ),
+              ),
           ],
           Expanded(
             child: _loadingGrid

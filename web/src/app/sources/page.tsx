@@ -8,6 +8,7 @@ import {
   Compass,
   FolderGit2,
   Loader2,
+  RefreshCw,
   Search,
   Settings,
 } from 'lucide-react';
@@ -64,6 +65,9 @@ const TYPE_LABEL: Record<string, string> = {
   m3u8: '直连',
 };
 
+const SHELF_CACHE_KEY = 'quortv_sources_shelf_v1';
+const SHELF_TTL_MS = 6 * 60 * 60 * 1000;
+
 export default function SourcesPage() {
   const router = useRouter();
   const [repos, setRepos] = useState<RepoItem[]>([]);
@@ -96,8 +100,50 @@ export default function SourcesPage() {
     setFailedImgs({});
   }, [vodList]);
 
-  const loadReposAndPan = useCallback(async () => {
-    setLoadingRepos(true);
+  const applyRepos = useCallback((cleanRepos: RepoItem[], quarkLoggedIn: boolean) => {
+    setRepos(cleanRepos);
+    if (cleanRepos.length > 0) {
+      setActiveRootRepoId((prev) => {
+        if (prev && cleanRepos.some((r) => r.id === prev)) return prev;
+        const first =
+          cleanRepos.find((r) =>
+            r.children?.length
+              ? r.children.some((c) => c.enabled_count > 0)
+              : r.enabled_count > 0
+          ) || cleanRepos[0];
+        if (first.children && first.children.length > 0) {
+          const loadedChild =
+            first.children.find((c: RepoItem) => c.enabled && c.enabled_count > 0) ||
+            first.children.find((c: RepoItem) => c.enabled && c.site_count > 0) ||
+            first.children[0];
+          setActiveSubRepoId((sp) => sp || loadedChild.id);
+        } else {
+          setActiveSubRepoId((sp) => sp || first.id);
+        }
+        return first.id;
+      });
+    } else if (quarkLoggedIn) {
+      setActiveSiteKey((sk) => sk || 'builtin_quark');
+    }
+  }, []);
+
+  const loadReposAndPan = useCallback(async (force = false) => {
+    let usedCache = false;
+    if (!force && typeof window !== 'undefined') {
+      try {
+        const raw = window.localStorage.getItem(SHELF_CACHE_KEY);
+        if (raw) {
+          const snap = JSON.parse(raw);
+          if (snap && Array.isArray(snap.repos) && Date.now() - (snap.savedAt || 0) < SHELF_TTL_MS) {
+            setHasQuark(Boolean(snap.hasQuark));
+            applyRepos(snap.repos, Boolean(snap.hasQuark));
+            setLoadingRepos(false);
+            usedCache = true;
+          }
+        }
+      } catch { /* ignore */ }
+    }
+    if (!usedCache) setLoadingRepos(true);
     try {
       const [rRes, pRes, sRes] = await Promise.all([
         fetch('/api/tvbox/repos', { cache: 'no-store' }),
@@ -139,37 +185,25 @@ export default function SourcesPage() {
             return r.enabled_count > 0;
           }),
         ];
-        setRepos(cleanRepos);
-        if (cleanRepos.length > 0) {
-          const first =
-            cleanRepos.find((r) =>
-              r.children?.length
-                ? r.children.some((c) => c.enabled_count > 0)
-                : r.enabled_count > 0
-            ) || cleanRepos[0];
-          setActiveRootRepoId(first.id);
-          if (first.children && first.children.length > 0) {
-            const loadedChild =
-              first.children.find((c: RepoItem) => c.enabled && c.enabled_count > 0) ||
-              first.children.find((c: RepoItem) => c.enabled && c.site_count > 0) ||
-              first.children[0];
-            setActiveSubRepoId(loadedChild.id);
-          } else {
-            setActiveSubRepoId(first.id);
-          }
-        } else if (quarkLoggedIn) {
-          setActiveSiteKey('builtin_quark');
+        applyRepos(cleanRepos, quarkLoggedIn);
+        if (typeof window !== 'undefined') {
+          try {
+            window.localStorage.setItem(
+              SHELF_CACHE_KEY,
+              JSON.stringify({ savedAt: Date.now(), repos: cleanRepos, hasQuark: quarkLoggedIn })
+            );
+          } catch { /* ignore */ }
         }
       }
     } catch (e: any) {
-      setErrorMsg(e?.message || '无法加载仓库列表');
+      if (!usedCache) setErrorMsg(e?.message || '无法加载仓库列表');
     } finally {
       setLoadingRepos(false);
     }
-  }, []);
+  }, [applyRepos]);
 
   useEffect(() => {
-    loadReposAndPan();
+    loadReposAndPan(false);
   }, [loadReposAndPan]);
 
   const effectiveRepoId = activeSubRepoId || activeRootRepoId;
@@ -233,7 +267,7 @@ export default function SourcesPage() {
     loadRepoSites(effectiveRepoId);
   }, [effectiveRepoId, loadRepoSites]);
 
-  const loadSiteHome = useCallback(async (siteKey: string) => {
+  const loadSiteHome = useCallback(async (siteKey: string, nocache = false) => {
     if (!siteKey) return;
     setLoadingVod(true);
     setErrorMsg('');
@@ -241,8 +275,9 @@ export default function SourcesPage() {
     setActiveTid('');
     setPage(1);
     setSelectedFilters({});
+    const nc = nocache ? '&nocache=1' : '';
     try {
-      const r = await fetch(`/api/tvbox/home?site=${encodeURIComponent(siteKey)}`, { cache: 'no-store' });
+      const r = await fetch(`/api/tvbox/home?site=${encodeURIComponent(siteKey)}${nc}`, { cache: 'no-store' });
       const j = await r.json();
       if (!r.ok || !j?.ok) throw new Error(j?.error?.message || '站点首页加载失败');
       const cls: ClassItem[] = j.data.class || [];
@@ -262,7 +297,7 @@ export default function SourcesPage() {
         for (const c of cls.slice(0, 3)) {
           try {
             const cr = await fetch(
-              `/api/tvbox/category?site=${encodeURIComponent(siteKey)}&tid=${encodeURIComponent(c.type_id)}&page=1`,
+              `/api/tvbox/category?site=${encodeURIComponent(siteKey)}&tid=${encodeURIComponent(c.type_id)}&page=1${nc}`,
               { cache: 'no-store' }
             );
             const cj = await cr.json();
@@ -296,7 +331,7 @@ export default function SourcesPage() {
     }
   }, [activeSiteKey, loadSiteHome]);
 
-  const loadCategory = async (tid: string, targetPage = 1, extObj?: Record<string, string>) => {
+  const loadCategory = async (tid: string, targetPage = 1, extObj?: Record<string, string>, nocache = false) => {
     if (!activeSiteKey) return;
     setLoadingVod(true);
     setErrorMsg('');
@@ -305,9 +340,10 @@ export default function SourcesPage() {
     setPage(targetPage);
     const ex = extObj || selectedFilters;
     const extParam = Object.keys(ex).length ? `&extend=${encodeURIComponent(JSON.stringify(ex))}` : '';
+    const nc = nocache ? '&nocache=1' : '';
     try {
       const r = await fetch(
-        `/api/tvbox/category?site=${encodeURIComponent(activeSiteKey)}&tid=${encodeURIComponent(tid)}&page=${targetPage}${extParam}`,
+        `/api/tvbox/category?site=${encodeURIComponent(activeSiteKey)}&tid=${encodeURIComponent(tid)}&page=${targetPage}${extParam}${nc}`,
         { cache: 'no-store' }
       );
       const j = await r.json();
@@ -470,9 +506,30 @@ export default function SourcesPage() {
             )}
             <button
               type='button'
+              onClick={async () => {
+                if (typeof window !== 'undefined') {
+                  window.localStorage.removeItem(SHELF_CACHE_KEY);
+                }
+                await loadReposAndPan(true);
+                if (activeSiteKey) {
+                  if (activeTid && !isSiteSearchMode) {
+                    await loadCategory(activeTid, page, undefined, true);
+                  } else {
+                    await loadSiteHome(activeSiteKey, true);
+                  }
+                }
+              }}
+              className='inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-full bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-200'
+              title='绕过缓存强制刷新'
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loadingRepos || loadingVod ? 'animate-spin' : ''}`} />
+              刷新
+            </button>
+            <button
+              type='button'
               onClick={openRank}
               className='inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-full bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-200'
-              title='线路排行（本机统计）'
+              title='线路排行（服务端统计）'
             >
               <Activity className='w-3.5 h-3.5' />
               线路排行

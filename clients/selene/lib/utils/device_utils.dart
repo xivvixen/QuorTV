@@ -44,9 +44,14 @@ class DeviceUtils {
     return Platform.isMacOS;
   }
 
-  /// 判断当前平台是否是 PC（Windows 或 macOS）
+  /// 判断当前平台是否是 Linux
+  static bool isLinux() {
+    return Platform.isLinux;
+  }
+
+  /// 判断当前平台是否是 PC（Windows、macOS 或 Linux）
   static bool isPC() {
-    return isWindows() || isMacOS();
+    return isWindows() || isMacOS() || isLinux();
   }
 
   /// 根据屏幕宽度动态计算平板模式下的列数（6～8列）

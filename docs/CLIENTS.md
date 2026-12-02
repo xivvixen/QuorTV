@@ -239,11 +239,11 @@ PASSWORD=<部署口令> ./scripts/smoke-local.sh
 
 ## 10. 弹幕 / 跳过片头 / 熔断与巡检 / 数据面板
 
-### 10.1 弹幕（三端共用服务端）
+### 10.1 弹幕（三端共用服务端，v1.2.2 起 6 平台全端对齐）
 
-- 引擎：GET /danmaku/match?title=片名&episode=1&episodeTitle=第1集
-  返回 { ok, data: { mediaTitle, episodeTitle, count, comments:[{timeMs,mode,color,content}] } }；
-  低层另有 /danmaku/search、/danmaku/episodes、/danmaku/list。
+- 引擎：`GET /danmaku/sources` 返回支持的 6 平台清单（`bilibili` / `tencent` / `iqiyi` / `youku` / `mgtv` / `letv`）；
+  `GET /danmaku/match?title=片名&episode=1&episodeTitle=第1集` 返回 `{ ok, data: { mediaTitle, episodeTitle, count, comments:[{timeMs,mode,color,content}] } }`；
+  低层另有 `/danmaku/search`、`/danmaku/episodes`、`/danmaku/list`。详见 [docs/FEATURE_PARITY.md](FEATURE_PARITY.md)。
 - 实现：B 站 search/all/v2 找番剧（PGC media_bangumi 优先，找不到退 UGC），
   pgc/view web v3（或 x/player/pagelist）取分集 cid，逐段拉 x/v2/dm/web/seg.so，
   手写 varint/length-delimited 解析 DanmakuElem（字段 2 progress、3 mode、5 color、7 content）。

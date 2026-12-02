@@ -28,6 +28,7 @@ const SITE_SCOPED_ENDPOINTS = new Set(['home', 'category', 'detail', 'play']);
 
 function needsAdmin(method: string, subPath: string): boolean {
   if (method === 'GET' || method === 'HEAD') return false;
+  if (method === 'POST' && subPath === 'lines/record') return false;
   const first = subPath.split('/')[0] || '';
   return ADMIN_ONLY_PREFIXES.includes(first);
 }

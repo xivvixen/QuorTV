@@ -156,7 +156,43 @@ fun PlayerScreen(launch: PlayerLaunch, onExit: () -> Unit, modifier: Modifier = 
     val epCount = episodes.size.coerceAtLeast(1)
     val hasNext = currentEpisode < epCount - 1
 
-    var segments by remember { mutableStateOf<List<com.quortv.tv.model.SkipSegment>>(emptyList()) }
+    var autoSegments by remember { mutableStateOf<List<com.quortv.tv.model.SkipSegment>>(emptyList()) }
+    var manualSkipConfig by remember { mutableStateOf<com.quortv.tv.model.SkipConfig?>(null) }
+    var skipMode by remember { mutableStateOf(com.quortv.tv.service.AppDataService.getSkipModeSync()) }
+    val autoSwitchTimeoutSec = remember { com.quortv.tv.service.AppDataService.getAutoSwitchTimeoutSecSync() }
+    val autoSkippedTypes = remember(currentEpisode, currentSourceKey) {
+        androidx.compose.runtime.mutableStateListOf<com.quortv.tv.model.SkipType>()
+    }
+
+    val segments = remember(autoSegments, manualSkipConfig, durationMs) {
+        val cfg = manualSkipConfig
+        if (cfg != null && cfg.enable && (cfg.introTime > 0 || cfg.outroTime > 0)) {
+            buildList {
+                if (cfg.introTime > 0) {
+                    add(
+                        com.quortv.tv.model.SkipSegment(
+                            com.quortv.tv.model.SkipType.INTRO,
+                            0L,
+                            (cfg.introTime * 1000.0).toLong(),
+                        )
+                    )
+                }
+                if (cfg.outroTime > 0 && durationMs > 0) {
+                    val startMs = (durationMs - (cfg.outroTime * 1000.0).toLong()).coerceAtLeast(0L)
+                    add(
+                        com.quortv.tv.model.SkipSegment(
+                            com.quortv.tv.model.SkipType.OUTRO,
+                            startMs,
+                            Long.MAX_VALUE,
+                        )
+                    )
+                }
+            }
+        } else {
+            autoSegments
+        }
+    }
+
     val activeSegment = remember(segments, positionMs, durationMs) {
         com.quortv.tv.service.IntroSkipService.pickActiveSegment(segments, positionMs, durationMs)
     }
@@ -453,17 +489,68 @@ fun PlayerScreen(launch: PlayerLaunch, onExit: () -> Unit, modifier: Modifier = 
             kotlinx.coroutines.delay(500)
         }
     }
-    // 每集拉取跳过段（best-effort，失败空列表）
-    LaunchedEffect(currentEpisode, currentSourceKey, launch.tmdbRef) {
+    // 加载手动跳过配置（优先于自动分段）
+    LaunchedEffect(currentSourceKey) {
+        val src = sources.firstOrNull { sourceKey(it) == currentSourceKey } ?: launch.selectedSource
+        manualSkipConfig = if (src != null) {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    com.quortv.tv.data.Repositories.userData().getSkipConfig(src.source, src.id)
+                }.getOrNull()
+            }
+        } else null
+    }
+
+    // 每集拉取自动跳过段（服务端 IntroDB 优先 -> 本地/TMDB 兜底）
+    LaunchedEffect(currentEpisode, currentSourceKey, launch.tmdbRef, launch.doubanId) {
+        val cache = com.quortv.tv.service.DoubanCacheService.getInstance(context)
+        val isLocal = com.quortv.tv.service.AppDataService.isLocalModeSync()
         val ref = launch.tmdbRef
-        segments = if (ref == null) emptyList()
-        else runCatching {
-            com.quortv.tv.service.IntroSkipService.fetchSegments(
-                ref,
-                currentEpisode + 1,
-                com.quortv.tv.service.DoubanCacheService.getInstance(context),
-            )
-        }.getOrDefault(emptyList())
+        var loaded: List<com.quortv.tv.model.SkipSegment> = emptyList()
+        if (!isLocal) {
+            loaded = runCatching {
+                com.quortv.tv.service.IntroSkipService.fetchServerSegments(
+                    title = launch.title,
+                    episode1Based = currentEpisode + 1,
+                    doubanId = launch.doubanId,
+                    imdbId = ref?.imdbId,
+                    season = ref?.season,
+                    cache = cache,
+                )
+            }.getOrDefault(emptyList())
+        }
+        if (loaded.isEmpty() && ref != null) {
+            loaded = runCatching {
+                com.quortv.tv.service.IntroSkipService.fetchSegments(ref, currentEpisode + 1, cache)
+            }.getOrDefault(emptyList())
+        }
+        autoSegments = loaded
+    }
+
+    // 自动跳过模式：命中片头/回顾/片尾时每段每集自动执行一次
+    LaunchedEffect(activeSegment, skipMode, controller.hasStarted) {
+        if (skipMode != "auto" || !controller.hasStarted) return@LaunchedEffect
+        val seg = activeSegment ?: return@LaunchedEffect
+        if (seg.type in autoSkippedTypes) return@LaunchedEffect
+        autoSkippedTypes.add(seg.type)
+        when (seg.type) {
+            com.quortv.tv.model.SkipType.INTRO -> {
+                controller.seekTo(minOf(seg.endMs, durationMs))
+                com.quortv.tv.ui.MoonToast.show("已自动跳过片头")
+            }
+            com.quortv.tv.model.SkipType.RECAP -> {
+                controller.seekTo(minOf(seg.endMs, durationMs))
+                com.quortv.tv.ui.MoonToast.show("已自动跳过回顾")
+            }
+            com.quortv.tv.model.SkipType.OUTRO -> {
+                if (hasNext) {
+                    com.quortv.tv.ui.MoonToast.show("已自动跳过片尾，进入下一集")
+                    goNext()
+                } else {
+                    controller.seekTo(minOf(seg.endMs, durationMs))
+                }
+            }
+        }
     }
     // 加载某源「当前播放进度附近」尚未加载的分块（当前块 + 下一块），增量并入累积列表（去重）。
     suspend fun loadNearChunks(key: String) {
@@ -597,7 +684,7 @@ fun PlayerScreen(launch: PlayerLaunch, onExit: () -> Unit, modifier: Modifier = 
     // 缓冲超时兜底：源卡住但不报错（一直转圈不起播）也会自动换源
     LaunchedEffect(currentSourceKey, currentEpisode, controller.isBuffering, controller.hasStarted) {
         if (controller.isBuffering && !controller.hasStarted) {
-            kotlinx.coroutines.delay(12_000)
+            kotlinx.coroutines.delay(autoSwitchTimeoutSec * 1000L)
             if (controller.isBuffering && !controller.hasStarted && controller.error == null) {
                 autoSwitchNext("此源加载超时")
             }
@@ -1194,6 +1281,56 @@ fun PlayerScreen(launch: PlayerLaunch, onExit: () -> Unit, modifier: Modifier = 
                     speedTesting = speedTesting,
                     onSpeedTest = startSpeedTest,
                     onStopSpeedTest = stopSpeedTest,
+                    skipMode = skipMode,
+                    hasManualSkip = manualSkipConfig?.enable == true,
+                    onSetIntro = {
+                        val src = currentSource
+                        if (src != null) {
+                            val introSec = (positionMs / 1000.0).coerceAtLeast(1.0)
+                            val next = com.quortv.tv.model.SkipConfig(
+                                enable = true,
+                                introTime = introSec,
+                                outroTime = manualSkipConfig?.outroTime ?: 0.0,
+                            )
+                            manualSkipConfig = next
+                            scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                                runCatching { com.quortv.tv.data.Repositories.userData().saveSkipConfig(src.source, src.id, next) }
+                            }
+                            com.quortv.tv.ui.MoonToast.show("已设片头 ${introSec.toInt()} 秒")
+                        }
+                    },
+                    onSetOutro = {
+                        val src = currentSource
+                        if (src != null && durationMs > 0) {
+                            val outroSec = ((durationMs - positionMs) / 1000.0).coerceAtLeast(1.0)
+                            val next = com.quortv.tv.model.SkipConfig(
+                                enable = true,
+                                introTime = manualSkipConfig?.introTime ?: 0.0,
+                                outroTime = outroSec,
+                            )
+                            manualSkipConfig = next
+                            scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                                runCatching { com.quortv.tv.data.Repositories.userData().saveSkipConfig(src.source, src.id, next) }
+                            }
+                            com.quortv.tv.ui.MoonToast.show("已设片尾剩余 ${outroSec.toInt()} 秒")
+                        }
+                    },
+                    onClearSkip = {
+                        val src = currentSource
+                        if (src != null) {
+                            manualSkipConfig = null
+                            scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                                runCatching { com.quortv.tv.data.Repositories.userData().deleteSkipConfig(src.source, src.id) }
+                            }
+                            com.quortv.tv.ui.MoonToast.show("已清除手动跳过配置")
+                        }
+                    },
+                    onToggleSkipMode = {
+                        val nextMode = if (skipMode == "manual") "auto" else "manual"
+                        skipMode = nextMode
+                        scope.launch { com.quortv.tv.service.AppDataService.setSkipMode(nextMode) }
+                        com.quortv.tv.ui.MoonToast.show(if (nextMode == "manual") "已切为按钮跳过" else "已切为自动跳过")
+                    },
                 )
                 }
             }

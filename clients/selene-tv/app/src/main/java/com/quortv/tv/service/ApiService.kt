@@ -13,10 +13,13 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.jsonArray
+import com.quortv.tv.model.DoubanMovie
 import com.quortv.tv.model.FavoriteItem
 import com.quortv.tv.model.LiveSource
 import com.quortv.tv.model.PlayRecord
 import com.quortv.tv.model.SearchResource
+import com.quortv.tv.model.SkipConfig
+import kotlinx.serialization.json.doubleOrNull
 import java.io.BufferedReader
 import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
@@ -255,7 +258,7 @@ object ApiService {
             )
         }
         favorites.sortByDescending { it.saveTime }
-        return favorites.filter { it.origin != "live" }
+        return favorites
     }
 
     /**
@@ -505,5 +508,150 @@ object ApiService {
         } finally {
             connection.disconnect()
         }
+    }
+
+    // ==================== 扩展后端能力 API ====================
+
+    data class CustomCategory(
+        val name: String,
+        val type: String,
+        val query: String,
+    )
+
+    data class ServerConfigInfo(
+        val siteName: String,
+        val storageType: String,
+        val customCategories: List<CustomCategory>,
+    )
+
+    fun getServerConfig(): ServerConfigInfo {
+        val baseUrl = getBaseUrl()
+        val cleanBase = if (baseUrl.endsWith("/")) baseUrl.dropLast(1) else baseUrl
+        val conn = createConnection("$cleanBase/api/server-config", "GET", includeAuth = false)
+        val data = handleResponse<JsonObject>(conn) { it }
+        val cats = data["CustomCategories"]?.jsonArray?.mapNotNull { el ->
+            val obj = el as? JsonObject ?: return@mapNotNull null
+            val q = obj["query"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+            if (q.isEmpty()) return@mapNotNull null
+            val n = obj["name"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty().ifEmpty { q }
+            val t = obj["type"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+            CustomCategory(
+                name = n,
+                type = if (t == "tv") "tv" else "movie",
+                query = q,
+            )
+        } ?: emptyList()
+        return ServerConfigInfo(
+            siteName = data["SiteName"]?.jsonPrimitive?.contentOrNull ?: "QuorTV",
+            storageType = data["StorageType"]?.jsonPrimitive?.contentOrNull ?: "",
+            customCategories = cats,
+        )
+    }
+
+    fun getDoubanList(
+        type: String,
+        tag: String,
+        pageSize: Int = 25,
+        pageStart: Int = 0,
+    ): List<DoubanMovie> {
+        val data = get<JsonObject>(
+            "/api/douban",
+            queryParameters = mapOf(
+                "type" to type,
+                "tag" to tag,
+                "pageSize" to pageSize.toString(),
+                "pageStart" to pageStart.toString(),
+            ),
+        ) { it }
+        val arr = data["list"]?.jsonArray ?: return emptyList()
+        return arr.mapNotNull { el ->
+            val obj = el as? JsonObject ?: return@mapNotNull null
+            val id = obj["id"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+            val title = obj["title"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+            val poster = obj["poster"]?.jsonPrimitive?.contentOrNull ?: ""
+            val rate = obj["rate"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() && it != "0" }
+            val year = obj["year"]?.jsonPrimitive?.contentOrNull ?: ""
+            DoubanMovie(id = id, title = title, poster = poster, rate = rate, year = year)
+        }
+    }
+
+    fun changePassword(oldPassword: String, newPassword: String) {
+        post<JsonObject>(
+            "/api/change-password",
+            mapOf("oldPassword" to oldPassword, "newPassword" to newPassword),
+        ) { it }
+    }
+
+    fun getSearchSuggestions(query: String): List<String> {
+        val clean = query.trim()
+        if (clean.isEmpty()) return emptyList()
+        val data = get<JsonObject>(
+            "/api/search/suggestions",
+            queryParameters = mapOf("q" to clean),
+        ) { it }
+        val arr = data["suggestions"]?.jsonArray ?: return emptyList()
+        return arr.mapNotNull { el ->
+            when (el) {
+                is JsonPrimitive -> el.contentOrNull?.takeIf { it.isNotBlank() }
+                is JsonObject -> el["text"]?.jsonPrimitive?.contentOrNull
+                    ?: el["title"]?.jsonPrimitive?.contentOrNull
+                    ?: el["name"]?.jsonPrimitive?.contentOrNull
+                else -> null
+            }?.takeIf { it.isNotBlank() }
+        }.distinct()
+    }
+
+    fun getSkipConfig(source: String, id: String): SkipConfig? {
+        if (source.isBlank() || id.isBlank()) return null
+        val qSource = URLEncoder.encode(source, "UTF-8")
+        val qId = URLEncoder.encode(id, "UTF-8")
+        val url = buildUrl("/api/skipconfigs?source=$qSource&id=$qId")
+        val conn = createConnection(url, "GET")
+        val code = conn.responseCode
+        if (code == 401) {
+            conn.disconnect()
+            throw ApiException("登录状态失效，请重新登录", code)
+        }
+        if (code < 200 || code >= 300) {
+            conn.disconnect()
+            return null
+        }
+        return try {
+            val text = conn.inputStream.bufferedReader().use(BufferedReader::readText).trim()
+            if (text.isEmpty() || text == "null") null
+            else {
+                val obj = json.parseToJsonElement(text) as? JsonObject ?: return null
+                SkipConfig(
+                    enable = obj["enable"]?.jsonPrimitive?.booleanOrNull ?: false,
+                    introTime = obj["intro_time"]?.jsonPrimitive?.doubleOrNull ?: 0.0,
+                    outroTime = obj["outro_time"]?.jsonPrimitive?.doubleOrNull ?: 0.0,
+                )
+            }
+        } catch (_: Exception) {
+            null
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    fun saveSkipConfig(source: String, id: String, config: SkipConfig) {
+        if (source.isBlank() || id.isBlank()) return
+        post<JsonObject>(
+            "/api/skipconfigs",
+            mapOf(
+                "key" to "$source+$id",
+                "config" to mapOf(
+                    "enable" to config.enable,
+                    "intro_time" to config.introTime,
+                    "outro_time" to config.outroTime,
+                ),
+            ),
+        ) { it }
+    }
+
+    fun deleteSkipConfig(source: String, id: String) {
+        if (source.isBlank() || id.isBlank()) return
+        val encodedKey = URLEncoder.encode("$source+$id", "UTF-8")
+        delete<JsonObject>("/api/skipconfigs?key=$encodedKey") { it }
     }
 }

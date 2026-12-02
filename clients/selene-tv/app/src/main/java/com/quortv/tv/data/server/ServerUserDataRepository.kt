@@ -3,6 +3,7 @@ package com.quortv.tv.data.server
 import com.quortv.tv.data.UserDataRepository
 import com.quortv.tv.model.FavoriteItem
 import com.quortv.tv.model.PlayRecord
+import com.quortv.tv.model.SkipConfig
 import com.quortv.tv.service.ApiService
 
 /**
@@ -23,4 +24,13 @@ object ServerUserDataRepository : UserDataRepository {
     override fun addSearchHistory(query: String) = ApiService.addSearchHistory(query)
     override fun deleteSearchHistory(query: String) = ApiService.deleteSearchHistory(query)
     override fun clearSearchHistory() = ApiService.clearSearchHistory()
+
+    override fun getSkipConfig(source: String, id: String): SkipConfig? =
+        ApiService.getSkipConfig(source, id)
+
+    override fun saveSkipConfig(source: String, id: String, config: SkipConfig) =
+        ApiService.saveSkipConfig(source, id, config)
+
+    override fun deleteSkipConfig(source: String, id: String) =
+        ApiService.deleteSkipConfig(source, id)
 }

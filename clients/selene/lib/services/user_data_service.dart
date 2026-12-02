@@ -27,6 +27,10 @@ class UserDataService {
   static const String _preloadNextEnabledKey = 'preload_next_enabled';
   static const String _localSearchKey = 'local_search';
   static const String _isLocalModeKey = 'is_local_mode';
+  static const String _aspectRatioKey = 'player_aspect_ratio_v1';
+  static const String _decodeModeKey = 'player_decode_mode_v1';
+  static const String _skipModeKey = 'player_skip_mode_v1';
+  static const String _danmakuSettingsKey = 'danmaku_settings_v1';
   
   // 内存缓存
   static bool? _isLocalModeCache;
@@ -359,7 +363,63 @@ class UserDataService {
   static Future<int> getAutoSwitchTimeoutSeconds() async {
     final prefs = await SharedPreferences.getInstance();
     final v = prefs.getInt(_autoSwitchTimeoutSecKey) ?? 10;
-    return [8, 10, 15, 20].contains(v) ? v : 10;
+    return [5, 8, 10, 15, 20, 30, 45, 60].contains(v) ? v : 10;
+  }
+
+  /// 画面比例模式：'contain' | 'cover' | 'fill'
+  static Future<String> getAspectRatioMode() async {
+    final prefs = await SharedPreferences.getInstance();
+    final v = prefs.getString(_aspectRatioKey) ?? 'contain';
+    return (v == 'cover' || v == 'fill' || v == 'contain') ? v : 'contain';
+  }
+
+  static Future<void> saveAspectRatioMode(String mode) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_aspectRatioKey, mode);
+  }
+
+  /// 解码模式：'hardware' | 'software'
+  static Future<String> getDecodeMode() async {
+    final prefs = await SharedPreferences.getInstance();
+    final v = prefs.getString(_decodeModeKey) ?? 'hardware';
+    return v == 'software' ? 'software' : 'hardware';
+  }
+
+  static Future<void> saveDecodeMode(String mode) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_decodeModeKey, mode == 'software' ? 'software' : 'hardware');
+  }
+
+  /// 跳过片头片尾方式：'auto' | 'manual'
+  static Future<String> getSkipMode() async {
+    final prefs = await SharedPreferences.getInstance();
+    final v = prefs.getString(_skipModeKey) ?? 'auto';
+    return v == 'manual' ? 'manual' : 'auto';
+  }
+
+  static Future<void> saveSkipMode(String mode) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_skipModeKey, mode == 'manual' ? 'manual' : 'auto');
+  }
+
+  /// 弹幕设置持久化
+  static Future<Map<String, dynamic>> getDanmakuSettings() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_danmakuSettingsKey);
+    if (raw != null && raw.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map) {
+          return Map<String, dynamic>.from(decoded);
+        }
+      } catch (_) {}
+    }
+    return <String, dynamic>{};
+  }
+
+  static Future<void> saveDanmakuSettings(Map<String, dynamic> settings) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_danmakuSettingsKey, jsonEncode(settings));
   }
 
   // 保存下一集自动预缓存开关

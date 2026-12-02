@@ -16,7 +16,10 @@ import '../widgets/custom_refresh_indicator.dart';
 import '../models/play_record.dart';
 import '../models/video_info.dart';
 import '../utils/font_utils.dart';
+import '../services/api_service.dart';
+import '../services/user_data_service.dart';
 import '../services/page_cache_service.dart';
+import '../services/live_service.dart';
 import '../services/version_service.dart';
 import '../widgets/update_dialog.dart';
 import 'movie_screen.dart';
@@ -25,7 +28,9 @@ import 'anime_screen.dart';
 import 'show_screen.dart';
 import 'player_screen.dart';
 import 'live_screen.dart';
+import 'live_player_screen.dart';
 import 'sources_screen.dart';
+import 'custom_category_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -39,6 +44,7 @@ class _HomeScreenState extends State<HomeScreen> {
   String _selectedTopTab = '首页';
   late PageController _pageController;
   late PageController _bottomNavPageController;
+  List<CustomCategoryItem> _customCategories = const [];
 
   @override
   void initState() {
@@ -49,8 +55,29 @@ class _HomeScreenState extends State<HomeScreen> {
     _bottomNavPageController = PageController(initialPage: 0);
     // 进入首页时直接刷新播放记录和收藏夹缓存
     _refreshCacheOnHomeEnter();
+    _loadCustomCategories();
     // 检查应用更新
     _checkForUpdates();
+  }
+
+  Future<void> _loadCustomCategories() async {
+    final isLocal = await UserDataService.getIsLocalMode();
+    if (isLocal) return;
+    final cfg = await ApiService.getServerConfig();
+    if (!mounted || cfg == null) return;
+    final raw = cfg['CustomCategories'];
+    if (raw is List && raw.isNotEmpty) {
+      final list = raw
+          .whereType<Map>()
+          .map((e) => CustomCategoryItem.fromJson(Map<String, dynamic>.from(e)))
+          .where((c) => c.query.isNotEmpty)
+          .toList();
+      if (list.isNotEmpty && mounted) {
+        setState(() {
+          _customCategories = list;
+        });
+      }
+    }
   }
 
   /// 检查应用更新
@@ -398,6 +425,7 @@ class _HomeScreenState extends State<HomeScreen> {
       onTopTabChanged: _onTopTabChanged,
       onHomeTap: _onHomeTap,
       onSearchTap: _onSearchTap,
+      showCustomCategory: _customCategories.isNotEmpty,
     );
   }
 
@@ -421,6 +449,8 @@ class _HomeScreenState extends State<HomeScreen> {
         const ShowScreen(),
         const LiveScreen(),
         const SourcesScreen(),
+        if (_customCategories.isNotEmpty)
+          CustomCategoryScreen(categories: _customCategories),
       ],
     );
   }
@@ -551,6 +581,10 @@ class _HomeScreenState extends State<HomeScreen> {
 
   /// 处理视频卡片点击
   void _onVideoTap(PlayRecord playRecord) {
+    if (playRecord.source.startsWith('live_')) {
+      _openFavoriteLive(playRecord);
+      return;
+    }
     _navigateToPlayer(
       PlayerScreen(
         source: playRecord.source,
@@ -559,6 +593,41 @@ class _HomeScreenState extends State<HomeScreen> {
         year: playRecord.year,
       ),
     );
+  }
+
+  Future<void> _openFavoriteLive(PlayRecord rec) async {
+    final sourceKey = rec.source.replaceFirst('live_', '');
+    final channelId = rec.id.replaceFirst('live_', '');
+    try {
+      final sources = await LiveService.getLiveSources();
+      final src = sources.where((s) => s.key == sourceKey).firstOrNull;
+      if (src == null) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('找不到对应的直播源')),
+          );
+        }
+        return;
+      }
+      final channels = await LiveService.getLiveChannels(src.key);
+      final ch = channels.where((c) => c.id == channelId || c.name == rec.title).firstOrNull;
+      if (ch == null) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('找不到对应的直播频道')),
+          );
+        }
+        return;
+      }
+      if (!mounted) return;
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => LivePlayerScreen(channel: ch, source: src),
+        ),
+      );
+      if (mounted) _refreshOnResume();
+    } catch (_) {}
   }
 
   /// 处理来自VideoInfo的全局菜单操作

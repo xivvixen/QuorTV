@@ -8,7 +8,17 @@ import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.TimeZone
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 /**
  * 直播服务
@@ -31,6 +41,22 @@ object LiveService {
     // 缓存（线程安全：可能被多个协程并发读写不同源）
     @Volatile private var sourcesCache: CacheItem<List<LiveSource>>? = null
     private val channelsCache = ConcurrentHashMap<String, CacheItem<List<LiveChannel>>>()
+    private val epgProgramsCache = ConcurrentHashMap<String, CacheItem<List<EpgProgram>>>()
+    private val xmltvCache = ConcurrentHashMap<String, CacheItem<Map<String, List<EpgProgram>>>>()
+    private val epgJson = Json { ignoreUnknownKeys = true; isLenient = true }
+
+    data class EpgProgram(
+        val title: String,
+        val start: String,
+        val end: String,
+        val startMs: Long = 0L,
+        val endMs: Long = 0L,
+    )
+
+    data class EpgInfo(
+        val current: EpgProgram?,
+        val next: EpgProgram?,
+    )
 
     private data class CacheItem<T>(
         val data: T,
@@ -235,6 +261,8 @@ object LiveService {
     fun clearAllCache() {
         sourcesCache = null
         channelsCache.clear()
+        epgProgramsCache.clear()
+        xmltvCache.clear()
     }
 
     /**
@@ -242,5 +270,170 @@ object LiveService {
      */
     fun clearChannelsCache() {
         channelsCache.clear()
+    }
+
+    // ==================== EPG 节目单 ====================
+
+    fun getEpg(source: LiveSource, channel: LiveChannel): EpgInfo? {
+        val tvgKey = channel.tvgId.trim().ifEmpty { channel.name.trim() }
+        if (tvgKey.isEmpty()) return null
+        val cacheKey = "${source.key}::$tvgKey"
+        epgProgramsCache[cacheKey]?.takeIf { !it.isExpired() }?.let { cached ->
+            return pickCurrentAndNext(cached.data)
+        }
+
+        var programs: List<EpgProgram> = emptyList()
+        if (!AppDataService.isLocalModeSync() && channel.tvgId.isNotBlank()) {
+            programs = runCatching { fetchServerEpg(source.key, channel.tvgId) }.getOrDefault(emptyList())
+        }
+        if (programs.isEmpty() && source.epg.isNotBlank()) {
+            val map = fetchXmltvMap(source.epg, source.ua)
+            programs = map[channel.tvgId]
+                ?: map.entries.firstOrNull { it.key.equals(tvgKey, ignoreCase = true) }?.value
+                ?: emptyList()
+        }
+        if (programs.isNotEmpty()) {
+            epgProgramsCache[cacheKey] = CacheItem(programs)
+            return pickCurrentAndNext(programs)
+        }
+        return null
+    }
+
+    private fun pickCurrentAndNext(programs: List<EpgProgram>): EpgInfo? {
+        if (programs.isEmpty()) return null
+        val now = System.currentTimeMillis()
+        val withTimes = programs.filter { it.startMs > 0L && it.endMs > it.startMs }
+            .sortedBy { it.startMs }
+        if (withTimes.isEmpty()) {
+            return EpgInfo(current = programs.firstOrNull(), next = programs.getOrNull(1))
+        }
+        val cur = withTimes.firstOrNull { now in it.startMs until it.endMs }
+        val nxt = withTimes.firstOrNull { it.startMs >= (cur?.endMs ?: now) }
+        if (cur == null && nxt == null) return null
+        return EpgInfo(cur, nxt)
+    }
+
+    private fun fetchServerEpg(sourceKey: String, tvgId: String): List<EpgProgram> {
+        val base = AppDataService.getServerUrlSync()?.trimEnd('/') ?: return emptyList()
+        val cookies = AppDataService.getCookiesSync() ?: return emptyList()
+        val qSource = URLEncoder.encode(sourceKey, "UTF-8")
+        val qTvg = URLEncoder.encode(tvgId, "UTF-8")
+        val conn = URL("$base/api/live/epg?source=$qSource&tvgId=$qTvg").openConnection() as HttpURLConnection
+        return try {
+            conn.requestMethod = "GET"
+            conn.connectTimeout = 8000
+            conn.readTimeout = 8000
+            conn.setRequestProperty("Accept", "application/json")
+            conn.setRequestProperty("Cookie", cookies)
+            if (conn.responseCode !in 200..299) return emptyList()
+            val text = conn.inputStream.bufferedReader().use { it.readText() }
+            val root = epgJson.parseToJsonElement(text).jsonObject
+            val data = root["data"] as? JsonObject ?: return emptyList()
+            val arr = data["programs"] as? JsonArray ?: return emptyList()
+            arr.mapNotNull { el ->
+                val o = el as? JsonObject ?: return@mapNotNull null
+                val title = o["title"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+                if (title.isEmpty()) return@mapNotNull null
+                val start = o["start"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+                val end = o["end"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+                val sMs = parseEpgTimestamp(start)
+                val eMs = parseEpgTimestamp(end, sMs)
+                EpgProgram(title, formatHhMm(start, sMs), formatHhMm(end, eMs), sMs, eMs)
+            }
+        } catch (_: Exception) {
+            emptyList()
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun fetchXmltvMap(epgUrl: String, ua: String): Map<String, List<EpgProgram>> {
+        xmltvCache[epgUrl]?.takeIf { !it.isExpired() }?.let { return it.data }
+        val result = linkedMapOf<String, MutableList<EpgProgram>>()
+        runCatching {
+            val conn = URL(epgUrl).openConnection() as HttpURLConnection
+            try {
+                conn.requestMethod = "GET"
+                conn.connectTimeout = 8000
+                conn.readTimeout = 10000
+                conn.setRequestProperty("User-Agent", ua.ifEmpty { "AptvPlayer/1.4.10" })
+                if (conn.responseCode != 200) return emptyMap()
+                val bytes = conn.inputStream.readBytesCapped(MAX_M3U_BYTES)
+                val text = decodeResponse(bytes)
+                val progRegex = Regex(
+                    """<programme\b([^>]*)>([\s\S]*?)</programme>""",
+                    RegexOption.IGNORE_CASE,
+                )
+                val attrStart = Regex("""start="([^"]*)"""")
+                val attrStop = Regex("""stop="([^"]*)"""")
+                val attrChannel = Regex("""channel="([^"]*)"""")
+                val titleRegex = Regex("""<title[^>]*>([\s\S]*?)</title>""", RegexOption.IGNORE_CASE)
+                progRegex.findAll(text).forEach { m ->
+                    val attrs = m.groupValues[1]
+                    val inner = m.groupValues[2]
+                    val ch = attrChannel.find(attrs)?.groupValues?.get(1)?.trim().orEmpty()
+                    val st = attrStart.find(attrs)?.groupValues?.get(1)?.trim().orEmpty()
+                    val sp = attrStop.find(attrs)?.groupValues?.get(1)?.trim().orEmpty()
+                    val titleRaw = titleRegex.find(inner)?.groupValues?.get(1)?.trim().orEmpty()
+                    val title = titleRaw.replace(Regex("<[^>]+>"), "").trim()
+                    if (ch.isNotEmpty() && title.isNotEmpty()) {
+                        val sMs = parseEpgTimestamp(st)
+                        val eMs = parseEpgTimestamp(sp, sMs)
+                        result.getOrPut(ch) { mutableListOf() }
+                            .add(EpgProgram(title, formatHhMm(st, sMs), formatHhMm(sp, eMs), sMs, eMs))
+                    }
+                }
+            } finally {
+                conn.disconnect()
+            }
+        }
+        if (result.isNotEmpty()) {
+            xmltvCache[epgUrl] = CacheItem(result)
+        }
+        return result
+    }
+
+    private fun parseEpgTimestamp(raw: String, refMs: Long = 0L): Long {
+        val s = raw.trim()
+        if (s.isEmpty()) return 0L
+        // HH:mm format (some EPG endpoints return "HH:mm")
+        if (Regex("""^\d{1,2}:\d{2}$""").matches(s)) {
+            val parts = s.split(":")
+            val cal = java.util.Calendar.getInstance()
+            if (refMs > 0L) cal.timeInMillis = refMs
+            cal.set(java.util.Calendar.HOUR_OF_DAY, parts[0].toIntOrNull() ?: 0)
+            cal.set(java.util.Calendar.MINUTE, parts[1].toIntOrNull() ?: 0)
+            cal.set(java.util.Calendar.SECOND, 0)
+            cal.set(java.util.Calendar.MILLISECOND, 0)
+            return cal.timeInMillis
+        }
+        // XMLTV "yyyyMMddHHmmss Z" or "yyyyMMddHHmmss"
+        runCatching {
+            if (s.length >= 19 && (s.contains('+') || s.contains('-'))) {
+                val fmt = SimpleDateFormat("yyyyMMddHHmmss Z", Locale.US)
+                return fmt.parse(s.take(20))?.time ?: 0L
+            }
+            val digits = s.filter { it.isDigit() }
+            if (digits.length >= 14) {
+                val fmt = SimpleDateFormat("yyyyMMddHHmmss", Locale.US)
+                return fmt.parse(digits.take(14))?.time ?: 0L
+            }
+        }
+        // ISO 8601
+        runCatching {
+            val clean = s.replace("Z", "+0000")
+            val fmt = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssZ", Locale.US)
+            return fmt.parse(clean)?.time ?: 0L
+        }
+        return 0L
+    }
+
+    private fun formatHhMm(raw: String, ms: Long): String {
+        if (Regex("""^\d{1,2}:\d{2}$""").matches(raw.trim())) return raw.trim()
+        if (ms > 0L) {
+            val fmt = SimpleDateFormat("HH:mm", Locale.getDefault())
+            return fmt.format(java.util.Date(ms))
+        }
+        return raw.take(5)
     }
 }

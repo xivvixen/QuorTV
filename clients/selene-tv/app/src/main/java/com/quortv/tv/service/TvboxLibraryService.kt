@@ -15,9 +15,11 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.put
 import java.io.BufferedReader
 import java.net.HttpURLConnection
@@ -220,6 +222,23 @@ object TvboxLibraryService {
 
     data class Category(val typeId: String, val typeName: String)
 
+    data class FilterValue(val n: String, val v: String)
+
+    data class FilterDef(
+        val key: String,
+        val name: String,
+        val values: List<FilterValue>,
+    )
+
+    data class ServerLineRank(
+        val site: String,
+        val ok: Int,
+        val fail: Int,
+        val avgMs: Int,
+        val score: Double,
+        val cooling: Boolean,
+    )
+
     data class Vod(
         val id: String,
         val name: String,
@@ -233,7 +252,11 @@ object TvboxLibraryService {
         val siteName: String = "",
     )
 
-    data class HomeResult(val categories: List<Category>, val list: List<Vod>)
+    data class HomeResult(
+        val categories: List<Category>,
+        val list: List<Vod>,
+        val filters: Map<String, List<FilterDef>> = emptyMap(),
+    )
 
     data class CategoryResult(val page: Int, val pagecount: Int, val list: List<Vod>)
 
@@ -410,28 +433,106 @@ object TvboxLibraryService {
         )
     }
 
-    /** 站点首页（分类 + 推荐列表） */
-    fun getHome(siteKey: String): HomeResult {
-        val o = obj(request("/api/tvbox/home", mapOf("site" to siteKey)))
-            ?: return HomeResult(emptyList(), emptyList())
-        val cats = arr(o["class"])?.mapNotNull { obj(it)?.let(::parseCategory) } ?: emptyList()
-        val list = arr(o["list"])?.mapNotNull { obj(it)?.let(::parseVod) } ?: emptyList()
-        return HomeResult(cats, list)
+    private fun parseFilters(el: JsonElement?): Map<String, List<FilterDef>> {
+        val root = obj(el) ?: return emptyMap()
+        val out = linkedMapOf<String, List<FilterDef>>()
+        root.forEach { (tid, fArr) ->
+            val defs = arr(fArr)?.mapNotNull { item ->
+                val fObj = obj(item) ?: return@mapNotNull null
+                val key = str(fObj, "key")
+                val name = str(fObj, "name").ifBlank { key }
+                val values = arr(fObj["value"])?.mapNotNull { vEl ->
+                    val vObj = obj(vEl) ?: return@mapNotNull null
+                    val n = str(vObj, "n")
+                    val v = str(vObj, "v")
+                    if (n.isBlank() && v.isBlank()) null else FilterValue(n.ifBlank { v }, v)
+                } ?: emptyList()
+                if (key.isBlank() || values.isEmpty()) null else FilterDef(key, name, values)
+            } ?: emptyList()
+            if (defs.isNotEmpty()) out[tid] = defs
+        }
+        return out
     }
 
-    /** 站点分类分页 */
-    fun getCategory(siteKey: String, tid: String, page: Int = 1): CategoryResult {
-        val o = obj(
-            request(
-                "/api/tvbox/category",
-                mapOf("site" to siteKey, "tid" to tid, "page" to page.toString()),
-            )
-        ) ?: return CategoryResult(page, 1, emptyList())
+    /** 站点首页（分类 + 推荐列表 + 动态筛选） */
+    fun getHome(siteKey: String, nocache: Boolean = false): HomeResult {
+        val q = mutableMapOf("site" to siteKey)
+        if (nocache) q["nocache"] = "1"
+        val o = obj(request("/api/tvbox/home", q))
+            ?: return HomeResult(emptyList(), emptyList(), emptyMap())
+        val cats = arr(o["class"])?.mapNotNull { obj(it)?.let(::parseCategory) } ?: emptyList()
+        val list = arr(o["list"])?.mapNotNull { obj(it)?.let(::parseVod) } ?: emptyList()
+        val filters = parseFilters(o["filters"])
+        return HomeResult(cats, list, filters)
+    }
+
+    /** 站点分类分页（支持 extend 动态筛选与强制刷新） */
+    fun getCategory(
+        siteKey: String,
+        tid: String,
+        page: Int = 1,
+        extend: Map<String, String> = emptyMap(),
+        nocache: Boolean = false,
+    ): CategoryResult {
+        val q = mutableMapOf("site" to siteKey, "tid" to tid, "page" to page.toString())
+        if (extend.isNotEmpty()) {
+            val nonEmpty = extend.filterValues { it.isNotEmpty() }
+            if (nonEmpty.isNotEmpty()) {
+                q["extend"] = buildJsonObject {
+                    nonEmpty.forEach { (k, v) -> put(k, v) }
+                }.toString()
+            }
+        }
+        if (nocache) q["nocache"] = "1"
+        val o = obj(request("/api/tvbox/category", q)) ?: return CategoryResult(page, 1, emptyList())
         val list = arr(o["list"])?.mapNotNull { obj(it)?.let(::parseVod) } ?: emptyList()
         return CategoryResult(
             page = int(o, "page", page),
             pagecount = int(o, "pagecount", 1),
             list = list,
+        )
+    }
+
+    fun hasQuarkPan(): Boolean {
+        return runCatching {
+            val list = arr(request("/api/tvbox/pan/providers", timeoutMs = 8000)) ?: return false
+            list.any { el ->
+                val o = obj(el) ?: return@any false
+                val id = str(o, "id").ifBlank { str(o, "key") }
+                id == "quark" && (bool(o, "logged_in") || bool(o, "loggedIn") || bool(o, "ready"))
+            }
+        }.getOrDefault(false)
+    }
+
+    fun getServerLineRank(): List<ServerLineRank> {
+        return runCatching {
+            val o = obj(request("/api/tvbox/lines/rank", timeoutMs = 10000)) ?: return emptyList()
+            val lines = arr(o["lines"]) ?: return emptyList()
+            lines.mapNotNull { el ->
+                val item = obj(el) ?: return@mapNotNull null
+                val site = str(item, "site")
+                if (site.isBlank()) return@mapNotNull null
+                val scoreVal = item["score"]?.jsonPrimitive?.doubleOrNull ?: 0.5
+                ServerLineRank(
+                    site = site,
+                    ok = int(item, "ok", 0),
+                    fail = int(item, "fail", 0),
+                    avgMs = int(item, "avg_ms", 0),
+                    score = scoreVal,
+                    cooling = bool(item, "cooling"),
+                )
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun resetLineCooldown(siteKey: String) {
+        if (siteKey.isBlank()) return
+        request(
+            path = "/api/tvbox/lines/cooldown/reset",
+            query = mapOf("site" to siteKey),
+            method = "POST",
+            body = "{}",
+            timeoutMs = 8000,
         )
     }
 

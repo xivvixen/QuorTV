@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'api_service.dart';
 import 'user_data_service.dart';
 
@@ -297,13 +299,95 @@ class TvboxService {
     return const [];
   }
 
+  static const String _shelfCacheKey = 'selene_tvbox_shelf_v1';
+  static const int _shelfTtlMs = 6 * 60 * 60 * 1000;
+
+  static Future<Map<String, dynamic>?> loadShelfSnapshot() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_shelfCacheKey);
+      if (raw == null || raw.isEmpty) return null;
+      final dec = jsonDecode(raw);
+      if (dec is! Map) return null;
+      final savedAt = (dec['savedAt'] as num?)?.toInt() ?? 0;
+      if (DateTime.now().millisecondsSinceEpoch - savedAt > _shelfTtlMs) {
+        return null;
+      }
+      final reposRaw = dec['repos'] as List? ?? const [];
+      final sitesRaw = dec['sites'] as List? ?? const [];
+      final repos = reposRaw
+          .whereType<Map>()
+          .map((e) => TvboxRepo.fromJson(Map<String, dynamic>.from(e)))
+          .toList();
+      final sites = sitesRaw
+          .whereType<Map>()
+          .map((e) => TvboxSite.fromJson(Map<String, dynamic>.from(e)))
+          .toList();
+      final hasQuark = dec['hasQuark'] == true;
+      return {'repos': repos, 'sites': sites, 'hasQuark': hasQuark};
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<void> saveShelfSnapshot({
+    required List<Map<String, dynamic>> rawRepos,
+    required List<Map<String, dynamic>> rawSites,
+    required bool hasQuark,
+  }) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        _shelfCacheKey,
+        jsonEncode({
+          'savedAt': DateTime.now().millisecondsSinceEpoch,
+          'repos': rawRepos,
+          'sites': rawSites,
+          'hasQuark': hasQuark,
+        }),
+      );
+    } catch (_) {}
+  }
+
+  static Future<void> clearShelfSnapshot() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_shelfCacheKey);
+    } catch (_) {}
+  }
+
+  static Future<bool> hasQuarkLoggedIn() async {
+    try {
+      final resp = await ApiService.get<dynamic>('/api/tvbox/pan/providers');
+      if (!resp.success || resp.data == null) return false;
+      final data = _unwrap(resp.data);
+      if (data is List) {
+        return data.any(
+            (e) => e is Map && e['id'] == 'quark' && e['logged_in'] == true);
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  static Future<bool> resetLineCooldown(String siteKey) async {
+    if (siteKey.isEmpty) return false;
+    final resp = await ApiService.post<dynamic>(
+      '/api/tvbox/lines/cooldown/reset?site=${Uri.encodeComponent(siteKey)}',
+      body: const {},
+    );
+    return resp.success;
+  }
+
   static Future<TvboxHomeResult> getSiteHome(
     String siteKey, {
+    bool nocache = false,
     BuildContext? context,
   }) async {
+    final qp = <String, String>{'site': siteKey};
+    if (nocache) qp['nocache'] = '1';
     final resp = await ApiService.get<dynamic>(
       '/api/tvbox/home',
-      queryParameters: {'site': siteKey},
+      queryParameters: qp,
       context: context,
     );
     if (!resp.success || resp.data == null) {
@@ -333,15 +417,22 @@ class TvboxService {
     String siteKey,
     String tid, {
     int page = 1,
+    Map<String, String>? extend,
+    bool nocache = false,
     BuildContext? context,
   }) async {
+    final qp = <String, String>{
+      'site': siteKey,
+      'tid': tid,
+      'page': page.toString(),
+    };
+    if (extend != null && extend.isNotEmpty) {
+      qp['extend'] = jsonEncode(extend);
+    }
+    if (nocache) qp['nocache'] = '1';
     final resp = await ApiService.get<dynamic>(
       '/api/tvbox/category',
-      queryParameters: {
-        'site': siteKey,
-        'tid': tid,
-        'page': page.toString(),
-      },
+      queryParameters: qp,
       context: context,
     );
     if (!resp.success || resp.data == null) {

@@ -119,6 +119,12 @@ fun PlayerPanel(
     speedTesting: Boolean = false,
     onSpeedTest: () -> Unit = {},
     onStopSpeedTest: () -> Unit = {},
+    skipMode: String = "auto",
+    hasManualSkip: Boolean = false,
+    onSetIntro: () -> Unit = {},
+    onSetOutro: () -> Unit = {},
+    onClearSkip: () -> Unit = {},
+    onToggleSkipMode: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val tabs = remember(epCount, sources.size) {
@@ -201,6 +207,9 @@ fun PlayerPanel(
                         title = title, info = heroInfo, hasNext = hasNext,
                         showUpNext = epCount > 1,
                         currentEpisode = currentEpisode, onNextEpisode = onNextEpisode,
+                        skipMode = skipMode, hasManualSkip = hasManualSkip,
+                        onSetIntro = onSetIntro, onSetOutro = onSetOutro,
+                        onClearSkip = onClearSkip, onToggleSkipMode = onToggleSkipMode,
                         contentHeight = ch, cardFocus = detailFocus, tabFocus = activeTabFocus,
                     )
                     PanelTab.Episodes -> EpisodesTabContent(
@@ -283,6 +292,12 @@ private fun DetailTabContent(
     showUpNext: Boolean,
     currentEpisode: Int,
     onNextEpisode: () -> Unit,
+    skipMode: String,
+    hasManualSkip: Boolean,
+    onSetIntro: () -> Unit,
+    onSetOutro: () -> Unit,
+    onClearSkip: () -> Unit,
+    onToggleSkipMode: () -> Unit,
     contentHeight: Dp,
     cardFocus: FocusRequester,
     tabFocus: FocusRequester,
@@ -298,9 +313,6 @@ private fun DetailTabContent(
                 .background(Color(0xFF222222)),
         ) {
             if (poster != null) {
-                // 面板展开动画期间外层高度从 0 渐变,会把内容约束压到极小;若让 AsyncImage 按布局约束
-                // 定解码尺寸,首帧会解出极小图(上采样=模糊)且展开后不再重取。显式固定解码尺寸,
-                // 与动画中的瞬时约束解耦,首次即按清晰度加载。
                 AsyncImage(
                     model = ImageRequest.Builder(LocalContext.current)
                         .data(getImageUrlSync(poster))
@@ -315,27 +327,57 @@ private fun DetailTabContent(
 
         Spacer(modifier = Modifier.width(24.dp))
 
-        // 信息（左，纯展示）：顶部对齐封面顶端
+        // 信息（左，纯展示 + 底部跳过设置快捷按钮）：顶部对齐封面顶端
         Column(modifier = Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.Top) {
             Text(text = displayTitle, color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.W700, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                 info?.genres?.take(3)?.forEach { g -> Text(text = g, color = Color.White.copy(alpha = 0.8f), fontSize = 13.sp) }
                 info?.rate?.let { Text(text = "★ $it", color = Color(0xFFE91E63), fontSize = 14.sp, fontWeight = FontWeight.W700) }
             }
             info?.subLine?.takeIf { it.isNotEmpty() }?.let {
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(4.dp))
                 Text(text = it, color = Color.White.copy(alpha = 0.5f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = info?.summary?.takeIf { it.isNotEmpty() } ?: "暂无简介",
                 color = Color.White.copy(alpha = 0.62f),
                 fontSize = 13.sp,
-                lineHeight = 21.sp,
+                lineHeight = 19.sp,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
             )
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                SkipActionChip(
+                    text = "设片头",
+                    onClick = onSetIntro,
+                    upTarget = tabFocus,
+                    modifier = if (!showUpNext) Modifier.focusRequester(cardFocus) else Modifier,
+                )
+                SkipActionChip(
+                    text = "设片尾",
+                    onClick = onSetOutro,
+                    upTarget = tabFocus,
+                )
+                if (hasManualSkip) {
+                    SkipActionChip(
+                        text = "清跳过",
+                        onClick = onClearSkip,
+                        upTarget = tabFocus,
+                    )
+                }
+                SkipActionChip(
+                    text = if (skipMode == "manual") "跳过: 按钮" else "跳过: 自动",
+                    onClick = onToggleSkipMode,
+                    upTarget = tabFocus,
+                )
+            }
         }
 
         // 单集内容（电影等）不展示「下一集」卡片；多集即使在最后一集也保留（显示「已是最后一集」禁用态）
@@ -351,6 +393,36 @@ private fun DetailTabContent(
                 upTarget = tabFocus,
             )
         }
+    }
+}
+
+@Composable
+private fun SkipActionChip(
+    text: String,
+    onClick: () -> Unit,
+    upTarget: FocusRequester,
+    modifier: Modifier = Modifier,
+) {
+    var focused by remember { mutableStateOf(false) }
+    Surface(
+        onClick = onClick,
+        modifier = modifier
+            .onFocusChanged { focused = it.isFocused }
+            .focusProperties { up = upTarget; down = FocusRequester.Cancel },
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
+        shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(8.dp)),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = Color.White.copy(alpha = 0.10f),
+            focusedContainerColor = Color.White,
+        ),
+    ) {
+        Text(
+            text = text,
+            color = if (focused) Color(0xFF0A0A0A) else Color.White.copy(alpha = 0.85f),
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+        )
     }
 }
 

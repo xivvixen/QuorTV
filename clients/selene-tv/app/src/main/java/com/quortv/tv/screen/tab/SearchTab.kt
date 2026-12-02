@@ -163,6 +163,9 @@ fun SearchTab(
     
     // 搜索历史
     var searchHistory by remember { mutableStateOf<List<String>>(emptyList()) }
+
+    // 搜索建议（Server Mode 防抖 350ms）
+    var searchSuggestions by remember { mutableStateOf<List<String>>(emptyList()) }
     
     // 是否显示搜索历史区域
     var showHistory by remember { mutableStateOf(true) }
@@ -196,7 +199,9 @@ fun SearchTab(
     val searchInputFocusRequester = focusRequester
     val searchButtonFocusRequester = remember { FocusRequester() }
     val clearButtonFocusRequester = remember { FocusRequester() }
+    val suggestionsFocusRequester = remember { FocusRequester() }
     val historyFocusRequester = remember { FocusRequester() }
+    val clearHistoryFocusRequester = remember { FocusRequester() }
     val filterFocusRequester = remember { FocusRequester() }
     val resultsFocusRequester = remember { FocusRequester() }
     
@@ -346,6 +351,24 @@ fun SearchTab(
         } catch (e: Exception) {
             Log.e(TAG, "加载搜索历史失败: ${e.message}")
         }
+    }
+
+    // 搜索建议（防抖 350ms，仅服务端模式）
+    LaunchedEffect(searchQuery, showHistory) {
+        val q = searchQuery.trim()
+        if (!showHistory || q.isEmpty() ||
+            com.quortv.tv.service.AppDataService.isLocalModeSync() ||
+            !com.quortv.tv.service.AppDataService.isLoggedInSync()
+        ) {
+            searchSuggestions = emptyList()
+            return@LaunchedEffect
+        }
+        delay(350)
+        val list = withContext(Dispatchers.IO) {
+            runCatching { com.quortv.tv.service.ApiService.getSearchSuggestions(q) }
+                .getOrDefault(emptyList())
+        }
+        searchSuggestions = list
     }
     
     // 监听搜索事件
@@ -515,7 +538,9 @@ fun SearchTab(
                 buttonFocusRequester = searchButtonFocusRequester,
                 clearButtonFocusRequester = clearButtonFocusRequester,
                 onNavigateDown = { 
-                    if (showHistory && searchHistory.isNotEmpty()) {
+                    if (showHistory && searchSuggestions.isNotEmpty()) {
+                        suggestionsFocusRequester.requestFocus()
+                    } else if (showHistory && searchHistory.isNotEmpty()) {
                         historyFocusRequester.requestFocus() 
                     } else if (allSearchResults.isNotEmpty()) {
                         filterFocusRequester.requestFocus()
@@ -524,6 +549,58 @@ fun SearchTab(
                     }
                 }
             )
+
+            // 搜索建议（防抖推荐词条）
+            AnimatedVisibility(
+                visible = showHistory && searchSuggestions.isNotEmpty(),
+                exit = fadeOut(animationSpec = tween(200)) + shrinkVertically(animationSpec = tween(200))
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 36.dp, end = 36.dp, top = 16.dp),
+                ) {
+                    Text(
+                        text = "搜索建议",
+                        color = Color.White.copy(alpha = 0.7f),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(bottom = 10.dp),
+                    )
+                    FlowLayout(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(suggestionsFocusRequester)
+                            .focusGroup(),
+                        horizontalSpacing = 10.dp,
+                        verticalSpacing = 10.dp,
+                    ) {
+                        searchSuggestions.forEach { suggestion ->
+                            HistoryTag(
+                                keyword = suggestion,
+                                onClick = { onHistoryTagClick(suggestion) },
+                                modifier = Modifier.onPreviewKeyEvent { keyEvent ->
+                                    if (keyEvent.type == KeyEventType.KeyDown) {
+                                        when (keyEvent.key) {
+                                            Key.DirectionUp -> {
+                                                searchInputFocusRequester.requestFocus()
+                                                true
+                                            }
+                                            Key.DirectionDown -> {
+                                                if (searchHistory.isNotEmpty()) {
+                                                    historyFocusRequester.requestFocus()
+                                                    true
+                                                } else false
+                                            }
+                                            else -> false
+                                        }
+                                    } else false
+                                }
+                            )
+                        }
+                    }
+                }
+            }
             
             // 搜索历史区域 - 带动画隐藏
             AnimatedVisibility(
@@ -535,8 +612,30 @@ fun SearchTab(
                     SearchHistorySection(
                         history = searchHistory,
                         onTagClick = onHistoryTagClick,
+                        onDeleteTag = { keyword ->
+                            searchHistory = searchHistory.filterNot { it == keyword }
+                            coroutineScope.launch(Dispatchers.IO) {
+                                runCatching { Repositories.userData().deleteSearchHistory(keyword) }
+                            }
+                            com.quortv.tv.ui.MoonToast.show("已删除「$keyword」")
+                        },
+                        onClearHistory = {
+                            searchHistory = emptyList()
+                            coroutineScope.launch(Dispatchers.IO) {
+                                runCatching { Repositories.userData().clearSearchHistory() }
+                            }
+                            com.quortv.tv.ui.MoonToast.show("已清空搜索历史")
+                            runCatching { searchInputFocusRequester.requestFocus() }
+                        },
                         focusRequester = historyFocusRequester,
-                        onNavigateUp = { searchInputFocusRequester.requestFocus() }
+                        clearFocusRequester = clearHistoryFocusRequester,
+                        onNavigateUp = {
+                            if (searchSuggestions.isNotEmpty()) {
+                                suggestionsFocusRequester.requestFocus()
+                            } else {
+                                searchInputFocusRequester.requestFocus()
+                            }
+                        }
                     )
                 }
             }
@@ -1201,7 +1300,10 @@ private fun SearchButton(
 private fun SearchHistorySection(
     history: List<String>,
     onTagClick: (String) -> Unit,
+    onDeleteTag: (String) -> Unit,
+    onClearHistory: () -> Unit,
     focusRequester: FocusRequester,
+    clearFocusRequester: FocusRequester,
     onNavigateUp: () -> Unit
 ) {
     Column(
@@ -1209,13 +1311,57 @@ private fun SearchHistorySection(
             .fillMaxWidth()
             .padding(start = 4.dp)
     ) {
-        Text(
-            text = "搜索历史",
-            color = Color.White,
-            fontSize = 18.sp,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(bottom = 16.dp)
-        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    text = "搜索历史",
+                    color = Color.White,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = "长按确认或菜单键可删除单条",
+                    color = Color.White.copy(alpha = 0.4f),
+                    fontSize = 11.sp,
+                )
+            }
+            var clearFocused by remember { mutableStateOf(false) }
+            Surface(
+                onClick = onClearHistory,
+                modifier = Modifier
+                    .focusRequester(clearFocusRequester)
+                    .onFocusChanged { clearFocused = it.isFocused }
+                    .onPreviewKeyEvent { keyEvent ->
+                        if (keyEvent.type == KeyEventType.KeyDown && keyEvent.key == Key.DirectionUp) {
+                            onNavigateUp()
+                            true
+                        } else false
+                    },
+                scale = ClickableSurfaceDefaults.scale(focusedScale = 1.04f),
+                shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(14.dp)),
+                colors = ClickableSurfaceDefaults.colors(
+                    containerColor = Color.White.copy(alpha = 0.08f),
+                    focusedContainerColor = Color(0xFFE74C3C),
+                ),
+            ) {
+                Text(
+                    text = "清空历史",
+                    color = if (clearFocused) Color.White else Color.White.copy(alpha = 0.75f),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                )
+            }
+        }
         
         FlowLayout(
             modifier = Modifier
@@ -1226,14 +1372,43 @@ private fun SearchHistorySection(
             verticalSpacing = 12.dp
         ) {
             history.forEach { keyword ->
+                var okDownAt by remember { mutableStateOf(0L) }
                 HistoryTag(
                     keyword = keyword,
                     onClick = { onTagClick(keyword) },
                     modifier = Modifier.onPreviewKeyEvent { keyEvent ->
-                        if (keyEvent.type == KeyEventType.KeyDown && keyEvent.key == Key.DirectionUp) {
-                            onNavigateUp()
-                            true
-                        } else false
+                        when {
+                            keyEvent.type == KeyEventType.KeyDown &&
+                                (keyEvent.key == Key.Menu || keyEvent.key == Key.Delete) -> {
+                                onDeleteTag(keyword)
+                                true
+                            }
+                            keyEvent.type == KeyEventType.KeyDown &&
+                                (keyEvent.key == Key.DirectionCenter || keyEvent.key == Key.Enter || keyEvent.key == Key.NumPadEnter) -> {
+                                if (keyEvent.nativeKeyEvent.repeatCount == 0) {
+                                    okDownAt = android.os.SystemClock.uptimeMillis()
+                                } else if (okDownAt > 0L && android.os.SystemClock.uptimeMillis() - okDownAt >= 500L) {
+                                    okDownAt = 0L
+                                    onDeleteTag(keyword)
+                                    return@onPreviewKeyEvent true
+                                }
+                                false
+                            }
+                            keyEvent.type == KeyEventType.KeyUp &&
+                                (keyEvent.key == Key.DirectionCenter || keyEvent.key == Key.Enter || keyEvent.key == Key.NumPadEnter) -> {
+                                val elapsed = if (okDownAt > 0L) android.os.SystemClock.uptimeMillis() - okDownAt else 0L
+                                okDownAt = 0L
+                                if (elapsed >= 500L) {
+                                    onDeleteTag(keyword)
+                                    true
+                                } else false
+                            }
+                            keyEvent.type == KeyEventType.KeyDown && keyEvent.key == Key.DirectionUp -> {
+                                onNavigateUp()
+                                true
+                            }
+                            else -> false
+                        }
                     }
                 )
             }

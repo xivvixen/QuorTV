@@ -53,5 +53,8 @@ data class VideoInfo(
     val rate: String? = null,
     
     /** 集数标题列表 */
-    val episodesTitles: List<String>? = null
+    val episodesTitles: List<String>? = null,
+
+    /** 来源标记（如 live 直播收藏） */
+    val origin: String? = null
 )

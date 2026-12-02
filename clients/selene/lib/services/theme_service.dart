@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'dart:io' show Platform;
 import 'package:macos_window_utils/macos_window_utils.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class ThemeService extends ChangeNotifier {
+  static const String _themeModeKey = 'theme_mode_v1';
   ThemeMode _themeMode = ThemeMode.system;
 
   ThemeMode get themeMode => _themeMode;
@@ -19,17 +21,36 @@ class ThemeService extends ChangeNotifier {
   }
 
   void _loadTheme() async {
-    // 每次启动都默认跟随系统主题，不保存用户的手动选择
-    _themeMode = ThemeMode.system;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = prefs.getString(_themeModeKey);
+      if (saved == 'light') {
+        _themeMode = ThemeMode.light;
+      } else if (saved == 'dark') {
+        _themeMode = ThemeMode.dark;
+      } else {
+        _themeMode = ThemeMode.system;
+      }
+    } catch (_) {
+      _themeMode = ThemeMode.system;
+    }
     notifyListeners();
     _updateMacOSWindowAppearance();
   }
 
   void setThemeMode(ThemeMode mode) async {
     _themeMode = mode;
-    // 不再保存到 SharedPreferences，每次启动都重新遵循系统主题
     notifyListeners();
     _updateMacOSWindowAppearance();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final val = mode == ThemeMode.light
+          ? 'light'
+          : mode == ThemeMode.dark
+              ? 'dark'
+              : 'system';
+      await prefs.setString(_themeModeKey, val);
+    } catch (_) {}
   }
 
   // 更新 macOS 窗口外观

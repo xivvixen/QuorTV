@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io' show Platform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -7,6 +8,7 @@ import '../models/live_channel.dart';
 import '../models/live_source.dart';
 import '../models/epg_program.dart';
 import '../services/live_service.dart';
+import '../services/page_cache_service.dart';
 import '../utils/device_utils.dart';
 import '../utils/font_utils.dart';
 import '../services/theme_service.dart';
@@ -75,17 +77,140 @@ class _LivePlayerScreenState extends State<LivePlayerScreen>
   String _loadingMessage = '正在加载直播频道...';
   late AnimationController _loadingAnimationController;
 
+  // 收藏与断流自动重试/切台状态
+  bool _isFavorited = false;
+  Timer? _liveWatchdog;
+  int _liveAttemptToken = 0;
+  bool _retriedCurrentChannel = false;
+  int _liveAutoSwitchCount = 0;
+  final Set<String> _triedChannelIds = <String>{};
+
   @override
   void initState() {
     super.initState();
     _currentChannel = widget.channel;
     _currentSource = widget.source;
+    _triedChannelIds.add(_currentChannel.id);
 
     // 初始化动画控制器
     _loadingAnimationController = AnimationController(
       duration: const Duration(milliseconds: 1000),
       vsync: this,
     )..repeat();
+    _syncFavoriteState();
+    _startLiveWatchdog();
+  }
+
+  String get _favSourceKey => 'live_${_currentSource.key}';
+  String get _favIdKey => 'live_${_currentChannel.id}';
+
+  Future<void> _syncFavoriteState() async {
+    final cache = PageCacheService();
+    await cache.getFavorites(context);
+    if (!mounted) return;
+    setState(() {
+      _isFavorited = cache.isFavoritedSync(_favSourceKey, _favIdKey);
+    });
+  }
+
+  Future<void> _toggleLiveFavorite() async {
+    final cache = PageCacheService();
+    if (_isFavorited) {
+      setState(() => _isFavorited = false);
+      final r = await cache.removeFavorite(_favSourceKey, _favIdKey, context);
+      if (!r.success && mounted) {
+        setState(() => _isFavorited = true);
+      }
+    } else {
+      setState(() => _isFavorited = true);
+      final r = await cache.addFavorite(
+        _favSourceKey,
+        _favIdKey,
+        {
+          'title': _currentChannel.name,
+          'source_name': _currentSource.name,
+          'cover': _currentChannel.logo,
+          'year': '',
+          'total_episodes': 1,
+          'save_time': DateTime.now().millisecondsSinceEpoch,
+          'origin': 'live',
+        },
+        context,
+      );
+      if (!r.success && mounted) {
+        setState(() => _isFavorited = false);
+      }
+    }
+  }
+
+  void _startLiveWatchdog() {
+    _liveWatchdog?.cancel();
+    final token = ++_liveAttemptToken;
+    _liveWatchdog = Timer(const Duration(seconds: 12), () {
+      if (!mounted || token != _liveAttemptToken) return;
+      if (_isLoading || !(_videoPlayerController?.isPlaying ?? false)) {
+        _handleLiveFailure('直播连接超时');
+      }
+    });
+  }
+
+  Future<void> _handleLiveFailure(String reason) async {
+    if (!mounted) return;
+    if (!_retriedCurrentChannel) {
+      _retriedCurrentChannel = true;
+      setState(() {
+        _isLoading = true;
+        _loadingMessage = '正在重试当前频道...';
+      });
+      _startLiveWatchdog();
+      await _videoPlayerController?.updateDataSource(
+        _currentChannel.url,
+        headers: {
+          'User-Agent': _currentSource.ua.isNotEmpty
+              ? _currentSource.ua
+              : 'AptvPlayer/1.4.10',
+        },
+      );
+      return;
+    }
+
+    if (_liveAutoSwitchCount >= 3 || _allChannels.isEmpty) {
+      if (mounted) {
+        setState(() => _isLoading = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('$reason，请手动选择其他频道')),
+        );
+      }
+      return;
+    }
+
+    // 优先同名备用频道，其次同组/全部未试频道
+    LiveChannel? next = _allChannels
+        .where((c) =>
+            !_triedChannelIds.contains(c.id) && c.name == _currentChannel.name)
+        .firstOrNull;
+    next ??= _allChannels
+        .where((c) =>
+            !_triedChannelIds.contains(c.id) && c.group == _currentChannel.group)
+        .firstOrNull;
+    next ??= _allChannels
+        .where((c) => !_triedChannelIds.contains(c.id))
+        .firstOrNull;
+
+    if (next == null) {
+      setState(() => _isLoading = false);
+      return;
+    }
+
+    _liveAutoSwitchCount++;
+    _retriedCurrentChannel = false;
+    _triedChannelIds.add(next.id);
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('$reason，已自动切换到 ${next.name}')),
+      );
+    }
+    _switchChannel(next, isAuto: true);
   }
 
   @override
@@ -157,12 +282,21 @@ class _LivePlayerScreenState extends State<LivePlayerScreen>
     }
   }
 
-  void _switchChannel(LiveChannel channel) {
+  void _switchChannel(LiveChannel channel, {bool isAuto = false}) {
+    if (!isAuto) {
+      _retriedCurrentChannel = false;
+      _liveAutoSwitchCount = 0;
+      _triedChannelIds
+        ..clear()
+        ..add(channel.id);
+    }
     setState(() {
       _currentChannel = channel;
       _isLoading = true;
       _loadingMessage = '切换频道...';
     });
+    _syncFavoriteState();
+    _startLiveWatchdog();
 
     // 重新加载 EPG
     _loadEpgData();
@@ -173,6 +307,7 @@ class _LivePlayerScreenState extends State<LivePlayerScreen>
 
   @override
   void dispose() {
+    _liveWatchdog?.cancel();
     // 恢复所有方向
     SystemChrome.setPreferredOrientations([
       DeviceOrientation.portraitUp,
@@ -248,6 +383,7 @@ class _LivePlayerScreenState extends State<LivePlayerScreen>
 
   /// 处理视频播放器 ready 事件
   void _onVideoPlayerReady() {
+    _liveWatchdog?.cancel();
     if (mounted) {
       setState(() {
         _isLoading = false;
@@ -635,6 +771,9 @@ class _LivePlayerScreenState extends State<LivePlayerScreen>
         _scrollToCurrentProgram();
       },
       onReady: _onVideoPlayerReady,
+      onPlaybackError: (code, msg) {
+        _handleLiveFailure('频道播放失败 ($code)');
+      },
       live: true,
     );
   }
@@ -842,6 +981,21 @@ class _LivePlayerScreenState extends State<LivePlayerScreen>
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: _toggleLiveFavorite,
+                      tooltip: _isFavorited ? '取消收藏频道' : '收藏频道',
+                      icon: Icon(
+                        _isFavorited
+                            ? Icons.favorite
+                            : Icons.favorite_border,
+                        color: _isFavorited
+                            ? Colors.redAccent
+                            : (themeService.isDarkMode
+                                ? Colors.grey[400]
+                                : Colors.grey[600]),
+                        size: 22,
                       ),
                     ),
                   ],

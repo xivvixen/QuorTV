@@ -6,6 +6,7 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:pip/pip.dart';
 import '../utils/device_utils.dart';
+import '../services/user_data_service.dart';
 import 'mobile_player_controls.dart';
 import 'pc_player_controls.dart';
 import 'video_player_surface.dart';
@@ -129,6 +130,12 @@ class VideoPlayerWidgetController {
   }
 
   bool get isPipMode => _state._isPipMode;
+
+  String get aspectMode => _state._aspectMode;
+
+  Future<void> setAspectMode(String mode) async {
+    await _state._setAspectMode(mode);
+  }
 }
 
 class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
@@ -160,6 +167,39 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
   bool? _manualFullscreenPortraitOverride;
   bool _wasTabletBeforeFullscreen = false;
   bool _deviceWasPortraitBeforeFullscreen = true;
+  String _aspectMode = 'contain';
+
+  BoxFit get _boxFit {
+    switch (_aspectMode) {
+      case 'cover':
+        return BoxFit.cover;
+      case 'fill':
+        return BoxFit.fill;
+      default:
+        return BoxFit.contain;
+    }
+  }
+
+  Future<void> _setAspectMode(String mode) async {
+    final normalized = (mode == 'cover' || mode == 'fill') ? mode : 'contain';
+    await UserDataService.saveAspectRatioMode(normalized);
+    if (mounted) {
+      setState(() {
+        _aspectMode = normalized;
+      });
+    }
+  }
+
+  String _cycleAspectMode() {
+    switch (_aspectMode) {
+      case 'contain':
+        return 'cover';
+      case 'cover':
+        return 'fill';
+      default:
+        return 'contain';
+    }
+  }
 
   bool get _isVerticalVideo =>
       _videoAspectRatio != null && _videoAspectRatio! < 0.92;
@@ -170,10 +210,20 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
     WidgetsBinding.instance.addObserver(this);
     _currentUrl = widget.url;
     _currentHeaders = widget.headers;
+    _loadInitialPrefs();
     _initializePlayer();
     _setupPip();
     _registerPipObserver();
     widget.onControllerCreated?.call(VideoPlayerWidgetController._(this));
+  }
+
+  Future<void> _loadInitialPrefs() async {
+    final mode = await UserDataService.getAspectRatioMode();
+    if (mounted) {
+      setState(() {
+        _aspectMode = mode;
+      });
+    }
   }
 
   @override
@@ -191,8 +241,22 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
     if (_playerDisposed) {
       return;
     }
+    final decodeMode = await UserDataService.getDecodeMode();
+    if (_playerDisposed) {
+      return;
+    }
+    final isHardware = decodeMode != 'software';
     _player = Player();
-    _videoController = VideoController(_player!);
+    try {
+      await (_player!.platform as dynamic)
+          .setProperty('hwdec', isHardware ? 'auto-safe' : 'no');
+    } catch (_) {}
+    _videoController = VideoController(
+      _player!,
+      configuration: VideoControllerConfiguration(
+        enableHardwareAcceleration: isHardware,
+      ),
+    );
     _setupPlayerListeners();
     if (_currentUrl != null) {
       await _openCurrentMedia();
@@ -764,6 +828,7 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
       child: _isInitialized && _videoController != null
           ? Video(
               controller: _videoController!,
+              fit: _boxFit,
               onEnterFullscreen: _handleEnterNativeFullscreen,
               onExitFullscreen: _handleExitNativeFullscreen,
               controls: (state) {
@@ -790,6 +855,8 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
                         live: widget.live,
                         playbackSpeedListenable: _playbackSpeed,
                         onSetSpeed: _setPlaybackSpeed,
+                        aspectMode: _aspectMode,
+                        onCycleAspectMode: () => _setAspectMode(_cycleAspectMode()),
                       )
                     : MobilePlayerControls(
                         player: _player!,
@@ -819,6 +886,8 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
                             _handleToggleOrientation(state),
                         isVerticalVideo: _isVerticalVideo,
                         isPortraitFullscreen: _isPortraitFullscreen,
+                        aspectMode: _aspectMode,
+                        onCycleAspectMode: () => _setAspectMode(_cycleAspectMode()),
                       );
               },
             )

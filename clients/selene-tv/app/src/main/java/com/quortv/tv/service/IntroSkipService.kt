@@ -9,13 +9,17 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import com.quortv.tv.model.SkipSegment
 import com.quortv.tv.model.SkipType
 import com.quortv.tv.model.TmdbMediaRef
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
 
 /**
  * 片头片尾时间戳：TIDB（主）+ IntroDB（补）双源。
@@ -126,6 +130,74 @@ object IntroSkipService {
 
         runCatching { cache.set(cacheKey, json.encodeToString(merged), if (merged.isEmpty()) TTL_MISS else TTL_HIT) }
         merged
+    }
+
+    /**
+     * 服务端模式通过 /api/tvbox/intro/segments 拉取跳过段（支持 doubanId / imdbId + title 解析季数）。
+     */
+    suspend fun fetchServerSegments(
+        title: String,
+        episode1Based: Int,
+        doubanId: String? = null,
+        imdbId: String? = null,
+        season: Int? = null,
+        cache: DoubanCacheService,
+    ): List<SkipSegment> = withContext(Dispatchers.IO) {
+        val base = AppDataService.getServerUrlSync()?.trimEnd('/') ?: return@withContext emptyList()
+        val cookies = AppDataService.getCookiesSync() ?: return@withContext emptyList()
+        val cleanDouban = doubanId?.trim().orEmpty().takeIf { it.all(Char::isDigit) && it.isNotEmpty() }
+        val cleanImdb = imdbId?.trim().orEmpty().takeIf { it.startsWith("tt") }
+        if (cleanDouban == null && cleanImdb == null) return@withContext emptyList()
+
+        val cacheKey = "srv_intro_${cleanImdb ?: cleanDouban}_${season ?: 0}_${episode1Based}_${title.hashCode()}"
+        runCatching { cache.get(cacheKey) { json.decodeFromString<List<SkipSegment>>(it) } }.getOrNull()
+            ?.let { return@withContext it }
+
+        val qs = buildList {
+            cleanImdb?.let { add("imdb=" + URLEncoder.encode(it, "UTF-8")) }
+            cleanDouban?.let { add("doubanId=" + URLEncoder.encode(it, "UTF-8")) }
+            if (title.isNotBlank()) add("title=" + URLEncoder.encode(title.trim(), "UTF-8"))
+            if (season != null && season >= 1) add("season=$season")
+            add("episode=$episode1Based")
+        }.joinToString("&")
+
+        val body = runCatching {
+            val conn = URL("$base/api/tvbox/intro/segments?$qs").openConnection() as HttpURLConnection
+            try {
+                conn.requestMethod = "GET"
+                conn.connectTimeout = TIMEOUT_MS
+                conn.readTimeout = TIMEOUT_MS
+                conn.setRequestProperty("Accept", "application/json")
+                conn.setRequestProperty("Cookie", cookies)
+                if (conn.responseCode == HttpURLConnection.HTTP_OK) {
+                    conn.inputStream.bufferedReader().use { it.readText() }
+                } else ""
+            } finally {
+                conn.disconnect()
+            }
+        }.getOrDefault("")
+
+        if (body.isBlank()) return@withContext emptyList()
+        val parsed = runCatching {
+            val root = json.parseToJsonElement(body).jsonObject
+            val data = (root["data"] as? JsonObject) ?: root
+            val arr = data["segments"]?.jsonArray ?: return@runCatching emptyList()
+            arr.mapNotNull { el ->
+                val o = el as? JsonObject ?: return@mapNotNull null
+                val type = when (o["type"]?.jsonPrimitive?.contentOrNull?.lowercase()) {
+                    "recap" -> SkipType.RECAP
+                    "outro" -> SkipType.OUTRO
+                    "intro" -> SkipType.INTRO
+                    else -> return@mapNotNull null
+                }
+                val startMs = o["startMs"]?.jsonPrimitive?.longOrNull ?: return@mapNotNull null
+                val endMs = o["endMs"]?.jsonPrimitive?.longOrNull ?: Long.MAX_VALUE
+                SkipSegment(type, startMs.coerceAtLeast(0L), endMs)
+            }
+        }.getOrDefault(emptyList())
+
+        runCatching { cache.set(cacheKey, json.encodeToString(parsed), if (parsed.isEmpty()) TTL_MISS else TTL_HIT) }
+        parsed
     }
 
     private fun httpGet(url: String): String {

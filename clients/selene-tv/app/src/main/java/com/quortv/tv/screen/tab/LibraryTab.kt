@@ -4,16 +4,37 @@ import android.util.Log
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
+import androidx.tv.material3.ClickableSurfaceDefaults
+import androidx.tv.material3.Surface
+import com.quortv.tv.data.Repositories
+import com.quortv.tv.service.AppDataService
+import com.quortv.tv.ui.AnimatedSelectDialog
+import com.quortv.tv.ui.DialogButton
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -24,6 +45,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -55,9 +77,12 @@ import com.quortv.tv.ui.grid.MediaGridScaffold
 private const val TAG = "LibraryTab"
 
 private const val ALL_KEY = "__all__"
+private const val LUNA_REPO_ID = "__luna__"
+private const val QUARK_SITE_KEY = "builtin_quark"
 private const val RECOMMEND_KEY = "__recommend__"
 private const val REFRESH_KEY = "__refresh__"
 private const val RANK_KEY = "__rank__"
+private const val SEARCH_SITE_KEY = "__search_site__"
 
 /**
  * 片库页的游走状态：切到别的 tab、进详情再返回时用来恢复「仓库 / 线路 / 分类」，
@@ -99,6 +124,10 @@ fun LibraryTab(
     var selectedSite by remember { mutableStateOf<TvboxLibraryService.Site?>(null) }
     var categories by remember { mutableStateOf<List<TvboxLibraryService.Category>>(emptyList()) }
     var selectedTid by remember { mutableStateOf(LibraryUiState.tid) }
+    var homeFilters by remember { mutableStateOf<Map<String, List<TvboxLibraryService.FilterDef>>>(emptyMap()) }
+    var filterValues by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var searchSiteQuery by remember { mutableStateOf<String?>(null) }
+    var showSiteSearchDialog by remember { mutableStateOf(false) }
 
     // 状态回写到 LibraryUiState，供下次进入恢复
     SideEffect {
@@ -116,6 +145,12 @@ fun LibraryTab(
     var isRefreshing by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var showRank by remember { mutableStateOf(false) }
+    var serverRank by remember { mutableStateOf<List<TvboxLibraryService.ServerLineRank>>(emptyList()) }
+    var rankLoading by remember { mutableStateOf(false) }
+    val isAdminRole = remember {
+        val role = AppDataService.parseRoleFromCookies(AppDataService.getCookiesSync())
+        role == "owner" || role == "admin"
+    }
 
     val contentFocusRequester = remember { FocusRequester() }
     val subRepoFocusRequester = remember { FocusRequester() }
@@ -168,30 +203,46 @@ fun LibraryTab(
         }
     }
 
-    fun selectCategory(tid: String) {
+    fun selectCategory(tid: String, nocache: Boolean = false, nextFilters: Map<String, String>? = null) {
         val site = selectedSite ?: return
         val changed = selectedTid != tid
         selectedTid = tid
+        searchSiteQuery = null
+        val activeExtend = nextFilters ?: if (changed) emptyMap() else filterValues
+        if (nextFilters != null) {
+            filterValues = nextFilters
+        } else if (changed) {
+            filterValues = emptyMap()
+        }
         page = 1
         beginLoading(clearItems = changed)
         coroutineScope.launch {
             try {
                 if (tid == RECOMMEND_KEY) {
                     val home = withContext(Dispatchers.IO) {
-                        timed(site.key) { TvboxLibraryService.getHome(site.key) }
+                        timed(site.key) { TvboxLibraryService.getHome(site.key, nocache = nocache) }
                     }
                     if (selectedSite?.key != site.key || selectedTid != tid) return@launch
                     categories = home.categories
+                    homeFilters = home.filters
                     items = home.list
                     page = 1
                     pageCount = 1
                     isLoading = false
                     if (home.list.isEmpty() && home.categories.isNotEmpty()) {
-                        selectCategory(home.categories.first().typeId)
+                        selectCategory(home.categories.first().typeId, nocache = nocache)
                     }
                 } else {
                     val res = withContext(Dispatchers.IO) {
-                        timed(site.key) { TvboxLibraryService.getCategory(site.key, tid, 1) }
+                        timed(site.key) {
+                            TvboxLibraryService.getCategory(
+                                site.key,
+                                tid,
+                                1,
+                                extend = activeExtend,
+                                nocache = nocache,
+                            )
+                        }
                     }
                     if (selectedSite?.key != site.key || selectedTid != tid) return@launch
                     items = res.list
@@ -209,9 +260,11 @@ fun LibraryTab(
         }
     }
 
-    fun selectSite(site: TvboxLibraryService.Site?, preferTid: String = RECOMMEND_KEY) {
+    fun selectSite(site: TvboxLibraryService.Site?, preferTid: String = RECOMMEND_KEY, nocache: Boolean = false) {
         selectedSite = site
         selectedTid = preferTid
+        filterValues = emptyMap()
+        searchSiteQuery = null
         page = 1
         pageCount = 1
         if (site == null) {
@@ -225,18 +278,19 @@ fun LibraryTab(
         coroutineScope.launch {
             try {
                 val home = withContext(Dispatchers.IO) {
-                    timed(site.key) { TvboxLibraryService.getHome(site.key) }
+                    timed(site.key) { TvboxLibraryService.getHome(site.key, nocache = nocache) }
                 }
                 if (selectedSite?.key != site.key) return@launch
                 categories = home.categories
+                homeFilters = home.filters
                 items = home.list
                 isLoading = false
                 val canRestore = preferTid != RECOMMEND_KEY && home.categories.any { it.typeId == preferTid }
                 if (canRestore) {
-                    selectCategory(preferTid)
+                    selectCategory(preferTid, nocache = nocache)
                 } else if (home.list.isEmpty() && home.categories.isNotEmpty()) {
                     // 首页没有推荐位时自动落到第一个分类
-                    selectCategory(home.categories.first().typeId)
+                    selectCategory(home.categories.first().typeId, nocache = nocache)
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "加载线路首页失败: ${e.message}")
@@ -244,6 +298,35 @@ fun LibraryTab(
                     isLoading = false
                     items = emptyList()
                     errorMessage = e.message ?: "加载线路首页失败"
+                }
+            }
+        }
+    }
+
+    fun searchCurrentSite(query: String) {
+        val site = selectedSite ?: return
+        val q = query.trim()
+        if (q.isEmpty()) return
+        searchSiteQuery = q
+        isLoading = true
+        errorMessage = null
+        coroutineScope.launch {
+            try {
+                val found = withContext(Dispatchers.IO) {
+                    timed(site.key) { TvboxLibraryService.search(site.key, q) }
+                }
+                if (selectedSite?.key != site.key) return@launch
+                items = found
+                page = 1
+                pageCount = 1
+                isLoading = false
+                if (found.isEmpty()) {
+                    errorMessage = "当前线路未搜到「$q」"
+                }
+            } catch (e: Exception) {
+                if (selectedSite?.key == site.key) {
+                    isLoading = false
+                    errorMessage = e.message ?: "站内搜索失败"
                 }
             }
         }
@@ -270,16 +353,70 @@ fun LibraryTab(
         coroutineScope.launch {
             try {
                 val result = withContext(Dispatchers.IO) {
-                    val repoList = TvboxLibraryService.getRepos()
-                    val siteList = TvboxLibraryService.getSites(enabledOnly = true)
-                    repoList to siteList
+                    val rawRepos = TvboxLibraryService.getRepos()
+                    val rawSites = TvboxLibraryService.getSites(enabledOnly = true)
+                    val lunaRes = runCatching { Repositories.sources().getSearchResources() }
+                        .getOrDefault(emptyList())
+                    val hasQuark = !AppDataService.isLocalModeSync() && TvboxLibraryService.hasQuarkPan()
+
+                    val lunaSites = lunaRes
+                        .filter {
+                            it.api.isNotBlank() &&
+                                !it.key.startsWith("tvbox:") &&
+                                !it.key.startsWith(LUNA_REPO_ID)
+                        }
+                        .map { r ->
+                            TvboxLibraryService.Site(
+                                key = r.key,
+                                name = r.name,
+                                type = "cms",
+                                repoId = LUNA_REPO_ID,
+                                enabled = true,
+                                searchable = true,
+                            )
+                        }
+
+                    val mergedRepos = buildList {
+                        if (lunaSites.isNotEmpty()) {
+                            add(
+                                TvboxLibraryService.Repo(
+                                    id = LUNA_REPO_ID,
+                                    name = "订阅线路",
+                                    kind = "single",
+                                    siteCount = lunaSites.size,
+                                    enabled = true,
+                                )
+                            )
+                        }
+                        addAll(rawRepos)
+                    }
+
+                    val mergedSites = buildList {
+                        if (hasQuark && rawSites.none { it.key == QUARK_SITE_KEY }) {
+                            add(
+                                TvboxLibraryService.Site(
+                                    key = QUARK_SITE_KEY,
+                                    name = "我的夸克网盘",
+                                    type = "quark",
+                                    repoId = rawRepos.firstOrNull()?.id ?: ALL_KEY,
+                                    enabled = true,
+                                    searchable = false,
+                                )
+                            )
+                        }
+                        addAll(lunaSites)
+                        addAll(rawSites)
+                    }
+                    mergedRepos to mergedSites
                 }
                 repos = result.first
                 allSites = result.second
                 TvboxLibraryService.saveShelfCache(repos, allSites)
                 val stillThere = selectedSite != null && filteredSites().any { it.key == selectedSite?.key }
                 if (!stillThere) {
-                    selectSite(filteredSites().firstOrNull())
+                    selectSite(filteredSites().firstOrNull(), nocache = forceRefresh)
+                } else if (forceRefresh) {
+                    selectSite(selectedSite, preferTid = selectedTid, nocache = true)
                 }
                 if (filteredSites().isEmpty()) {
                     isLoading = false
@@ -302,12 +439,12 @@ fun LibraryTab(
     fun loadMore() {
         val site = selectedSite ?: return
         val tid = selectedTid
-        if (tid == RECOMMEND_KEY || isLoadingMore || page >= pageCount) return
+        if (searchSiteQuery != null || tid == RECOMMEND_KEY || isLoadingMore || page >= pageCount) return
         isLoadingMore = true
         coroutineScope.launch {
             try {
                 val res = withContext(Dispatchers.IO) {
-                    TvboxLibraryService.getCategory(site.key, tid, page + 1)
+                    TvboxLibraryService.getCategory(site.key, tid, page + 1, extend = filterValues)
                 }
                 if (selectedSite?.key != site.key || selectedTid != tid) return@launch
                 items = items + res.list
@@ -397,6 +534,7 @@ fun LibraryTab(
                     return@launch
                 }
 
+                val isLuna = allSites.any { it.key == playSiteKey && it.repoId == LUNA_REPO_ID }
                 val src = SearchResult(
                     id = detail.vod.id.ifBlank { vodId },
                     title = detail.vod.name.ifBlank { title },
@@ -405,7 +543,7 @@ fun LibraryTab(
                     ),
                     episodes = detail.episodes.map { it.url },
                     episodesTitles = detail.episodes.map { it.name },
-                    source = "tvbox:" + playSiteKey,
+                    source = if (isLuna) playSiteKey else "tvbox:" + playSiteKey,
                     sourceName = playSiteName,
                 )
                 TvboxLibraryService.recordPlay(playSiteKey)
@@ -436,10 +574,13 @@ fun LibraryTab(
 
     // ==================== 选项 ====================
 
-    val repoOptions = remember(repos, isRefreshing) {
+    val repoOptions = remember(repos, isRefreshing, selectedSite) {
         buildList {
             add(FilterOption(REFRESH_KEY, if (isRefreshing) "刷新中…" else "⟳ 刷新"))
             add(FilterOption(RANK_KEY, "📊 线路排行"))
+            if (selectedSite != null) {
+                add(FilterOption(SEARCH_SITE_KEY, "🔍 搜当前线路"))
+            }
             add(FilterOption(ALL_KEY, "全部仓库"))
             repos.forEach { add(FilterOption(it.id, it.name)) }
         }
@@ -532,6 +673,17 @@ fun LibraryTab(
                                     MoonToast.show("正在刷新片库…")
                                 } else if (key == RANK_KEY) {
                                     showRank = true
+                                    if (!AppDataService.isLocalModeSync() && AppDataService.isLoggedInSync()) {
+                                        rankLoading = true
+                                        coroutineScope.launch {
+                                            serverRank = withContext(Dispatchers.IO) {
+                                                TvboxLibraryService.getServerLineRank()
+                                            }
+                                            rankLoading = false
+                                        }
+                                    }
+                                } else if (key == SEARCH_SITE_KEY) {
+                                    showSiteSearchDialog = true
                                 } else {
                                     rootRepoId = key
                                     subRepoId = ALL_KEY
@@ -622,6 +774,8 @@ fun LibraryTab(
                     },
                 )
 
+                val activeFilters = if (selectedTid == RECOMMEND_KEY) emptyList() else homeFilters[selectedTid].orEmpty()
+
                 GridFilterRow(
                     label = "分类",
                     content = {
@@ -648,60 +802,265 @@ fun LibraryTab(
                         )
                     },
                 )
+
+                activeFilters.forEach { fDef ->
+                    val fOpts = remember(fDef) {
+                        val list = fDef.values.map { FilterOption(it.v, it.n) }
+                        if (list.any { it.key.isEmpty() }) list else listOf(FilterOption("", "全部")) + list
+                    }
+                    GridFilterRow(
+                        label = fDef.name,
+                        content = {
+                            FilterSelector(
+                                options = fOpts,
+                                selectedKey = filterValues[fDef.key] ?: "",
+                                onSelect = { picked ->
+                                    val next = if (picked.isEmpty()) {
+                                        filterValues - fDef.key
+                                    } else {
+                                        filterValues + (fDef.key to picked)
+                                    }
+                                    selectCategory(selectedTid, nextFilters = next)
+                                },
+                                modifier = Modifier.onPreviewKeyEvent { keyEvent ->
+                                    if (keyEvent.type == KeyEventType.KeyDown &&
+                                        keyEvent.key == Key.DirectionUp
+                                    ) {
+                                        categoryFocusRequester.requestFocus()
+                                        true
+                                    } else false
+                                },
+                            )
+                        },
+                    )
+                }
+
+                if (searchSiteQuery != null) {
+                    androidx.compose.foundation.layout.Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        androidx.tv.material3.Text(
+                            text = "站内搜索：「$searchSiteQuery」· ${items.size} 条结果",
+                            color = Color(0xFF4CAF50),
+                            fontSize = 12.sp,
+                        )
+                    }
+                }
             }
         },
     )
 
-    // 线路排行：当前仓库内按健康分（成功率/取址速度/偏好/新鲜度）排序，纯本地统计
+    // 站内搜索弹框
+    AnimatedSelectDialog(
+        visible = showSiteSearchDialog,
+        onDismiss = { showSiteSearchDialog = false },
+        onClosed = { runCatching { focusRequester.requestFocus() } },
+    ) { onClose ->
+        var kw by remember { mutableStateOf(searchSiteQuery.orEmpty()) }
+        val confirmFocus = remember { FocusRequester() }
+        var fieldFocused by remember { mutableStateOf(false) }
+
+        LaunchedEffect(Unit) {
+            delay(100)
+            runCatching { confirmFocus.requestFocus() }
+        }
+        DisposableEffect(Unit) {
+            com.quortv.tv.RemoteTextSink.sink = { incoming -> kw += incoming }
+            onDispose { com.quortv.tv.RemoteTextSink.sink = null }
+        }
+
+        Column(
+            modifier = Modifier
+                .width(460.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(Color(0xFF1A1A1A))
+                .padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            androidx.tv.material3.Text(
+                text = "搜当前线路（${selectedSite?.name.orEmpty()}）",
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color.White,
+            )
+            Spacer(Modifier.height(16.dp))
+            BasicTextField(
+                value = kw,
+                onValueChange = { kw = it },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onFocusChanged { fieldFocused = it.isFocused }
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color(0xFF2A2A2A))
+                    .border(1.dp, if (fieldFocused) Color.White else Color(0xFF444444), RoundedCornerShape(12.dp))
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                textStyle = TextStyle(color = Color.White, fontSize = 14.sp),
+                cursorBrush = SolidColor(Color.White),
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { runCatching { confirmFocus.requestFocus() } }),
+                decorationBox = { inner ->
+                    Box {
+                        if (kw.isEmpty()) {
+                            androidx.tv.material3.Text("输入片名关键词", color = Color(0xFF888888), fontSize = 14.sp)
+                        }
+                        inner()
+                    }
+                },
+            )
+            Spacer(Modifier.height(20.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                DialogButton(text = "取消", onClick = onClose, modifier = Modifier.weight(1f))
+                DialogButton(
+                    text = "搜索",
+                    isPrimary = true,
+                    onClick = {
+                        searchCurrentSite(kw)
+                        onClose()
+                    },
+                    modifier = Modifier.weight(1f).focusRequester(confirmFocus),
+                )
+            }
+        }
+    }
+
+    // 线路排行：服务端模式优先拉取服务端汇总统计（含熔断态 + 管理员点击重置）；离线/本地模式回退本机统计
     if (showRank) {
-        val ranked = filteredSites()
+        val useServer = !AppDataService.isLocalModeSync() && serverRank.isNotEmpty()
+        val rankedLocal = filteredSites()
             .map { it to TvboxLibraryService.healthOf(it.key) }
             .sortedByDescending { it.second.score }
             .take(12)
+        val siteNameByKey = remember(allSites) { allSites.associate { it.key to it.name } }
         Dialog(onDismissRequest = { showRank = false }) {
             Column(
                 modifier = Modifier
-                    .width(620.dp)
+                    .width(660.dp)
                     .clip(RoundedCornerShape(18.dp))
                     .background(Color(0xFF161616))
                     .padding(24.dp),
             ) {
                 androidx.tv.material3.Text(
-                    text = "线路排行（本机统计）",
+                    text = if (useServer) "线路排行（服务端统计）" else "线路排行（本机统计）",
                     color = Color.White,
                     fontSize = 20.sp,
-                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                    fontWeight = FontWeight.Bold,
                 )
                 androidx.tv.material3.Text(
-                    text = "成功率 45% · 取址速度 25% · 使用偏好 20% · 新鲜度 10%",
+                    text = if (useServer && isAdminRole) {
+                        "成功率 45% · 取址速度 25% · 使用偏好 20% · 新鲜度 10%（点击条目可重置熔断）"
+                    } else {
+                        "成功率 45% · 取址速度 25% · 使用偏好 20% · 新鲜度 10%"
+                    },
                     color = Color(0xFF9E9E9E),
                     fontSize = 12.sp,
                 )
-                androidx.compose.foundation.layout.Spacer(Modifier.height(14.dp))
-                if (ranked.isEmpty()) {
-                    androidx.tv.material3.Text(text = "暂无线路记录", color = Color(0xFF9E9E9E), fontSize = 14.sp)
-                }
-                ranked.forEachIndexed { i, (site, h) ->
-                    androidx.compose.foundation.layout.Row(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
-                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-                    ) {
-                        androidx.tv.material3.Text(
-                            text = (i + 1).toString() + ". " + site.name,
-                            color = Color.White,
-                            fontSize = 14.sp,
-                            modifier = Modifier.weight(1f),
-                        )
-                        androidx.tv.material3.Text(
-                            text = "成功 " + (h.successRate * 100).toInt() + "% · " +
-                                (if (h.avgMs > 0) h.avgMs.toString() + "ms" else "-") + " · " +
-                                String.format("%.2f", h.score),
-                            color = Color(0xFF9E9E9E),
-                            fontSize = 12.sp,
-                        )
+                Spacer(Modifier.height(14.dp))
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 380.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    if (rankLoading) {
+                        androidx.tv.material3.Text(text = "加载排行中…", color = Color(0xFF9E9E9E), fontSize = 14.sp)
+                    } else if (useServer) {
+                        serverRank.take(15).forEachIndexed { i, entry ->
+                            val attempts = entry.ok + entry.fail
+                            val ratePct = if (attempts > 0) (entry.ok * 100 / attempts) else 0
+                            val label = "${i + 1}. ${siteNameByKey[entry.site] ?: entry.site}"
+                            val statsText = "成功 $ratePct% · ${if (entry.avgMs > 0) "${entry.avgMs}ms" else "-"} · ${String.format("%.2f", entry.score)}"
+                            var rowFocused by remember { mutableStateOf(false) }
+                            Surface(
+                                onClick = {
+                                    if (isAdminRole) {
+                                        coroutineScope.launch {
+                                            val ok = withContext(Dispatchers.IO) {
+                                                runCatching { TvboxLibraryService.resetLineCooldown(entry.site); true }
+                                                    .getOrDefault(false)
+                                            }
+                                            if (ok) {
+                                                MoonToast.show("已重置「${siteNameByKey[entry.site] ?: entry.site}」熔断/统计")
+                                                serverRank = withContext(Dispatchers.IO) {
+                                                    TvboxLibraryService.getServerLineRank()
+                                                }
+                                            } else {
+                                                MoonToast.show("重置失败")
+                                            }
+                                        }
+                                    }
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .onFocusChanged { rowFocused = it.isFocused },
+                                shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(8.dp)),
+                                scale = ClickableSurfaceDefaults.scale(focusedScale = 1.01f),
+                                colors = ClickableSurfaceDefaults.colors(
+                                    containerColor = Color.Transparent,
+                                    focusedContainerColor = Color.White.copy(alpha = 0.14f),
+                                ),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    androidx.tv.material3.Text(
+                                        text = label,
+                                        color = if (rowFocused) Color.White else Color.White.copy(alpha = 0.92f),
+                                        fontSize = 14.sp,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    if (entry.cooling) {
+                                        androidx.tv.material3.Text(
+                                            text = "熔断",
+                                            color = Color.White,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(4.dp))
+                                                .background(Color(0xFFE74C3C))
+                                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                                        )
+                                    }
+                                    androidx.tv.material3.Text(
+                                        text = statsText,
+                                        color = Color(0xFF9E9E9E),
+                                        fontSize = 12.sp,
+                                    )
+                                }
+                            }
+                        }
+                    } else if (rankedLocal.isEmpty()) {
+                        androidx.tv.material3.Text(text = "暂无线路记录", color = Color(0xFF9E9E9E), fontSize = 14.sp)
+                    } else {
+                        rankedLocal.forEachIndexed { i, (site, h) ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                androidx.tv.material3.Text(
+                                    text = "${i + 1}. ${site.name}",
+                                    color = Color.White,
+                                    fontSize = 14.sp,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                androidx.tv.material3.Text(
+                                    text = "成功 ${(h.successRate * 100).toInt()}% · " +
+                                        "${if (h.avgMs > 0) "${h.avgMs}ms" else "-"} · " +
+                                        String.format("%.2f", h.score),
+                                    color = Color(0xFF9E9E9E),
+                                    fontSize = 12.sp,
+                                )
+                            }
+                        }
                     }
                 }
-                androidx.compose.foundation.layout.Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(16.dp))
                 androidx.tv.material3.Text(
                     text = "按返回键关闭",
                     color = Color(0xFF6E6E6E),

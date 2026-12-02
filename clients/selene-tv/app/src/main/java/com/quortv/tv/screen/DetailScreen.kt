@@ -520,6 +520,7 @@ fun DetailScreen(entry: DetailEntry, onBack: () -> Unit, onGoToSearch: (String) 
             startPositionMs = startMs.coerceAtLeast(0),
             durationMs = if (totalMs > 0L) totalMs else 45 * 60 * 1000L,
             tmdbRef = state.tmdbRef,
+            doubanId = state.details?.id ?: (state.entry as? DetailEntry.Douban)?.doubanId,
         )
     }
 

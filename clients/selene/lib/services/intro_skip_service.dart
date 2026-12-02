@@ -29,33 +29,47 @@ class IntroSegment {
   }
 }
 
-/// 片头片尾时间段：客户端只负责拿 imdb_id，真正的查询走引擎 /intro/segments
-/// （IntroDB 官方接口，引擎侧缓存 30 天）。
+/// 片头片尾时间段：支持 imdbId 或 doubanId + title 自动提取季数。
 class IntroSkipService {
   static final Map<String, List<IntroSegment>> _cache = {};
   static const int _cacheLimit = 100;
 
-  static String _key(String imdb, int season, int episode) =>
-      '$imdb|$season|$episode';
+  static String _key(
+          String imdb, String doubanId, String title, int season, int episode) =>
+      '$imdb|$doubanId|$title|$season|$episode';
 
   static Future<List<IntroSegment>> fetch({
-    required String imdbId,
-    required int season,
+    String? imdbId,
+    String? doubanId,
+    String? title,
+    int? season,
     required int episode,
   }) async {
-    final imdb = imdbId.trim();
-    if (!RegExp(r'^tt\d+$').hasMatch(imdb)) return const [];
-    final key = _key(imdb, season, episode);
+    final imdb = (imdbId ?? '').trim();
+    final dbId = (doubanId ?? '').trim();
+    final hasImdb = RegExp(r'^tt\d+$').hasMatch(imdb);
+    final hasDouban = RegExp(r'^\d+$').hasMatch(dbId);
+    if (!hasImdb && !hasDouban) return const [];
+
+    final key = _key(imdb, dbId, title ?? '', season ?? 0, episode);
     final cached = _cache[key];
     if (cached != null) return cached;
 
+    final query = <String, String>{
+      'episode': episode.toString(),
+    };
+    if (hasImdb) query['imdb'] = imdb;
+    if (hasDouban) query['doubanId'] = dbId;
+    if (title != null && title.trim().isNotEmpty) {
+      query['title'] = title.trim();
+    }
+    if (season != null && season > 0) {
+      query['season'] = season.toString();
+    }
+
     final res = await ApiService.get<List<IntroSegment>>(
       '/api/tvbox/intro/segments',
-      queryParameters: {
-        'imdb': imdb,
-        'season': season.toString(),
-        'episode': episode.toString(),
-      },
+      queryParameters: query,
       fromJson: (dynamic data) {
         if (data is! Map) return const <IntroSegment>[];
         final raw = data['segments'];
@@ -78,11 +92,10 @@ class IntroSkipService {
     return list;
   }
 
-  /// 命中当前播放位置的可跳段（只认片头/回顾，片尾交给下一集逻辑）
-  static IntroSegment? pickIntro(List<IntroSegment> segments, int positionMs,
-      int durationMs) {
+  /// 命中当前播放位置的可跳段（片头 / 回顾 / 片尾）
+  static IntroSegment? pickSegment(
+      List<IntroSegment> segments, int positionMs, int durationMs) {
     for (final s in segments) {
-      if (s.type == 'outro') continue;
       if (s.contains(positionMs, durationMs)) return s;
     }
     return null;

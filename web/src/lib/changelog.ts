@@ -11,6 +11,21 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: "1.2.2",
+    date: "2026-12-02",
+    added: [
+      "全端 6 平台弹幕聚合：源引擎统一聚合 Bilibili / 腾讯 / 爱奇艺 / 优酷 / 芒果 / 乐视弹幕，Web、Flutter 手机/桌面与 TV 端共享接口、视觉调参及手动搜源选集（TV 保留本地 6 源兜底）",
+      "全端片头片尾跳过：接入服务端 doubanId 转 IMDb 与季数解析，支持人工 /api/skipconfigs 与自动跳过 / 浮动按钮模式切换",
+      "TV 端补齐单端缺失能力：多账号/多实例切换、修改密码、搜索防抖建议与单条/清空历史、动态自定义分类、多仓订阅线路/夸克网盘/搜当前线路/服务端排行与熔断重置、直播 EPG/心形收藏/重连故障转移、离线缓存剧集海报墙视图与卡顿换源超时设置",
+      "Flutter 手机/桌面端新增视频解码硬解/软解开关、修改密码、动态自定义分类、同名跨源播放进度迁移与直播收藏保留播放",
+      "Web 端向所有已登录用户开放用户菜单「客户端下载」与 /downloads 页面，并补齐同名跨源播放进度迁移",
+    ],
+    changed: [
+      "放行非管理员登录用户调用 POST /api/tvbox/lines/record 上报线路健康统计；/api/server-config 透出 CustomCategories",
+    ],
+    fixed: [],
+  },
+  {
     version: "1.2.1",
     date: "2026-12-02",
     added: [

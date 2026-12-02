@@ -29,6 +29,8 @@ data class PlayerLaunch(
     val durationMs: Long = 45 * 60 * 1000L,
     /** TMDB 媒体引用（用于片头/片尾跳过等需要 TMDB ID 的功能）。可为空（未配 key 或解析失败）。 */
     val tmdbRef: com.quortv.tv.model.TmdbMediaRef? = null,
+    /** 豆瓣 ID（用于服务端 /api/tvbox/intro/segments 自动反查 IMDb 跳过片段）。 */
+    val doubanId: String? = null,
 ) {
     val selectedSource: SearchResult?
         get() = sources.firstOrNull { sourceKey(it) == selectedSourceKey }

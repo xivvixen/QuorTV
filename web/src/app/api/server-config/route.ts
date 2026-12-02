@@ -15,6 +15,13 @@ export async function GET(request: NextRequest) {
     SiteName: config.SiteConfig.SiteName,
     StorageType: process.env.NEXT_PUBLIC_STORAGE_TYPE || 'localstorage',
     Version: CURRENT_VERSION,
+    CustomCategories: (config.CustomCategories || [])
+      .filter((c) => !c.disabled)
+      .map((c) => ({
+        name: c.name || c.query,
+        type: c.type,
+        query: c.query,
+      })),
   };
   return NextResponse.json(result);
 }

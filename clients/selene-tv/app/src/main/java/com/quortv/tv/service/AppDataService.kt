@@ -44,6 +44,9 @@ object AppDataService {
     private const val KEY_DANMAKU_FONT = "danmaku_font_scale"        // 字号倍率 Float
     private const val KEY_DANMAKU_DENSITY = "danmaku_density_pct"    // 显示密度 % Int
     private const val KEY_DANMAKU_ANTIOVERLAP = "danmaku_anti_overlap" // 防重叠 Boolean
+    private const val KEY_SAVED_ACCOUNTS = "saved_accounts_v1"       // 已保存多账号 JSON 数组
+    private const val KEY_SKIP_MODE = "skip_mode"                    // 片头片尾跳过方式：auto / manual
+    private const val KEY_AUTO_SWITCH_TIMEOUT_SEC = "auto_switch_timeout_sec" // 卡顿自动换源超时秒数
 
     private lateinit var prefs: SharedPreferences
 
@@ -78,6 +81,12 @@ object AppDataService {
     @Volatile
     private var lowRamCache: Boolean = false
 
+    @Volatile
+    private var skipModeCache: String = "auto"
+
+    @Volatile
+    private var autoSwitchTimeoutSecCache: Int = 12
+
     /**
      * 初始化服务，需要在 Application 中调用
      */
@@ -85,6 +94,10 @@ object AppDataService {
         prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         lowRamCache = computeLowRam(context)
         isLocalModeCache = prefs.getBoolean(KEY_IS_LOCAL_MODE, false)
+        skipModeCache = prefs.getString(KEY_SKIP_MODE, "auto")
+            ?.takeIf { it == "auto" || it == "manual" } ?: "auto"
+        autoSwitchTimeoutSecCache = prefs.getInt(KEY_AUTO_SWITCH_TIMEOUT_SEC, 12)
+            .takeIf { it in listOf(8, 10, 12, 15, 20) } ?: 12
         // 区域 off 仍保留（播放页可暂时关闭）。
         val rawArea = prefs.getString(KEY_DANMAKU_AREA, null)
             ?: if (prefs.getBoolean(KEY_DANMAKU_ENABLED, false)) "full" else "off"
@@ -168,6 +181,82 @@ object AppDataService {
             .putString(KEY_COOKIES, cookies)
             .putBoolean(KEY_HAS_LOGIN, true)
             .apply()
+        upsertSavedAccount(serverUrl, username, password)
+    }
+
+    data class SavedAccount(
+        val serverUrl: String,
+        val username: String,
+        val password: String,
+        val lastLoginMs: Long,
+    )
+
+    fun getSavedAccountsSync(): List<SavedAccount> {
+        val raw = prefs.getString(KEY_SAVED_ACCOUNTS, null) ?: return emptyList()
+        return runCatching {
+            val arr = org.json.JSONArray(raw)
+            (0 until arr.length()).mapNotNull { idx ->
+                val obj = arr.optJSONObject(idx) ?: return@mapNotNull null
+                val url = normalizeServerUrl(obj.optString("serverUrl")) ?: return@mapNotNull null
+                val user = obj.optString("username").trim()
+                val pwd = obj.optString("password")
+                if (user.isEmpty() || pwd.isEmpty()) return@mapNotNull null
+                SavedAccount(
+                    serverUrl = url.trimEnd('/'),
+                    username = user,
+                    password = pwd,
+                    lastLoginMs = obj.optLong("lastLoginMs", 0L),
+                )
+            }.sortedByDescending { it.lastLoginMs }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun saveAccountsList(accounts: List<SavedAccount>) {
+        val arr = org.json.JSONArray()
+        accounts.take(10).forEach { acc ->
+            arr.put(
+                JSONObject()
+                    .put("serverUrl", acc.serverUrl)
+                    .put("username", acc.username)
+                    .put("password", acc.password)
+                    .put("lastLoginMs", acc.lastLoginMs)
+            )
+        }
+        prefs.edit().putString(KEY_SAVED_ACCOUNTS, arr.toString()).apply()
+    }
+
+    fun upsertSavedAccount(serverUrl: String, username: String, password: String) {
+        val normUrl = normalizeServerUrl(serverUrl)?.trimEnd('/') ?: return
+        val cleanUser = username.trim()
+        if (cleanUser.isEmpty() || password.isEmpty()) return
+        val key = "$normUrl::$cleanUser"
+        val current = getSavedAccountsSync()
+            .filterNot { "${it.serverUrl.trimEnd('/')}::${it.username}" == key }
+        val next = listOf(SavedAccount(normUrl, cleanUser, password, System.currentTimeMillis())) + current
+        saveAccountsList(next.take(10))
+    }
+
+    fun removeSavedAccount(serverUrl: String, username: String) {
+        val key = "${normalizeServerUrl(serverUrl)?.trimEnd('/')}::${username.trim()}"
+        val next = getSavedAccountsSync()
+            .filterNot { "${it.serverUrl.trimEnd('/')}::${it.username}" == key }
+        saveAccountsList(next)
+    }
+
+    fun getSkipModeSync(): String = skipModeCache
+
+    suspend fun setSkipMode(mode: String) = withContext(Dispatchers.IO) {
+        val normalized = if (mode == "manual") "manual" else "auto"
+        prefs.edit().putString(KEY_SKIP_MODE, normalized).apply()
+        skipModeCache = normalized
+    }
+
+    fun getAutoSwitchTimeoutSecSync(): Int = autoSwitchTimeoutSecCache
+
+    suspend fun setAutoSwitchTimeoutSec(sec: Int) = withContext(Dispatchers.IO) {
+        val normalized = if (sec in listOf(8, 10, 12, 15, 20)) sec else 12
+        prefs.edit().putInt(KEY_AUTO_SWITCH_TIMEOUT_SEC, normalized).apply()
+        autoSwitchTimeoutSecCache = normalized
     }
 
 

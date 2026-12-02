@@ -45,11 +45,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.quortv.tv.data.local.LocalStore
 import com.quortv.tv.server.RemoteControlServer
+import com.quortv.tv.service.ApiService
 import com.quortv.tv.service.AppDataService
+import com.quortv.tv.service.AuthHelper
 import com.quortv.tv.service.DoubanCacheService
 import com.quortv.tv.service.SearchCacheService
 import com.quortv.tv.service.SubscriptionService
 import com.quortv.tv.service.UpdateService
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import qrcode.QRCode
 import java.net.NetworkInterface
 import com.quortv.tv.ui.AnimatedSelectDialog
@@ -102,7 +105,8 @@ private fun getPreferredIpAddress(): String? {
 fun SettingsTab(
     focusRequester: FocusRequester = remember { FocusRequester() },
     scrollState: ScrollState = rememberScrollState(),
-    onShowLoginScreen: () -> Unit = {}
+    onShowLoginScreen: () -> Unit = {},
+    onAccountSwitched: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
@@ -127,6 +131,9 @@ fun SettingsTab(
     var playerType by remember { mutableStateOf("") }
     var decodeMode by remember { mutableStateOf("") }
     var searchOrigin by remember { mutableStateOf("") }
+    var skipMode by remember { mutableStateOf(AppDataService.getSkipModeSync()) }
+    var autoSwitchTimeoutSec by remember { mutableIntStateOf(AppDataService.getAutoSwitchTimeoutSecSync()) }
+    var savedAccounts by remember { mutableStateOf(AppDataService.getSavedAccountsSync()) }
     val mpvSupported = android.os.Build.VERSION.SDK_INT >= com.quortv.tv.screen.player.MPV_MIN_SDK
 
     // IP 选择相关状态
@@ -143,6 +150,11 @@ fun SettingsTab(
     var showPlayerTypeDialog by remember { mutableStateOf(false) }
     var showDecodeModeDialog by remember { mutableStateOf(false) }
     var showSearchOriginDialog by remember { mutableStateOf(false) }
+    var showSkipModeDialog by remember { mutableStateOf(false) }
+    var showAutoSwitchTimeoutDialog by remember { mutableStateOf(false) }
+    var showSwitchAccountDialog by remember { mutableStateOf(false) }
+    var showChangePasswordDialog by remember { mutableStateOf(false) }
+    var switchingAccount by remember { mutableStateOf(false) }
 
     // 退出登录两步弹框（均由「登录实例」项触发）：
     // A 登录实例弹框（含单个退出登录按钮）→ B 二次确认弹框（取消 / 确认）
@@ -155,10 +167,14 @@ fun SettingsTab(
 
     // 各设置项的 FocusRequester
     val loginInstanceFocusRequester = remember { FocusRequester() }
+    val switchAccountFocusRequester = remember { FocusRequester() }
+    val changePasswordFocusRequester = remember { FocusRequester() }
     val ipSettingFocusRequester = remember { FocusRequester() }
     val doubanDataSourceFocusRequester = remember { FocusRequester() }
     val playerTypeFocusRequester = remember { FocusRequester() }
     val decodeModeFocusRequester = remember { FocusRequester() }
+    val skipModeFocusRequester = remember { FocusRequester() }
+    val autoSwitchTimeoutFocusRequester = remember { FocusRequester() }
     val searchOriginFocusRequester = remember { FocusRequester() }
     val doubanImageSourceFocusRequester = remember { FocusRequester() }
     val bangumiDataSourceFocusRequester = remember { FocusRequester() }
@@ -320,20 +336,50 @@ fun SettingsTab(
                     SettingRow(
                         label = "登录实例",
                         value = serverUrl.ifEmpty { "未设置" },
-                        showDivider = false,
+                        showDivider = true,
                         onClick = { showLogoutDialog = true },
                         modifier = Modifier
                             .focusRequester(loginInstanceFocusRequester)
                             .focusRequester(focusRequester),
                     )
+                    SettingRow(
+                        label = "切换账号",
+                        value = "${savedAccounts.size} 个已存账号",
+                        showDivider = userRole != "owner",
+                        onClick = {
+                            savedAccounts = AppDataService.getSavedAccountsSync()
+                            showSwitchAccountDialog = true
+                        },
+                        modifier = Modifier.focusRequester(switchAccountFocusRequester),
+                    )
+                    if (userRole != "owner") {
+                        SettingRow(
+                            label = "修改密码",
+                            showDivider = false,
+                            onClick = { showChangePasswordDialog = true },
+                            modifier = Modifier.focusRequester(changePasswordFocusRequester),
+                        )
+                    }
                 } else {
                     SectionLabel("账户")
                     SettingRow(
                         label = "登录",
-                        showDivider = false,
+                        showDivider = savedAccounts.isNotEmpty(),
                         onClick = { onShowLoginScreen() },
                         modifier = Modifier.focusRequester(focusRequester),
                     )
+                    if (savedAccounts.isNotEmpty()) {
+                        SettingRow(
+                            label = "切换账号",
+                            value = "${savedAccounts.size} 个已存账号",
+                            showDivider = false,
+                            onClick = {
+                                savedAccounts = AppDataService.getSavedAccountsSync()
+                                showSwitchAccountDialog = true
+                            },
+                            modifier = Modifier.focusRequester(switchAccountFocusRequester),
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(18.dp))
@@ -435,9 +481,23 @@ fun SettingsTab(
                 SettingRow(
                     label = "弹幕源",
                     value = "${enabledDanmakuSources.size} 个已启用",
-                    showDivider = false,
+                    showDivider = true,
                     onClick = { showDanmakuSourcesDialog = true },
                     modifier = Modifier.focusRequester(danmakuSourcesFocusRequester),
+                )
+                SettingRow(
+                    label = "片头片尾跳过",
+                    value = if (skipMode == "manual") "手动按钮" else "自动跳过",
+                    showDivider = true,
+                    onClick = { showSkipModeDialog = true },
+                    modifier = Modifier.focusRequester(skipModeFocusRequester),
+                )
+                SettingRow(
+                    label = "卡顿自动换源超时",
+                    value = "${autoSwitchTimeoutSec} 秒",
+                    showDivider = false,
+                    onClick = { showAutoSwitchTimeoutDialog = true },
+                    modifier = Modifier.focusRequester(autoSwitchTimeoutFocusRequester),
                 )
 
                 Spacer(modifier = Modifier.height(18.dp))
@@ -650,6 +710,133 @@ fun SettingsTab(
                 onClose()
             },
             onDismiss = onClose
+        )
+    }
+
+    // 片头片尾跳过方式选择弹框
+    AnimatedSelectDialog(
+        visible = showSkipModeDialog,
+        onDismiss = { showSkipModeDialog = false },
+        onClosed = { runCatching { skipModeFocusRequester.requestFocus() } }
+    ) { onClose ->
+        SourceSelectDialogContent(
+            title = "片头片尾跳过方式",
+            options = listOf("自动跳过", "手动按钮"),
+            currentValue = if (skipMode == "manual") "手动按钮" else "自动跳过",
+            onSelected = { choice ->
+                val mode = if (choice == "手动按钮") "manual" else "auto"
+                skipMode = mode
+                coroutineScope.launch { AppDataService.setSkipMode(mode) }
+                onClose()
+            },
+            onDismiss = onClose
+        )
+    }
+
+    // 卡顿自动换源超时选择弹框
+    AnimatedSelectDialog(
+        visible = showAutoSwitchTimeoutDialog,
+        onDismiss = { showAutoSwitchTimeoutDialog = false },
+        onClosed = { runCatching { autoSwitchTimeoutFocusRequester.requestFocus() } }
+    ) { onClose ->
+        SourceSelectDialogContent(
+            title = "卡顿自动换源超时",
+            options = listOf(8, 10, 12, 15, 20).map { "$it 秒" },
+            currentValue = "$autoSwitchTimeoutSec 秒",
+            onSelected = { choice ->
+                val sec = choice.replace(" 秒", "").trim().toIntOrNull() ?: 12
+                autoSwitchTimeoutSec = sec
+                coroutineScope.launch { AppDataService.setAutoSwitchTimeoutSec(sec) }
+                onClose()
+            },
+            onDismiss = onClose
+        )
+    }
+
+    // 多账号 / 多服务器切换弹框
+    AnimatedSelectDialog(
+        visible = showSwitchAccountDialog,
+        onDismiss = { showSwitchAccountDialog = false },
+        onClosed = { runCatching { switchAccountFocusRequester.requestFocus() } }
+    ) { onClose ->
+        SwitchAccountDialogContent(
+            accounts = savedAccounts,
+            currentServerUrl = serverUrl,
+            currentUsername = username,
+            isSwitching = switchingAccount,
+            onSwitch = { acc ->
+                if (switchingAccount) return@SwitchAccountDialogContent
+                switchingAccount = true
+                coroutineScope.launch {
+                    val result = withContext(Dispatchers.IO) {
+                        runCatching { AuthHelper.postLogin(acc.serverUrl, acc.username, acc.password) }.getOrNull()
+                    }
+                    switchingAccount = false
+                    if (result != null && result.responseCode == 200) {
+                        AppDataService.saveUserData(
+                            serverUrl = result.baseUrl,
+                            username = acc.username,
+                            password = acc.password,
+                            cookies = result.cookies,
+                        )
+                        withContext(Dispatchers.IO) {
+                            runCatching { com.quortv.tv.service.LiveService.clearAllCache() }
+                            runCatching { SearchCacheService.clearCache() }
+                            runCatching { doubanCacheService.clearAll() }
+                        }
+                        hasLogin = true
+                        serverUrl = result.baseUrl
+                        username = acc.username
+                        userRole = AppDataService.parseRoleFromCookies(result.cookies)
+                        savedAccounts = AppDataService.getSavedAccountsSync()
+                        com.quortv.tv.ui.MoonToast.show("已切换至 ${acc.username}")
+                        onAccountSwitched()
+                        onClose()
+                    } else {
+                        com.quortv.tv.ui.MoonToast.show("切换失败（HTTP ${result?.responseCode ?: -1}）")
+                    }
+                }
+            },
+            onDelete = { acc ->
+                AppDataService.removeSavedAccount(acc.serverUrl, acc.username)
+                savedAccounts = AppDataService.getSavedAccountsSync()
+            },
+            onAddNew = {
+                onClose()
+                onShowLoginScreen()
+            },
+            onDismiss = onClose,
+        )
+    }
+
+    // 修改密码弹框（非站长账号可用）
+    AnimatedSelectDialog(
+        visible = showChangePasswordDialog,
+        onDismiss = { showChangePasswordDialog = false },
+        onClosed = { runCatching { changePasswordFocusRequester.requestFocus() } }
+    ) { onClose ->
+        ChangePasswordDialogContent(
+            onSubmit = { oldPwd, newPwd, onDone ->
+                coroutineScope.launch {
+                    val res = withContext(Dispatchers.IO) {
+                        runCatching { ApiService.changePassword(oldPwd, newPwd) }
+                    }
+                    onDone()
+                    res.fold(
+                        onSuccess = {
+                            AppDataService.clearPasswordAndCookies()
+                            hasLogin = false
+                            com.quortv.tv.ui.MoonToast.show("密码已修改，请重新登录")
+                            onClose()
+                            onShowLoginScreen()
+                        },
+                        onFailure = { e ->
+                            com.quortv.tv.ui.MoonToast.show(e.message ?: "修改密码失败")
+                        }
+                    )
+                }
+            },
+            onDismiss = onClose,
         )
     }
 
@@ -1774,6 +1961,245 @@ private fun RowDivider(visible: Boolean = true) {
     )
 }
 
+
+@Composable
+private fun SwitchAccountDialogContent(
+    accounts: List<AppDataService.SavedAccount>,
+    currentServerUrl: String,
+    currentUsername: String,
+    isSwitching: Boolean,
+    onSwitch: (AppDataService.SavedAccount) -> Unit,
+    onDelete: (AppDataService.SavedAccount) -> Unit,
+    onAddNew: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val firstFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        delay(100)
+        runCatching { firstFocus.requestFocus() }
+    }
+    Column(
+        modifier = Modifier
+            .width(520.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color(0xFF1A1A1A))
+            .padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = "切换账号",
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Bold,
+            color = TextDefault,
+        )
+        Spacer(modifier = Modifier.height(16.dp))
+        if (accounts.isEmpty()) {
+            Text(text = "暂无已保存账号", fontSize = 13.sp, color = TextGray)
+            Spacer(modifier = Modifier.height(16.dp))
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 320.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                accounts.forEachIndexed { idx, acc ->
+                    val isCurrent = acc.serverUrl.trimEnd('/') == currentServerUrl.trimEnd('/') &&
+                        acc.username == currentUsername
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        var rowFocused by remember { mutableStateOf(false) }
+                        Surface(
+                            onClick = { if (!isSwitching) onSwitch(acc) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .then(if (idx == 0) Modifier.focusRequester(firstFocus) else Modifier)
+                                .onFocusChanged { rowFocused = it.isFocused },
+                            shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(12.dp)),
+                            scale = ClickableSurfaceDefaults.scale(focusedScale = 1.02f),
+                            colors = ClickableSurfaceDefaults.colors(
+                                containerColor = ItemBgDefault,
+                                focusedContainerColor = ItemBgFocused,
+                            ),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = acc.username + if (isCurrent) "（当前）" else "",
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (rowFocused) TextFocused else TextDefault,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = acc.serverUrl,
+                                        fontSize = 11.sp,
+                                        color = if (rowFocused) TextFocused.copy(alpha = 0.7f) else TextGray,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                if (isCurrent) {
+                                    Text(
+                                        text = "✓",
+                                        fontSize = 15.sp,
+                                        color = if (rowFocused) TextFocused else Color(0xFF4CAF50),
+                                    )
+                                }
+                            }
+                        }
+                        DialogButton(
+                            text = "删除",
+                            isDestructive = true,
+                            onClick = { onDelete(acc) },
+                            modifier = Modifier.width(82.dp),
+                        )
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            DialogButton(text = "关闭", onClick = onDismiss, modifier = Modifier.weight(1f))
+            DialogButton(
+                text = if (isSwitching) "切换中…" else "添加新账号",
+                isPrimary = true,
+                onClick = onAddNew,
+                modifier = Modifier
+                    .weight(1f)
+                    .then(if (accounts.isEmpty()) Modifier.focusRequester(firstFocus) else Modifier),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ChangePasswordDialogContent(
+    onSubmit: (oldPwd: String, newPwd: String, onDone: () -> Unit) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var oldPwd by remember { mutableStateOf("") }
+    var newPwd by remember { mutableStateOf("") }
+    var confirmPwd by remember { mutableStateOf("") }
+    var focusedField by remember { mutableIntStateOf(0) }
+    var submitting by remember { mutableStateOf(false) }
+
+    val oldFocus = remember { FocusRequester() }
+    val newFocus = remember { FocusRequester() }
+    val confirmFocus = remember { FocusRequester() }
+    val submitFocus = remember { FocusRequester() }
+
+    LaunchedEffect(Unit) {
+        delay(100)
+        runCatching { oldFocus.requestFocus() }
+    }
+
+    DisposableEffect(Unit) {
+        com.quortv.tv.RemoteTextSink.sink = { incoming ->
+            when (focusedField) {
+                0 -> oldPwd += incoming
+                1 -> newPwd += incoming
+                2 -> confirmPwd += incoming
+            }
+        }
+        onDispose { com.quortv.tv.RemoteTextSink.sink = null }
+    }
+
+    Column(
+        modifier = Modifier
+            .width(460.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color(0xFF1A1A1A))
+            .padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(text = "修改密码", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = TextDefault)
+        Spacer(modifier = Modifier.height(16.dp))
+
+        @Composable
+        fun pwdField(
+            value: String,
+            placeholder: String,
+            fr: FocusRequester,
+            idx: Int,
+            onChange: (String) -> Unit,
+        ) {
+            BasicTextField(
+                value = value,
+                onValueChange = onChange,
+                visualTransformation = PasswordVisualTransformation(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(fr)
+                    .onFocusChanged { if (it.isFocused) focusedField = idx }
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color(0xFF2A2A2A))
+                    .border(
+                        1.dp,
+                        if (focusedField == idx) Color.White else Color(0xFF444444),
+                        RoundedCornerShape(12.dp),
+                    )
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                textStyle = TextStyle(color = TextDefault, fontSize = 14.sp),
+                cursorBrush = SolidColor(Color.White),
+                singleLine = true,
+                decorationBox = { inner ->
+                    Box {
+                        if (value.isEmpty()) Text(placeholder, color = TextGray, fontSize = 14.sp)
+                        inner()
+                    }
+                },
+            )
+        }
+
+        pwdField(oldPwd, "当前密码", oldFocus, 0) { oldPwd = it }
+        Spacer(modifier = Modifier.height(10.dp))
+        pwdField(newPwd, "新密码", newFocus, 1) { newPwd = it }
+        Spacer(modifier = Modifier.height(10.dp))
+        pwdField(confirmPwd, "确认新密码", confirmFocus, 2) { confirmPwd = it }
+        Spacer(modifier = Modifier.height(20.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            DialogButton(text = "取消", onClick = onDismiss, modifier = Modifier.weight(1f))
+            DialogButton(
+                text = if (submitting) "提交中…" else "确认修改",
+                isPrimary = true,
+                onClick = {
+                    if (submitting) return@DialogButton
+                    when {
+                        oldPwd.isBlank() || newPwd.isBlank() -> com.quortv.tv.ui.MoonToast.show("请填写完整密码")
+                        newPwd != confirmPwd -> com.quortv.tv.ui.MoonToast.show("两次输入的新密码不一致")
+                        newPwd.length < 4 -> com.quortv.tv.ui.MoonToast.show("新密码至少 4 位")
+                        else -> {
+                            submitting = true
+                            onSubmit(oldPwd, newPwd) { submitting = false }
+                        }
+                    }
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .focusRequester(submitFocus),
+            )
+        }
+    }
+}
 
 @Preview(device = Devices.TV_1080p)
 @Composable

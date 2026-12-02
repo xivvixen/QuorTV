@@ -66,6 +66,7 @@ engine/runtimes/jvm/url_*.meta
 # ---- 系统垃圾 ----
 .DS_Store
 Thumbs.db
+HANDOFF.md
 
 # 引擎运行时生成的爬虫脚本产物（含用户导入的源信息，不入库）
 /engine/runtimes/py/scripts/

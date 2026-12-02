@@ -2,6 +2,7 @@ package com.quortv.tv.data
 
 import com.quortv.tv.model.FavoriteItem
 import com.quortv.tv.model.PlayRecord
+import com.quortv.tv.model.SkipConfig
 
 /**
  * 用户数据仓库：收藏 / 播放记录 / 搜索历史。
@@ -23,4 +24,8 @@ interface UserDataRepository {
     fun addSearchHistory(query: String)
     fun deleteSearchHistory(query: String)
     fun clearSearchHistory()
+
+    fun getSkipConfig(source: String, id: String): SkipConfig?
+    fun saveSkipConfig(source: String, id: String, config: SkipConfig)
+    fun deleteSkipConfig(source: String, id: String)
 }

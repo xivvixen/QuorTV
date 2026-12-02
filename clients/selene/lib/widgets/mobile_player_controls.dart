@@ -46,6 +46,8 @@ class MobilePlayerControls extends StatefulWidget {
   final Future<String?> Function()? onToggleOrientation;
   final bool isVerticalVideo;
   final bool isPortraitFullscreen;
+  final String aspectMode;
+  final VoidCallback? onCycleAspectMode;
 
   const MobilePlayerControls({
     super.key,
@@ -75,6 +77,8 @@ class MobilePlayerControls extends StatefulWidget {
     this.onToggleOrientation,
     this.isVerticalVideo = false,
     this.isPortraitFullscreen = false,
+    this.aspectMode = 'contain',
+    this.onCycleAspectMode,
   });
 
   @override
@@ -473,7 +477,7 @@ class _MobilePlayerControlsState extends State<MobilePlayerControls> {
   }
 
   Future<void> _showSpeedDialog() async {
-    final speeds = [0.5, 0.75, 1.0, 1.5, 2.0];
+    final speeds = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
     final currentSpeed = widget.playbackSpeedListenable.value;
     final screenHeight = MediaQuery.of(context).size.height;
     final result = await showModalBottomSheet<double>(
@@ -1233,6 +1237,32 @@ class _MobilePlayerControlsState extends State<MobilePlayerControls> {
                         Icons.speed,
                         color: Colors.white,
                         size: _isFullscreen ? 22 : 20,
+                      ),
+                    ),
+                  ),
+                if (widget.onCycleAspectMode != null)
+                  GestureDetector(
+                    onTap: () {
+                      _onUserInteraction();
+                      widget.onCycleAspectMode?.call();
+                    },
+                    behavior: HitTestBehavior.opaque,
+                    child: Container(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: _isFullscreen ? 8 : 5,
+                        vertical: 8,
+                      ),
+                      child: Text(
+                        widget.aspectMode == 'cover'
+                            ? '铺满'
+                            : widget.aspectMode == 'fill'
+                                ? '拉伸'
+                                : '默认',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                        ),
                       ),
                     ),
                   ),
