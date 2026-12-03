@@ -76,7 +76,7 @@ function createPatrol(options) {
 
   function enabledSites() {
     try {
-      return db.listSites({ enabled: true }) || [];
+      return db.listSites({ enabledOnly: true }) || [];
     } catch (_) {
       return [];
     }
@@ -104,6 +104,7 @@ function createPatrol(options) {
     try {
       const sites = enabledSites();
       if (!sites.length) return;
+      state.cursor = state.cursor % sites.length;
       const picked = [];
       for (let i = 0; i < Math.min(batch, sites.length); i++) {
         picked.push(sites[(state.cursor + i) % sites.length]);

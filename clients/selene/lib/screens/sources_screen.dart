@@ -470,7 +470,10 @@ class _SourcesScreenState extends State<SourcesScreen> {
                     itemBuilder: (c, i) {
                       final r = rows[i];
                       final key = (r['site'] ?? '').toString();
-                      final name = nameOf[key] ?? key;
+                      final serverName = (r['name'] ?? '').toString().trim();
+                      final name = serverName.isNotEmpty
+                          ? serverName
+                          : (nameOf[key] ?? key);
                       final rate = ((r['success_rate'] as num?)?.toDouble() ?? 0) * 100;
                       final ms = (r['avg_ms'] as num?)?.toInt() ?? 0;
                       final score = (r['score'] as num?)?.toDouble() ?? 0;

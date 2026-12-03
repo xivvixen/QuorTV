@@ -18,6 +18,19 @@ object ServerUserDataRepository : UserDataRepository {
     override fun getPlayRecords(): Map<String, PlayRecord> = ApiService.getPlayRecords()
     override fun savePlayRecord(record: PlayRecord) = ApiService.savePlayRecord(record)
     override fun deletePlayRecord(source: String, id: String) = ApiService.deletePlayRecord(source, id)
+
+    override fun deletePlayRecords(items: List<Pair<String, String>>): List<Pair<String, String>> {
+        val failed = mutableListOf<Pair<String, String>>()
+        for ((source, id) in items) {
+            try {
+                ApiService.deletePlayRecord(source, id)
+            } catch (_: Exception) {
+                failed += source to id
+            }
+        }
+        return failed
+    }
+
     override fun clearPlayRecords() = ApiService.clearPlayRecords()
 
     override fun getSearchHistory(): List<String> = ApiService.getSearchHistory()

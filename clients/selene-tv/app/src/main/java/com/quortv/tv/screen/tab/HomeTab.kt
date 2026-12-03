@@ -1,30 +1,44 @@
 package com.quortv.tv.screen.tab
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Devices
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.tv.material3.ClickableSurfaceDefaults
+import androidx.tv.material3.Surface
+import androidx.tv.material3.Text
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.quortv.tv.data.PlayRecordBatchHelper
 import com.quortv.tv.model.VideoInfo
 import com.quortv.tv.model.toVideoInfo
 import com.quortv.tv.data.Repositories
@@ -102,6 +116,43 @@ fun HomeTab(
     var confirmMessage by remember { mutableStateOf("") }
     var confirmAction by remember { mutableStateOf<() -> Unit>({}) }
 
+    // ===== 播放记录批量编辑模式 =====
+    var isPlayRecordEditMode by remember { mutableStateOf(false) }
+    var selectedPlayRecordKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var hadEnteredEditMode by remember { mutableStateOf(false) }
+    val playRecordsRowFocusRequester = remember { FocusRequester() }
+
+    // 列表变动时同步裁剪已选集合；若列表已空则自动退出编辑模式
+    LaunchedEffect(playRecords) {
+        val validKeys = playRecords.map { PlayRecordBatchHelper.recordKey(it.source, it.id) }.toSet()
+        val pruned = PlayRecordBatchHelper.pruneSelection(selectedPlayRecordKeys, validKeys)
+        if (pruned != selectedPlayRecordKeys) {
+            selectedPlayRecordKeys = pruned
+        }
+        if (playRecords.isEmpty() && isPlayRecordEditMode) {
+            isPlayRecordEditMode = false
+            selectedPlayRecordKeys = emptySet()
+        }
+    }
+
+    // 进入/退出批量选择模式时，等界面重组完成再把焦点稳妥交还给「继续观看」首卡
+    LaunchedEffect(isPlayRecordEditMode) {
+        if (isPlayRecordEditMode) {
+            hadEnteredEditMode = true
+            delay(50)
+            runCatching { playRecordsRowFocusRequester.requestFocus() }
+        } else if (hadEnteredEditMode && playRecords.isNotEmpty()) {
+            delay(50)
+            runCatching { playRecordsRowFocusRequester.requestFocus() }
+        }
+    }
+
+    // 编辑模式下按返回键优先退出批量选择（不直接跳回 TabSwitcher）
+    BackHandler(enabled = isPlayRecordEditMode && !confirmVisible && !menuVisible) {
+        isPlayRecordEditMode = false
+        selectedPlayRecordKeys = emptySet()
+    }
+
     // 当前收藏的 key 集合，用于判断「继续观看」卡片是否已收藏
     val favoriteKeys = remember(favorites) {
         favorites.map { "${it.source}+${it.id}" }.toSet()
@@ -117,6 +168,65 @@ fun HomeTab(
             } catch (e: Exception) {
                 playRecords = prev
                 android.util.Log.e("HomeTab", "删除播放记录失败: ${e.message}")
+            }
+        }
+    }
+
+    // 清空全部播放记录：乐观清空 + 失败回滚
+    fun clearAllPlayRecordsAction() {
+        val prev = playRecords
+        playRecords = emptyList()
+        isPlayRecordEditMode = false
+        selectedPlayRecordKeys = emptySet()
+        coroutineScope.launch {
+            try {
+                withContext(Dispatchers.IO) { Repositories.userData().clearPlayRecords() }
+            } catch (e: Exception) {
+                playRecords = prev
+                android.util.Log.e("HomeTab", "清空播放记录失败: ${e.message}")
+            }
+        }
+    }
+
+    // 批量删除已选播放记录：全选时直接走 clearPlayRecords，否则逐条删除并仅回滚失败项
+    fun deleteSelectedPlayRecordsAction() {
+        val allKeys = playRecords.map { PlayRecordBatchHelper.recordKey(it.source, it.id) }
+        if (PlayRecordBatchHelper.shouldUseClearAll(selectedPlayRecordKeys, allKeys)) {
+            clearAllPlayRecordsAction()
+            return
+        }
+        val selectedSnapshot = selectedPlayRecordKeys
+        val targets = playRecords.filter {
+            PlayRecordBatchHelper.recordKey(it.source, it.id) in selectedSnapshot
+        }
+        if (targets.isEmpty()) return
+        playRecords = playRecords.filterNot {
+            PlayRecordBatchHelper.recordKey(it.source, it.id) in selectedSnapshot
+        }
+        isPlayRecordEditMode = false
+        selectedPlayRecordKeys = emptySet()
+        coroutineScope.launch {
+            try {
+                val failed = withContext(Dispatchers.IO) {
+                    Repositories.userData().deletePlayRecords(targets.map { it.source to it.id })
+                }
+                if (failed.isNotEmpty()) {
+                    val failedKeySet = failed.map { PlayRecordBatchHelper.recordKey(it.first, it.second) }.toSet()
+                    val restoreItems = targets.filter {
+                        PlayRecordBatchHelper.recordKey(it.source, it.id) in failedKeySet
+                    }
+                    val existingKeys = playRecords.map { PlayRecordBatchHelper.recordKey(it.source, it.id) }.toSet()
+                    playRecords = (playRecords + restoreItems.filter {
+                        PlayRecordBatchHelper.recordKey(it.source, it.id) !in existingKeys
+                    }).sortedByDescending { it.saveTime }
+                    android.util.Log.e("HomeTab", "批量删除部分失败: ${failed.size}/${targets.size}")
+                }
+            } catch (e: Exception) {
+                val existingKeys = playRecords.map { PlayRecordBatchHelper.recordKey(it.source, it.id) }.toSet()
+                playRecords = (playRecords + targets.filter {
+                    PlayRecordBatchHelper.recordKey(it.source, it.id) !in existingKeys
+                }).sortedByDescending { it.saveTime }
+                android.util.Log.e("HomeTab", "批量删除播放记录失败: ${e.message}")
             }
         }
     }
@@ -338,6 +448,8 @@ fun HomeTab(
         }
     }
     
+    val hasPlayRecordsSection = isLoggedIn && (playRecords.isNotEmpty() || isLoadingPlayRecords || errorPlayRecords != null)
+
     CompositionLocalProvider(
         androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides directionalBringIntoViewSpec
     ) {
@@ -365,19 +477,93 @@ fun HomeTab(
             Spacer(modifier = Modifier.height(64.dp))
             
             // 播放历史 - 仅登录后、且有数据/加载中/有错误时显示（#4 未登录隐藏）
-            if (isLoggedIn && (playRecords.isNotEmpty() || isLoadingPlayRecords || errorPlayRecords != null)) {
+            if (hasPlayRecordsSection) {
+                val allRecordKeys = playRecords.map { PlayRecordBatchHelper.recordKey(it.source, it.id) }
+                val allSelected = PlayRecordBatchHelper.isAllSelected(selectedPlayRecordKeys, allRecordKeys)
                 RecommendSection(
-                    title = "继续观看",
+                    title = if (isPlayRecordEditMode) {
+                        "继续观看 · 已选 ${selectedPlayRecordKeys.size}/${playRecords.size}"
+                    } else {
+                        "继续观看"
+                    },
                     videos = playRecords,
                     from = VideoCardSource.PLAYRECORD,
                     isLoading = isLoadingPlayRecords,
                     errorMessage = errorPlayRecords,
                     onRetry = { loadPlayRecordsAndFavorites() },
-                    onVideoClick = onVideoSelected,
+                    selectionMode = isPlayRecordEditMode,
+                    selectedKeys = selectedPlayRecordKeys,
+                    rowFocusRequester = playRecordsRowFocusRequester,
+                    headerActions = if (playRecords.isNotEmpty() && !isLoadingPlayRecords) {
+                        {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (!isPlayRecordEditMode) {
+                                    SectionActionPill(label = "批量删除") {
+                                        isPlayRecordEditMode = true
+                                        selectedPlayRecordKeys = emptySet()
+                                    }
+                                    SectionActionPill(label = "清空全部", isDestructive = true) {
+                                        requestConfirm(
+                                            "清空播放记录",
+                                            "确定清空全部 ${playRecords.size} 条观看历史吗？"
+                                        ) {
+                                            clearAllPlayRecordsAction()
+                                        }
+                                    }
+                                } else {
+                                    SectionActionPill(label = if (allSelected) "取消全选" else "全选") {
+                                        selectedPlayRecordKeys = PlayRecordBatchHelper.toggleSelectAll(
+                                            selectedPlayRecordKeys,
+                                            allRecordKeys
+                                        )
+                                    }
+                                    SectionActionPill(
+                                        label = "删除已选 (${selectedPlayRecordKeys.size})",
+                                        isDestructive = true,
+                                        enabled = selectedPlayRecordKeys.isNotEmpty()
+                                    ) {
+                                        val count = selectedPlayRecordKeys.size
+                                        if (count > 0) {
+                                            requestConfirm(
+                                                "批量删除播放记录",
+                                                "确定删除选中的 $count 条播放记录吗？"
+                                            ) {
+                                                deleteSelectedPlayRecordsAction()
+                                            }
+                                        }
+                                    }
+                                    SectionActionPill(label = "完成") {
+                                        isPlayRecordEditMode = false
+                                        selectedPlayRecordKeys = emptySet()
+                                    }
+                                }
+                            }
+                        }
+                    } else null,
+                    onVideoClick = { video ->
+                        if (isPlayRecordEditMode) {
+                            selectedPlayRecordKeys = PlayRecordBatchHelper.toggleSelection(
+                                selectedPlayRecordKeys,
+                                PlayRecordBatchHelper.recordKey(video.source, video.id)
+                            )
+                        } else {
+                            onVideoSelected(video)
+                        }
+                    },
                     onVideoLongClick = { video ->
-                        menuTarget = video
-                        menuFrom = VideoCardSource.PLAYRECORD
-                        menuVisible = true
+                        if (isPlayRecordEditMode) {
+                            selectedPlayRecordKeys = PlayRecordBatchHelper.toggleSelection(
+                                selectedPlayRecordKeys,
+                                PlayRecordBatchHelper.recordKey(video.source, video.id)
+                            )
+                        } else {
+                            menuTarget = video
+                            menuFrom = VideoCardSource.PLAYRECORD
+                            menuVisible = true
+                        }
                     }
                 )
             }
@@ -463,6 +649,20 @@ fun HomeTab(
                                 deletePlayRecordAction(target)
                             }
                         })
+                        add(CardMenuItem("批量选择删除") {
+                            isPlayRecordEditMode = true
+                            selectedPlayRecordKeys = setOf(
+                                PlayRecordBatchHelper.recordKey(target.source, target.id)
+                            )
+                        })
+                        add(CardMenuItem("清空全部记录", isDestructive = true) {
+                            requestConfirm(
+                                "清空播放记录",
+                                "确定清空全部 ${playRecords.size} 条观看历史吗？"
+                            ) {
+                                clearAllPlayRecordsAction()
+                            }
+                        })
                     }
                     VideoCardSource.FAVORITE -> {
                         add(CardMenuItem("取消收藏", isDestructive = true) {
@@ -490,6 +690,45 @@ fun HomeTab(
             message = confirmMessage,
             onConfirm = confirmAction,
             onCancel = { confirmVisible = false }
+        )
+    }
+}
+
+@Composable
+private fun SectionActionPill(
+    label: String,
+    isDestructive: Boolean = false,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    var isFocused by remember { mutableStateOf(false) }
+    val focusedContainer = if (isDestructive) Color(0xFFE5484D) else Color.White
+    val baseContainer = if (isDestructive) Color(0x28E5484D) else Color(0x1FFFFFFF)
+    val textColor = when {
+        !enabled -> Color.White.copy(alpha = 0.35f)
+        isFocused && isDestructive -> Color.White
+        isFocused -> Color(0xFF0A0A0A)
+        isDestructive -> Color(0xFFFF8A8A)
+        else -> Color.White.copy(alpha = 0.85f)
+    }
+    Surface(
+        onClick = { if (enabled) onClick() },
+        enabled = enabled,
+        shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(6.dp)),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = if (enabled) 1.05f else 1f),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = if (enabled) baseContainer else Color(0x12FFFFFF),
+            focusedContainerColor = if (enabled) focusedContainer else Color(0x1FFFFFFF),
+            disabledContainerColor = Color(0x12FFFFFF),
+        ),
+        modifier = Modifier.onFocusChanged { isFocused = it.isFocused }
+    ) {
+        Text(
+            text = label,
+            color = textColor,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.W600,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
         )
     }
 }

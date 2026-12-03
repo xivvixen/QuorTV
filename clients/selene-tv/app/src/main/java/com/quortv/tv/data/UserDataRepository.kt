@@ -18,6 +18,7 @@ interface UserDataRepository {
     fun getPlayRecords(): Map<String, PlayRecord>
     fun savePlayRecord(record: PlayRecord)
     fun deletePlayRecord(source: String, id: String)
+    fun deletePlayRecords(items: List<Pair<String, String>>): List<Pair<String, String>>
     fun clearPlayRecords()
 
     fun getSearchHistory(): List<String>

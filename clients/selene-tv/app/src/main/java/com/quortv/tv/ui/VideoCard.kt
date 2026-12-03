@@ -122,6 +122,7 @@ fun VideoCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     isSelected: Boolean = false,
+    selectionMode: Boolean = false,
     style: VideoCardStyle = VideoCardStyle.LARGE,
     // 长按（遥控 OK 键长按）回调，为 null 时不响应长按
     onLongClick: (() -> Unit)? = null,
@@ -298,8 +299,42 @@ fun VideoCard(
                     )
                 }
 
-                // 选中状态指示器
-                if (isSelected) {
+                // 批量选择模式遮罩：已选中卡片叠加轻绿色遮罩，TV 远距离更易辨认
+                if (selectionMode && isSelected) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(RoundedCornerShape(cornerRadius))
+                            .background(Color(0x334CAF50))
+                    )
+                }
+
+                // 选中状态指示器：批量选择模式下始终展示圆形勾选框，非批量模式沿用原绿色角标
+                if (selectionMode) {
+                    Box(
+                        modifier = Modifier
+                            .padding(6.dp)
+                            .size(22.dp)
+                            .clip(CircleShape)
+                            .background(if (isSelected) Color(0xFF4CAF50) else Color.Black.copy(alpha = 0.55f))
+                            .border(
+                                width = 1.5.dp,
+                                color = if (isSelected) Color.White else Color.White.copy(alpha = 0.85f),
+                                shape = CircleShape
+                            )
+                            .align(Alignment.TopStart),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (isSelected) {
+                            Icon(
+                                imageVector = Icons.Default.Check,
+                                contentDescription = "已选中",
+                                tint = Color.White,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                    }
+                } else if (isSelected) {
                     Box(
                         modifier = Modifier
                             .padding(4.dp)

@@ -76,6 +76,13 @@ object LocalUserDataRepository : UserDataRepository {
         LocalStore.savePlayRecords(LocalStore.getPlayRecords() - key)
     }
 
+    override fun deletePlayRecords(items: List<Pair<String, String>>): List<Pair<String, String>> {
+        if (items.isEmpty()) return emptyList()
+        val keys = items.map { "${it.first}+${it.second}" }.toSet()
+        LocalStore.savePlayRecords(LocalStore.getPlayRecords() - keys)
+        return emptyList()
+    }
+
     override fun clearPlayRecords() {
         LocalStore.savePlayRecords(emptyMap())
     }

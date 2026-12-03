@@ -14,18 +14,27 @@ const { wrap, readBody } = require('../lib/router');
 const lineStats = require('../lib/line-stats');
 
 function createStatsRoutes(deps) {
+  const db = deps.db;
   const usage = deps.usageStats;
   const patrol = deps.patrol;
 
   async function overview(req, res, ctx) {
     const days = Number(ctx.query.days) || 7;
     const usageSummary = usage.summary(days);
-    const lines = lineStats.snapshot();
+    const includeAll = ctx.query.all === '1';
+    const siteList = db ? db.listSites(includeAll ? {} : { enabledOnly: true }) : [];
+    const siteByKey = new Map(siteList.map((s) => [s.key, s]));
+    const rawLines = lineStats.snapshot();
+    const lines = db ? rawLines.filter((l) => siteByKey.has(l.site)) : rawLines;
     const playsBySite = {};
     usageSummary.sites.forEach((s) => { playsBySite[s.site] = s; });
     const merged = lines.map((l) => {
+      const s = siteByKey.get(l.site) || null;
       const u = playsBySite[l.site] || null;
       return Object.assign({}, l, {
+        name: s ? (s.name || l.site) : l.site,
+        repo_name: s ? (s.repo_name || '') : '',
+        enabled: s ? Boolean(s.enabled && s.repo_enabled) : false,
         usage_plays: u ? u.plays : 0,
         usage_detail_ok: u ? u.detail_ok : 0,
         usage_detail_fail: u ? u.detail_fail : 0

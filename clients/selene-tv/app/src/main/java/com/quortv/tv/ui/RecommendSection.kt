@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -65,11 +66,20 @@ fun RecommendSection(
     onVideoClick: (VideoInfo) -> Unit,
     // 长按某张卡片的回调，为 null 时该区块卡片不响应长按
     onVideoLongClick: ((VideoInfo) -> Unit)? = null,
+    // 区块标题右侧自定义操作区（如「继续观看」的批量删除/清空按钮）
+    headerActions: (@Composable () -> Unit)? = null,
+    // 是否处于批量选择模式
+    selectionMode: Boolean = false,
+    // 批量选择模式下选中的卡片 key 集合（格式："source+id"）
+    selectedKeys: Set<String> = emptySet(),
+    // 外部可传入首张卡片的 FocusRequester（用于顶部导航直接下移焦点或编辑后聚焦首卡）
+    rowFocusRequester: FocusRequester? = null,
     modifier: Modifier = Modifier
 ) {
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
-    val firstItemFocusRequester = remember { FocusRequester() }
+    val internalFirstItemFocusRequester = remember { FocusRequester() }
+    val firstItemFocusRequester = rowFocusRequester ?: internalFirstItemFocusRequester
     var isRowFocused by remember { mutableStateOf(false) }
     val detailReturnFocus = com.quortv.tv.screen.LocalDetailReturnFocus.current
 
@@ -78,17 +88,22 @@ fun RecommendSection(
             .fillMaxWidth()
             .padding(bottom = 18.dp)  // container 底部 margin: 24
     ) {
-        // 区块标题 - 纯展示，不可获得焦点
-        // titleContainer: paddingHorizontal 16, paddingVertical 6, marginLeft 19
-        Text(
-            text = title,
-            color = Color.White,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Bold,
+        // 区块标题 + 可选操作按钮行
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier
-                .padding(start = 16.dp + 15.dp)  // paddingHorizontal 16 + marginLeft 19 = 35
-                .padding(vertical = 7.dp)         // paddingVertical 7
-        )
+                .padding(start = 31.dp, end = 16.dp)
+                .padding(vertical = 7.dp)
+        ) {
+            Text(
+                text = title,
+                color = Color.White,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold
+            )
+            headerActions?.invoke()
+        }
 
         // 错误态：显示错误信息 + 重试按钮
         if (errorMessage != null && !isLoading && videos.isEmpty()) {
@@ -175,9 +190,12 @@ fun RecommendSection(
                     key = { _, video -> "${video.source}+${video.id}" },
                     contentType = { _, _ -> "videocard" },
                 ) { index, video ->
+                    val cardKey = "${video.source}+${video.id}"
                     VideoCard(
                         videoInfo = video,
                         from = from,
+                        isSelected = selectionMode && selectedKeys.contains(cardKey),
+                        selectionMode = selectionMode,
                         onClick = { onVideoClick(video) },
                         onLongClick = onVideoLongClick?.let { handler -> { handler(video) } },
                         sectionKey = title,

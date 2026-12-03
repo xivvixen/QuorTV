@@ -136,6 +136,19 @@ function clearCooldown(siteKey) {
   return true;
 }
 
+function prune(keepFn) {
+  const all = ensureLoaded();
+  let removed = 0;
+  for (const key of Object.keys(all)) {
+    if (!keepFn(key, all[key])) {
+      delete all[key];
+      removed++;
+    }
+  }
+  if (removed > 0) scheduleSave();
+  return removed;
+}
+
 function score(siteKey) {
   const e = get(siteKey);
   if (!e) return 0.5;
@@ -174,6 +187,6 @@ function snapshot() {
 }
 
 module.exports = {
-  configure, record, score, get, snapshot, isCooling, coolingUntil, clearCooldown,
+  configure, record, score, get, snapshot, isCooling, coolingUntil, clearCooldown, prune,
   FAIL_THRESHOLD
 };

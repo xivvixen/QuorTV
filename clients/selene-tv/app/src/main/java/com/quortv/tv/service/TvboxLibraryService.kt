@@ -232,6 +232,7 @@ object TvboxLibraryService {
 
     data class ServerLineRank(
         val site: String,
+        val name: String = "",
         val ok: Int,
         val fail: Int,
         val avgMs: Int,
@@ -515,6 +516,7 @@ object TvboxLibraryService {
                 val scoreVal = item["score"]?.jsonPrimitive?.doubleOrNull ?: 0.5
                 ServerLineRank(
                     site = site,
+                    name = str(item, "name"),
                     ok = int(item, "ok", 0),
                     fail = int(item, "fail", 0),
                     avgMs = int(item, "avg_ms", 0),

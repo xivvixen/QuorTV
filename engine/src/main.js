@@ -46,6 +46,15 @@ const patrol = createPatrol({ db: db, spider: spider, lineStats: lineStats, log:
 patrol.bindDataDir(db.dataDir);
 usageStats.configure(db.dataDir);
 lineStats.configure(db.dataDir);
+const allSiteKeys = new Set((db.listSites() || []).map((s) => s.key));
+const enabledSiteKeys = new Set((db.listSites({ enabledOnly: true }) || []).map((s) => s.key));
+const prunedLines = lineStats.prune((key, entry) => {
+  if (enabledSiteKeys.has(key)) return true;
+  return allSiteKeys.has(key) && Number(entry && entry.plays) > 0;
+});
+if (prunedLines > 0) {
+  log('[line-stats] pruned stale/disabled entries=' + prunedLines + ' enabled_sites=' + enabledSiteKeys.size);
+}
 patrol.start();
 
 router.get('/health', wrap(async function () {
@@ -68,7 +77,7 @@ router.get('/health', wrap(async function () {
 }));
 
 const routeModules = [
-  createStatsRoutes({ usageStats: usageStats, patrol: patrol }),
+  createStatsRoutes({ db: db, usageStats: usageStats, patrol: patrol }),
   require('./routes/repos'),
   require('./routes/sites'),
   require('./routes/tv'),

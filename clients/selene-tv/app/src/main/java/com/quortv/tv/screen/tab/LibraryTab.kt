@@ -972,7 +972,8 @@ fun LibraryTab(
                         serverRank.take(15).forEachIndexed { i, entry ->
                             val attempts = entry.ok + entry.fail
                             val ratePct = if (attempts > 0) (entry.ok * 100 / attempts) else 0
-                            val label = "${i + 1}. ${siteNameByKey[entry.site] ?: entry.site}"
+                            val displayName = entry.name.ifBlank { siteNameByKey[entry.site] ?: entry.site }
+                            val label = "${i + 1}. $displayName"
                             val statsText = "成功 $ratePct% · ${if (entry.avgMs > 0) "${entry.avgMs}ms" else "-"} · ${String.format("%.2f", entry.score)}"
                             var rowFocused by remember { mutableStateOf(false) }
                             Surface(
@@ -984,7 +985,7 @@ fun LibraryTab(
                                                     .getOrDefault(false)
                                             }
                                             if (ok) {
-                                                MoonToast.show("已重置「${siteNameByKey[entry.site] ?: entry.site}」熔断/统计")
+                                                MoonToast.show("已重置「$displayName」熔断/统计")
                                                 serverRank = withContext(Dispatchers.IO) {
                                                     TvboxLibraryService.getServerLineRank()
                                                 }

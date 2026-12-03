@@ -11,6 +11,18 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: "1.2.4",
+    date: "2026-12-03",
+    added: [
+      "Android TV 首页「继续观看」新增批量删除与一键清空播放记录：支持标题栏进入批量选择模式多选/全选/批量删除、长按菜单快捷进入或清空全部",
+    ],
+    changed: [],
+    fixed: [
+      "修复引擎后台巡检（patrol）未按 enabledOnly 过滤导致 2000+ 已禁用/磁力站点污染线路排行，以及 /stats/overview 与 /lines/rank 缺少线路名称导致显示原始 siteId 的问题",
+      "修复 TV 端首页进入/退出「继续观看」批量删除模式时的遥控器焦点回弹问题",
+    ],
+  },
+  {
     version: "1.2.3",
     date: "2026-12-03",
     added: [],

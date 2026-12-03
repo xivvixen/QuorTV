@@ -95,9 +95,26 @@ async function timedSite(siteKey, fn, kind) {
 async function linesRank(req, res, ctx) {
   const site = String(ctx.query.site || '');
   if (site) {
-    return { site: site, score: Number(lineStats.score(site).toFixed(3)), entry: lineStats.get(site) };
+    const info = ctx.db ? ctx.db.getSite(site) : null;
+    return {
+      site: site,
+      name: info ? (info.name || site) : site,
+      score: Number(lineStats.score(site).toFixed(3)),
+      entry: lineStats.get(site),
+    };
   }
-  return { lines: lineStats.snapshot() };
+  const includeAll = ctx.query.all === '1';
+  const siteList = ctx.db ? ctx.db.listSites(includeAll ? {} : { enabledOnly: true }) : [];
+  const siteByKey = new Map(siteList.map((s) => [s.key, s]));
+  const rawLines = lineStats.snapshot();
+  const lines = (ctx.db ? rawLines.filter((l) => siteByKey.has(l.site)) : rawLines).map((l) => {
+    const s = siteByKey.get(l.site) || null;
+    return Object.assign({}, l, {
+      name: s ? (s.name || l.site) : l.site,
+      repo_name: s ? (s.repo_name || '') : '',
+    });
+  });
+  return { lines: lines };
 }
 
 /** 读取并解析 JSON 请求体（引擎的 ctx 不带 body，需要自己收流） */
