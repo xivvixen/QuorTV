@@ -1,7 +1,11 @@
 import { NextResponse } from 'next/server';
 
 import { getCacheTime } from '@/lib/config';
-import { fetchDoubanData } from '@/lib/douban';
+import {
+  buildDoubanRecommendUrl,
+  categoryToRecommendParams,
+  fetchDoubanData,
+} from '@/lib/douban';
 import { DoubanItem, DoubanResult } from '@/lib/types';
 
 interface DoubanCategoryApiResponse {
@@ -9,7 +13,9 @@ interface DoubanCategoryApiResponse {
   items: Array<{
     id: string;
     title: string;
-    card_subtitle: string;
+    year?: string;
+    type?: string;
+    card_subtitle?: string;
     pic: {
       large: string;
       normal: string;
@@ -64,16 +70,36 @@ export async function GET(request: Request) {
   const target = `https://m.douban.com/rexxar/api/v2/subject/recent_hot/${kind}?start=${pageStart}&limit=${pageLimit}&category=${category}&type=${type}`;
 
   try {
-    // 调用豆瓣 API
-    const doubanData = await fetchDoubanData<DoubanCategoryApiResponse>(target);
+    let rawItems: DoubanCategoryApiResponse['items'] = [];
+    try {
+      const doubanData = await fetchDoubanData<DoubanCategoryApiResponse>(
+        target
+      );
+      rawItems = doubanData.items || [];
+    } catch {
+      rawItems = [];
+    }
+
+    if (rawItems.length === 0) {
+      const fallbackUrl = buildDoubanRecommendUrl(
+        'https://m.douban.com',
+        categoryToRecommendParams({ kind, category, type, pageLimit, pageStart })
+      );
+      const recData = await fetchDoubanData<DoubanCategoryApiResponse>(
+        fallbackUrl
+      );
+      rawItems = (recData.items || []).filter(
+        (item) => item.type === 'movie' || item.type === 'tv'
+      );
+    }
 
     // 转换数据格式
-    const list: DoubanItem[] = doubanData.items.map((item) => ({
+    const list: DoubanItem[] = rawItems.map((item) => ({
       id: item.id,
       title: item.title,
       poster: item.pic?.normal || item.pic?.large || '',
       rate: item.rating?.value ? item.rating.value.toFixed(1) : '',
-      year: item.card_subtitle?.match(/(\d{4})/)?.[1] || '',
+      year: item.year || item.card_subtitle?.match(/(\d{4})/)?.[1] || '',
     }));
 
     const response: DoubanResult = {

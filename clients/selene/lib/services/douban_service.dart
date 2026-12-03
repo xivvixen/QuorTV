@@ -148,7 +148,7 @@ class DoubanService {
             .toList(),
       );
 
-      if (cachedData != null) {
+      if (cachedData != null && cachedData.isNotEmpty) {
         return ApiResponse.success(cachedData);
       }
     } catch (e) {
@@ -193,35 +193,151 @@ class DoubanService {
         headers: headers,
       ).timeout(const Duration(seconds: 30));
 
+      ApiResponse<List<DoubanMovie>>? primaryError;
       if (response.statusCode == 200) {
         try {
           final Map<String, dynamic> data = json.decode(response.body);
           final doubanResponse = DoubanResponse.fromJson(data);
-          
-          // 缓存成功的结果（保存已处理后的 DoubanMovie 列表），缓存时间为1天
-          try {
-            await _cacheService.set(
-              cacheKey,
-              doubanResponse.items.map((e) => e.toJson()).toList(),
-              const Duration(hours: 6),
-            );
-          } catch (cacheError) {
-            print('缓存数据失败: $cacheError');
+
+          if (doubanResponse.items.isNotEmpty) {
+            // 仅在非空时缓存结果，缓存时间为 6 小时
+            try {
+              await _cacheService.set(
+                cacheKey,
+                doubanResponse.items.map((e) => e.toJson()).toList(),
+                const Duration(hours: 6),
+              );
+            } catch (cacheError) {
+              print('缓存数据失败: $cacheError');
+            }
+            return ApiResponse.success(doubanResponse.items, statusCode: response.statusCode);
           }
-          
-          return ApiResponse.success(doubanResponse.items, statusCode: response.statusCode);
+          primaryError = ApiResponse.error('豆瓣数据为空');
         } catch (parseError) {
-          return ApiResponse.error('豆瓣数据解析失败: ${parseError.toString()}');
+          primaryError = ApiResponse.error('豆瓣数据解析失败: ${parseError.toString()}');
         }
       } else {
-        return ApiResponse.error(
+        primaryError = ApiResponse.error(
           '获取豆瓣数据失败: ${response.statusCode}',
           statusCode: response.statusCode,
         );
       }
+
+      // 豆瓣 recent_hot 停服/返回空时自动降级到 /rexxar/api/v2/{kind}/recommend
+      final fallback = await fetchDoubanRecommends(
+        context,
+        _categoryToRecommendsParams(
+          kind: kind,
+          category: category,
+          type: type,
+          pageLimit: pageLimit,
+          page: page,
+        ),
+      );
+      if (fallback.success && fallback.data != null && fallback.data!.isNotEmpty) {
+        try {
+          await _cacheService.set(
+            cacheKey,
+            fallback.data!.map((e) => e.toJson()).toList(),
+            const Duration(hours: 6),
+          );
+        } catch (_) {}
+        return fallback;
+      }
+      return primaryError;
     } catch (e) {
+      final fallback = await fetchDoubanRecommends(
+        context,
+        _categoryToRecommendsParams(
+          kind: kind,
+          category: category,
+          type: type,
+          pageLimit: pageLimit,
+          page: page,
+        ),
+      );
+      if (fallback.success && fallback.data != null && fallback.data!.isNotEmpty) {
+        try {
+          await _cacheService.set(
+            cacheKey,
+            fallback.data!.map((e) => e.toJson()).toList(),
+            const Duration(hours: 6),
+          );
+        } catch (_) {}
+        return fallback;
+      }
       return ApiResponse.error('豆瓣数据请求异常: ${e.toString()}');
     }
+  }
+
+  /// 将旧 recent_hot 分类参数映射为 /rexxar/api/v2/{kind}/recommend 参数
+  static DoubanRecommendsParams _categoryToRecommendsParams({
+    required String kind,
+    required String category,
+    required String type,
+    required int pageLimit,
+    required int page,
+  }) {
+    if (kind == 'movie') {
+      final sort = category == '最新'
+          ? 'R'
+          : (category == '豆瓣高分' || category == '冷门佳片')
+              ? 'S'
+              : 'U';
+      final label = category == '冷门佳片' ? '冷门佳片' : 'all';
+      const regions = {'华语', '欧美', '韩国', '日本'};
+      final region = regions.contains(type) ? type : 'all';
+      return DoubanRecommendsParams(
+        kind: 'movie',
+        category: 'all',
+        region: region,
+        sort: sort,
+        label: label,
+        pageLimit: pageLimit,
+        page: page,
+      );
+    }
+    final isShow = category == 'show' || type.startsWith('show');
+    if (isShow) {
+      final region = type == 'show_domestic'
+          ? '华语'
+          : type == 'show_foreign'
+              ? '国外'
+              : 'all';
+      return DoubanRecommendsParams(
+        kind: 'tv',
+        category: 'all',
+        format: '综艺',
+        region: region,
+        sort: 'U',
+        pageLimit: pageLimit,
+        page: page,
+      );
+    }
+    final cat = (type == 'tv_animation' || type == 'tv_documentary') ? '电视剧' : 'all';
+    final fmt = type == 'tv_animation'
+        ? '动画'
+        : type == 'tv_documentary'
+            ? '纪录片'
+            : '电视剧';
+    final region = type == 'tv_domestic'
+        ? '华语'
+        : type == 'tv_american'
+            ? '欧美'
+            : type == 'tv_japanese'
+                ? '日本'
+                : type == 'tv_korean'
+                    ? '韩国'
+                    : 'all';
+    return DoubanRecommendsParams(
+      kind: 'tv',
+      category: cat,
+      format: fmt,
+      region: region,
+      sort: 'U',
+      pageLimit: pageLimit,
+      page: page,
+    );
   }
 
   /// 获取热门电影数据
@@ -315,7 +431,7 @@ class DoubanService {
             .toList(),
       );
 
-      if (cachedData != null) {
+      if (cachedData != null && cachedData.isNotEmpty) {
         return ApiResponse.success(cachedData);
       }
     } catch (e) {
@@ -359,6 +475,10 @@ class DoubanService {
     }
     if (platform.isNotEmpty) {
       tags.add(platform);
+    }
+    // 豆瓣 movie/recommend 无 tag 且不传 sort 时只返回 8 条占位，补 sort=U 返回完整列表
+    if (params.kind == 'movie' && tags.isEmpty && sort.isEmpty) {
+      sort = 'U';
     }
 
     // 获取用户存储的豆瓣数据源选项
@@ -428,15 +548,17 @@ class DoubanService {
               .map((item) => DoubanMovie.fromJson(item as Map<String, dynamic>))
               .toList();
 
-          // 缓存成功的结果（保存已处理后的 DoubanMovie 列表），缓存时间为1天
-          try {
-            await _cacheService.set(
-              cacheKey,
-              filteredItems.map((e) => e.toJson()).toList(),
-              const Duration(hours: 6),
-            );
-          } catch (cacheError) {
-            print('缓存数据失败: $cacheError');
+          // 仅在非空时缓存结果
+          if (filteredItems.isNotEmpty) {
+            try {
+              await _cacheService.set(
+                cacheKey,
+                filteredItems.map((e) => e.toJson()).toList(),
+                const Duration(hours: 6),
+              );
+            } catch (cacheError) {
+              print('缓存数据失败: $cacheError');
+            }
           }
 
           return ApiResponse.success(filteredItems, statusCode: response.statusCode);

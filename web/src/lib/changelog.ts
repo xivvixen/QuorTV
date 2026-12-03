@@ -11,6 +11,17 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: "1.2.3",
+    date: "2026-12-03",
+    added: [],
+    changed: [
+      "豆瓣推荐适配：当旧版 recent_hot 接口返回空或异常时，Web / Flutter / Android TV 三端自动降级至 /rexxar/api/v2/{kind}/recommend，并避免空结果写入缓存",
+    ],
+    fixed: [
+      "修复电视/手机/Web 首页「热门电影」「热门剧集」「热门综艺」及电影/剧集/综艺分类页偶发显示加载失败或空白的问题（并修复 movie/recommend 全部标签无 sort 时只返回 8 条的问题）",
+    ],
+  },
+  {
     version: "1.2.2",
     date: "2026-12-02",
     added: [

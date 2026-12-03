@@ -1,5 +1,9 @@
 /* eslint-disable @typescript-eslint/no-explicit-any,no-console,no-case-declarations */
 
+import {
+  buildDoubanRecommendUrl,
+  categoryToRecommendParams,
+} from './douban';
 import { DoubanItem, DoubanResult } from './types';
 
 interface DoubanCategoriesParams {
@@ -151,19 +155,40 @@ export async function fetchDoubanCategories(
       : `https://m.douban.com/rexxar/api/v2/subject/recent_hot/${kind}?start=${pageStart}&limit=${pageLimit}&category=${category}&type=${type}`;
 
   try {
-    const response = await fetchWithTimeout(
-      target,
-      useTencentCDN || useAliCDN ? '' : proxyUrl
-    );
-
-    if (!response.ok) {
-      throw new Error(`HTTP error! Status: ${response.status}`);
+    let items: DoubanCategoryApiResponse['items'] = [];
+    try {
+      const response = await fetchWithTimeout(
+        target,
+        useTencentCDN || useAliCDN ? '' : proxyUrl
+      );
+      if (response.ok) {
+        const doubanData: DoubanCategoryApiResponse = await response.json();
+        items = doubanData.items || [];
+      }
+    } catch {
+      items = [];
     }
 
-    const doubanData: DoubanCategoryApiResponse = await response.json();
+    if (items.length === 0) {
+      return await fetchDoubanRecommends(
+        {
+          ...categoryToRecommendParams({
+            kind,
+            category,
+            type,
+            pageLimit,
+            pageStart,
+          }),
+          kind,
+        },
+        proxyUrl,
+        useTencentCDN,
+        useAliCDN
+      );
+    }
 
     // 转换数据格式
-    const list: DoubanItem[] = doubanData.items.map((item) => ({
+    const list: DoubanItem[] = items.map((item) => ({
       id: item.id,
       title: item.title,
       poster: item.pic?.normal || item.pic?.large || '',
@@ -377,75 +402,16 @@ async function fetchDoubanRecommends(
   useTencentCDN = false,
   useAliCDN = false
 ): Promise<DoubanResult> {
-  const { kind, pageLimit = 20, pageStart = 0 } = params;
-  let { category, format, region, year, platform, sort, label } = params;
-  if (category === 'all') {
-    category = '';
-  }
-  if (format === 'all') {
-    format = '';
-  }
-  if (label === 'all') {
-    label = '';
-  }
-  if (region === 'all') {
-    region = '';
-  }
-  if (year === 'all') {
-    year = '';
-  }
-  if (platform === 'all') {
-    platform = '';
-  }
-  if (sort === 'T') {
-    sort = '';
-  }
-
-  const selectedCategories = { 类型: category } as any;
-  if (format) {
-    selectedCategories['形式'] = format;
-  }
-  if (region) {
-    selectedCategories['地区'] = region;
-  }
-
-  const tags = [] as Array<string>;
-  if (category) {
-    tags.push(category);
-  }
-  if (!category && format) {
-    tags.push(format);
-  }
-  if (label) {
-    tags.push(label);
-  }
-  if (region) {
-    tags.push(region);
-  }
-  if (year) {
-    tags.push(year);
-  }
-  if (platform) {
-    tags.push(platform);
-  }
-
-  const baseUrl = useTencentCDN
-    ? `https://m.douban.cmliussss.net/rexxar/api/v2/${kind}/recommend`
+  const { kind } = params;
+  const baseOrigin = useTencentCDN
+    ? 'https://m.douban.cmliussss.net'
     : useAliCDN
-      ? `https://m.douban.cmliussss.com/rexxar/api/v2/${kind}/recommend`
-      : `https://m.douban.com/rexxar/api/v2/${kind}/recommend`;
-  const reqParams = new URLSearchParams();
-  reqParams.append('refresh', '0');
-  reqParams.append('start', pageStart.toString());
-  reqParams.append('count', pageLimit.toString());
-  reqParams.append('selected_categories', JSON.stringify(selectedCategories));
-  reqParams.append('uncollect', 'false');
-  reqParams.append('score_range', '0,10');
-  reqParams.append('tags', tags.join(','));
-  if (sort) {
-    reqParams.append('sort', sort);
-  }
-  const target = `${baseUrl}?${reqParams.toString()}`;
+      ? 'https://m.douban.cmliussss.com'
+      : 'https://m.douban.com';
+  const target = buildDoubanRecommendUrl(baseOrigin, {
+    ...params,
+    kind,
+  });
   console.log(target);
   try {
     const response = await fetchWithTimeout(

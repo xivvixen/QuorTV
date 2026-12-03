@@ -3,7 +3,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 
 import { getCacheTime } from '@/lib/config';
-import { fetchDoubanData } from '@/lib/douban';
+import { buildDoubanRecommendUrl, fetchDoubanData } from '@/lib/douban';
 import { DoubanResult } from '@/lib/types';
 
 interface DoubanRecommendApiResponse {
@@ -32,66 +32,30 @@ export async function GET(request: NextRequest) {
   const kind = searchParams.get('kind');
   const pageLimit = parseInt(searchParams.get('limit') || '20');
   const pageStart = parseInt(searchParams.get('start') || '0');
-  const category =
-    searchParams.get('category') === 'all' ? '' : searchParams.get('category');
-  const format =
-    searchParams.get('format') === 'all' ? '' : searchParams.get('format');
-  const region =
-    searchParams.get('region') === 'all' ? '' : searchParams.get('region');
-  const year =
-    searchParams.get('year') === 'all' ? '' : searchParams.get('year');
-  const platform =
-    searchParams.get('platform') === 'all' ? '' : searchParams.get('platform');
-  const sort = searchParams.get('sort') === 'T' ? '' : searchParams.get('sort');
-  const label =
-    searchParams.get('label') === 'all' ? '' : searchParams.get('label');
+  const category = searchParams.get('category') || '';
+  const format = searchParams.get('format') || '';
+  const region = searchParams.get('region') || '';
+  const year = searchParams.get('year') || '';
+  const platform = searchParams.get('platform') || '';
+  const sort = searchParams.get('sort') || '';
+  const label = searchParams.get('label') || '';
 
   if (!kind) {
     return NextResponse.json({ error: '缺少必要参数: kind' }, { status: 400 });
   }
 
-  const selectedCategories = { 类型: category } as any;
-  if (format) {
-    selectedCategories['形式'] = format;
-  }
-  if (region) {
-    selectedCategories['地区'] = region;
-  }
-
-  const tags = [] as Array<string>;
-  if (category) {
-    tags.push(category);
-  }
-  if (!category && format) {
-    tags.push(format);
-  }
-  if (label) {
-    tags.push(label);
-  }
-  if (region) {
-    tags.push(region);
-  }
-  if (year) {
-    tags.push(year);
-  }
-  if (platform) {
-    tags.push(platform);
-  }
-
-  const baseUrl = `https://m.douban.com/rexxar/api/v2/${kind}/recommend`;
-  const params = new URLSearchParams();
-  params.append('refresh', '0');
-  params.append('start', pageStart.toString());
-  params.append('count', pageLimit.toString());
-  params.append('selected_categories', JSON.stringify(selectedCategories));
-  params.append('uncollect', 'false');
-  params.append('score_range', '0,10');
-  params.append('tags', tags.join(','));
-  if (sort) {
-    params.append('sort', sort);
-  }
-
-  const target = `${baseUrl}?${params.toString()}`;
+  const target = buildDoubanRecommendUrl('https://m.douban.com', {
+    kind,
+    category,
+    format,
+    region,
+    year,
+    platform,
+    sort,
+    label,
+    pageLimit,
+    pageStart,
+  });
   console.log(target);
   try {
     const doubanData = await fetchDoubanData<DoubanRecommendApiResponse>(

@@ -216,13 +216,13 @@ class DoubanService private constructor(private val context: Context) {
             page = page
         )
         
-        // 如果不强制从源获取，尝试从缓存获取数据
+        // 如果不强制从源获取，尝试从缓存获取数据（忽略历史空缓存）
         if (!forceSource) {
             try {
                 val cachedData = cacheService.get(cacheKey) { raw ->
                     json.decodeFromString<List<DoubanMovie>>(raw)
                 }
-                if (cachedData != null) {
+                if (!cachedData.isNullOrEmpty()) {
                     return ApiResponse.Success(cachedData)
                 }
             } catch (e: Exception) {
@@ -234,7 +234,8 @@ class DoubanService private constructor(private val context: Context) {
         val start = page * pageLimit
         val apiUrl = buildApiUrl(dataSourceKey, kind, category, type, start, pageLimit)
         
-        return try {
+        var primaryError: ApiResponse.Error? = null
+        try {
             val headers = mutableMapOf(
                 "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36",
                 "Referer" to "https://movie.douban.com/",
@@ -250,33 +251,107 @@ class DoubanService private constructor(private val context: Context) {
             if (statusCode == HttpURLConnection.HTTP_OK) {
                 try {
                     val data = json.decodeFromString<DoubanResponse>(responseBody)
-                    
-                    if (data.items.isEmpty()) {
-                        return ApiResponse.Error("豆瓣数据格式错误: items 为空")
-                    }
-                    
                     val movies = data.items.mapNotNull { it.toDoubanMovie() }
-                    
-                    // 缓存成功的结果，缓存时间为 6 小时
-                    try {
-                        val jsonData = json.encodeToString(movies)
-                        cacheService.set(cacheKey, jsonData, 6 * 60 * 60 * 1000L)
-                    } catch (cacheError: Exception) {
-                        android.util.Log.d("DoubanService", "缓存数据失败: ${cacheError.message}")
+                    if (movies.isNotEmpty()) {
+                        // 缓存成功的结果，缓存时间为 6 小时
+                        try {
+                            val jsonData = json.encodeToString(movies)
+                            cacheService.set(cacheKey, jsonData, 6 * 60 * 60 * 1000L)
+                        } catch (cacheError: Exception) {
+                            android.util.Log.d("DoubanService", "缓存数据失败: ${cacheError.message}")
+                        }
+                        return ApiResponse.Success(movies, statusCode)
                     }
-                    
-                    ApiResponse.Success(movies, statusCode)
+                    primaryError = ApiResponse.Error("豆瓣数据格式错误: items 为空")
                 } catch (parseError: Exception) {
-                    ApiResponse.Error("豆瓣数据解析失败: ${parseError.message}")
+                    primaryError = ApiResponse.Error("豆瓣数据解析失败: ${parseError.message}")
                 }
             } else {
                 android.util.Log.d("DoubanService", "获取豆瓣数据失败: $statusCode")
-                ApiResponse.Error("获取豆瓣数据失败: $statusCode", statusCode)
+                primaryError = ApiResponse.Error("获取豆瓣数据失败: $statusCode", statusCode)
             }
         } catch (error: Exception) {
             android.util.Log.d("DoubanService", "豆瓣数据请求异常: ${error.message}")
-            ApiResponse.Error("豆瓣数据请求异常: ${error.message}")
+            primaryError = ApiResponse.Error("豆瓣数据请求异常: ${error.message}")
         }
+
+        // 豆瓣 recent_hot 接口停服/返回空列表时自动降级到 /rexxar/api/v2/{kind}/recommend
+        val fallback = fetchDoubanRecommends(categoryToRecommendsParams(kind, category, type, pageLimit, page))
+        if (fallback is ApiResponse.Success && fallback.data.isNotEmpty()) {
+            try {
+                cacheService.set(cacheKey, json.encodeToString(fallback.data), 6 * 60 * 60 * 1000L)
+            } catch (_: Exception) {}
+            return fallback
+        }
+        return primaryError ?: fallback
+    }
+
+    /**
+     * 将旧 recent_hot 分类参数映射为 /rexxar/api/v2/{kind}/recommend 参数
+     */
+    private fun categoryToRecommendsParams(
+        kind: DoubanKind,
+        category: String,
+        type: String,
+        pageLimit: Int,
+        page: Int,
+    ): DoubanRecommendsParams {
+        if (kind == DoubanKind.MOVIE) {
+            val sort = when (category) {
+                "最新" -> "R"
+                "豆瓣高分", "冷门佳片" -> "S"
+                else -> "U"
+            }
+            val label = if (category == "冷门佳片") "冷门佳片" else "all"
+            val region = if (type in listOf("华语", "欧美", "韩国", "日本")) type else "all"
+            return DoubanRecommendsParams(
+                kind = "movie",
+                category = "all",
+                region = region,
+                sort = sort,
+                label = label,
+                pageLimit = pageLimit,
+                page = page,
+            )
+        }
+        val isShow = category == "show" || type.startsWith("show")
+        if (isShow) {
+            val region = when (type) {
+                "show_domestic" -> "华语"
+                "show_foreign" -> "国外"
+                else -> "all"
+            }
+            return DoubanRecommendsParams(
+                kind = "tv",
+                category = "all",
+                format = "综艺",
+                region = region,
+                sort = "U",
+                pageLimit = pageLimit,
+                page = page,
+            )
+        }
+        val (cat, fmt) = when (type) {
+            "tv_animation" -> "电视剧" to "动画"
+            "tv_documentary" -> "电视剧" to "纪录片"
+            else -> "all" to "电视剧"
+        }
+        val region = when (type) {
+            "tv_domestic" -> "华语"
+            "tv_american" -> "欧美"
+            "tv_japanese" -> "日本"
+            "tv_korean" -> "韩国"
+            else -> "all"
+        }
+        return DoubanRecommendsParams(
+            kind = "tv",
+            category = cat,
+            format = fmt,
+            region = region,
+            sort = "U",
+            pageLimit = pageLimit,
+            page = page,
+        )
     }
     
     /**
@@ -301,12 +376,12 @@ class DoubanService private constructor(private val context: Context) {
             page = params.page
         )
         
-        // 尝试从缓存获取数据
+        // 尝试从缓存获取数据（忽略空列表）
         try {
             val cachedData = cacheService.get(cacheKey) { raw ->
                 json.decodeFromString<List<DoubanMovie>>(raw)
             }
-            if (cachedData != null) {
+            if (!cachedData.isNullOrEmpty()) {
                 return ApiResponse.Success(cachedData)
             }
         } catch (e: Exception) {
@@ -320,7 +395,7 @@ class DoubanService private constructor(private val context: Context) {
         val yearParam = if (params.year == "all") "" else params.year
         val platformParam = if (params.platform == "all") "" else params.platform
         val labelParam = if (params.label == "all") "" else params.label
-        val sortParam = if (params.sort == "T") "" else params.sort
+        var sortParam = if (params.sort == "T") "" else params.sort
         
         // 构建 selected_categories
         val selectedCategories = mutableMapOf("类型" to categoryParam)
@@ -350,6 +425,10 @@ class DoubanService private constructor(private val context: Context) {
         }
         if (platformParam.isNotEmpty()) {
             tags.add(platformParam)
+        }
+        // 豆瓣 movie/recommend 无 tag 且不传 sort 时只返回 8 条占位，补 sort=U 返回完整 500 条列表
+        if (params.kind == "movie" && tags.isEmpty() && sortParam.isEmpty()) {
+            sortParam = "U"
         }
         
         // 根据数据源选项构建不同的基础URL
@@ -410,12 +489,14 @@ class DoubanService private constructor(private val context: Context) {
                         .filter { it.type == "movie" || it.type == "tv" }
                         .mapNotNull { it.toDoubanMovie() }
                     
-                    // 缓存成功的结果，缓存时间为 6 小时
-                    try {
-                        val jsonData = json.encodeToString(filteredItems)
-                        cacheService.set(cacheKey, jsonData, 6 * 60 * 60 * 1000L)
-                    } catch (cacheError: Exception) {
-                        android.util.Log.d("DoubanService", "缓存数据失败: ${cacheError.message}")
+                    // 仅在非空时缓存结果（缓存时间 6 小时）
+                    if (filteredItems.isNotEmpty()) {
+                        try {
+                            val jsonData = json.encodeToString(filteredItems)
+                            cacheService.set(cacheKey, jsonData, 6 * 60 * 60 * 1000L)
+                        } catch (cacheError: Exception) {
+                            android.util.Log.d("DoubanService", "缓存数据失败: ${cacheError.message}")
+                        }
                     }
                     
                     ApiResponse.Success(filteredItems, statusCode)
