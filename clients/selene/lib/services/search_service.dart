@@ -64,6 +64,13 @@ class SearchService {
     _cachedResources = null;
   }
 
+  static bool _isDirectHttpCms(SearchResource resource) {
+    if (resource.disabled) return false;
+    if (resource.key.startsWith('tvbox:')) return false;
+    final api = resource.api.trim();
+    return api.startsWith('http://') || api.startsWith('https://');
+  }
+
   /// 搜索推荐（只搜索第一个资源）
   /// 用于快速获取搜索建议
   static Future<List<String>> searchRecommand(String query) async {
@@ -71,9 +78,8 @@ class SearchService {
       // 获取搜索资源列表（使用缓存）
       final allResources = await _getSearchResourcesWithCache();
 
-      // 过滤掉被禁用的资源
-      final resources =
-          allResources.where((resource) => !resource.disabled).toList();
+      // 过滤掉被禁用和非 HTTP 直连的资源（tvbox:* 需走服务端引擎）
+      final resources = allResources.where(_isDirectHttpCms).toList();
 
       if (resources.isEmpty) {
         return [];
@@ -104,9 +110,8 @@ class SearchService {
       // 获取搜索资源列表（使用缓存）
       final allResources = await _getSearchResourcesWithCache();
 
-      // 过滤掉被禁用的资源
-      final resources =
-          allResources.where((resource) => !resource.disabled).toList();
+      // 过滤掉被禁用和非 HTTP 直连的资源（tvbox:* 需走服务端引擎）
+      final resources = allResources.where(_isDirectHttpCms).toList();
 
       if (resources.isEmpty) {
         return [];

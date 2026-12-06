@@ -83,15 +83,74 @@ data class AggregatedSearchResult(
     }
 }
 
-/**
- * 标题匹配归一化：删去全部空白字符（含半角/全角空格）后比较。
- * 使「钢铁侠」与「钢铁 侠」视为同一标题。所有标题相等判断都应走这里。
- */
-fun normalizeTitleForMatch(title: String): String =
-    title.replace(Regex("[\\s\\u3000]+"), "")
+private val CN_DIGITS = mapOf(
+    '零' to 0, '〇' to 0, '一' to 1, '二' to 2, '两' to 2,
+    '三' to 3, '四' to 4, '五' to 5, '六' to 6, '七' to 7, '八' to 8, '九' to 9,
+)
+
+internal fun cnNumToInt(raw: String): Int? {
+    raw.toIntOrNull()?.let { return it }
+    if (raw == "十") return 10
+    if (raw.length == 1) return CN_DIGITS[raw[0]]
+    val idx = raw.indexOf('十')
+    if (idx >= 0) {
+        val left = raw.substring(0, idx)
+        val right = raw.substring(idx + 1)
+        val tens = if (left.isEmpty()) 1 else CN_DIGITS[left.singleOrNull()] ?: return null
+        val ones = if (right.isEmpty()) 0 else CN_DIGITS[right.singleOrNull()] ?: return null
+        return tens * 10 + ones
+    }
+    return null
+}
+
+private fun toHalfWidth(input: String): String {
+    val sb = StringBuilder(input.length)
+    for (ch in input) {
+        val code = ch.code
+        when {
+            code == 0x3000 -> sb.append(' ')
+            code in 0xFF01..0xFF5E -> sb.append((code - 0xFEE0).toChar())
+            else -> sb.append(ch)
+        }
+    }
+    return sb.toString()
+}
+
+private val SEASON_CN_RE = Regex("第\\s*([零〇一二两三四五六七八九十\\d]+)\\s*([季部番期])")
+private val SEASON_EN_RE = Regex("(?:^|[\\s:：\\-_])(?:season\\s*|s)(\\d{1,2})(?=$|[\\s:：\\-_]|part)", RegexOption.IGNORE_CASE)
+private val PART_CN_RE = Regex("第\\s*([零〇一二两三四五六七八九十\\d]+)\\s*部分")
+private val PART_EN_RE = Regex("\\b(?:part|cour)[\\s._-]*([零〇一二两三四五六七八九十\\d]+)\\b", RegexOption.IGNORE_CASE)
+private val TITLE_PUNCT_RE = Regex("[\\s\\u3000·\\-_:：()（）【】\\[\\]《》'\"!！?？,，.。/]+")
 
 /**
- * 两个标题删去全部空格后是否相同。
+ * 标题匹配归一化：统一全半角、大小写、中文/阿拉伯季数（「第二季」↔「第2季」/Season 2）
+ * 与 Part 标记（「Part 2」↔「part2」/「第2部分」），并删去空白与常见标点。
+ * 使「钢铁侠」与「钢铁 侠」、「夜樱家的大作战 第二季 Part 2」与「夜樱家的大作战第2季 Part 2」视为同一标题。
+ */
+fun normalizeTitleForMatch(title: String): String {
+    var s = toHalfWidth(title).lowercase()
+    s = SEASON_CN_RE.replace(s) { m ->
+        val n = cnNumToInt(m.groupValues[1]) ?: return@replace m.value
+        val unit = m.groupValues[2]
+        if (unit == "部") "第${n}部" else "第${n}季"
+    }
+    s = SEASON_EN_RE.replace(s) { m ->
+        val n = m.groupValues[1].toIntOrNull() ?: return@replace m.value
+        "第${n}季"
+    }
+    s = PART_CN_RE.replace(s) { m ->
+        val n = cnNumToInt(m.groupValues[1]) ?: return@replace m.value
+        "part$n"
+    }
+    s = PART_EN_RE.replace(s) { m ->
+        val n = cnNumToInt(m.groupValues[1]) ?: return@replace m.value
+        "part$n"
+    }
+    return TITLE_PUNCT_RE.replace(s, "")
+}
+
+/**
+ * 两个标题归一化后是否相同。
  */
 fun titlesMatch(a: String, b: String): Boolean =
     normalizeTitleForMatch(a) == normalizeTitleForMatch(b)

@@ -441,18 +441,38 @@ function isValidSearchItem(it) {
   if (!it) return false;
   const vid = String(it.vod_id || '').trim();
   const vname = String(it.vod_name || '').trim();
-  if (!vid || vid.startsWith('msearch:')) return false;
+  if (!vid || !vname || vid.startsWith('msearch:')) return false;
+  if (/[{}]|font-size\s*:|请检查您输入的关键词|换另一个相似的词/i.test(vname)) {
+    return false;
+  }
   if ((vid.length > 120 || vname.length > 120) && /主演[：:]|查看详情|导演[：:]|简介[：:]/.test(vid + vname)) {
     return false;
   }
   return true;
 }
 
+function filterJunkDump(items, wd) {
+  if (!Array.isArray(items) || items.length < 10) return items;
+  const core = String(wd || '')
+    .replace(/[\s\u3000·\-_:：()（）【】[\]《》'"!！?？,，.。/]+/g, '')
+    .toLowerCase();
+  if (core.length < 2) return items;
+  const grams = [];
+  for (let i = 0; i <= core.length - 2 && grams.length < 12; i++) {
+    grams.push(core.slice(i, i + 2));
+  }
+  const hasAnyRelevant = items.some((it) => {
+    const n = String(it.vod_name || '').toLowerCase();
+    return grams.some((g) => n.includes(g));
+  });
+  return hasAnyRelevant ? items : [];
+}
+
 function isNonPlayableCatalogSite(s) {
   const n = String((s && s.name) || '');
   const a = String((s && s.api) || '');
-  if (/^csp_Douban$/i.test(a)) return true;
-  return /豆瓣|片单|配置|push|直播|预告|音乐|听书|戏曲|短视频|相声|小品/i.test(n);
+  if (/^(?:csp_Douban|FishConfig|MDrive|YGP|alllive|MTV1|csp_LocalFile|csp_Push)$/i.test(a)) return true;
+  return /豆瓣|片单|配置|push|直播|预告|音乐|听歌|听书|戏曲|短视频|短视|相声|小品|商店|设置|急救|教学|编程|武术|地理|DJ|MTV|看球|我的云盘/i.test(n);
 }
 
 function isPanOnlySite(s) {
@@ -544,8 +564,7 @@ async function searchAll(req, res, ctx) {
             const r = await withTimeoutPromise(ctx.spider.search(s, wd, 1), perSiteMs, s.name);
             const rawItems = (r && r.list) || [];
             proxyRoutes.recordPosters(rawItems);
-            const listItems = rawItems
-              .filter(isValidSearchItem)
+            const listItems = filterJunkDump(rawItems.filter(isValidSearchItem), wd)
               .map((it) => Object.assign({ site: s.key, site_name: s.name, site_type: s.type }, it));
             if (listItems.length) {
               results.push.apply(results, listItems);

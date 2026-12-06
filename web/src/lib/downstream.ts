@@ -188,6 +188,33 @@ export async function searchFromApi(
       });
     }
 
+    // 过滤明显与查询无关的噪声（部分采集站会把带空格查询拆成单字符 OR，如 "Part 2" 命中大量含 "2" 的 NBA 录像）
+    const cleanedCore = query
+      .replace(/(?:第[一二三四五六七八九十百\d]+[季部番期]|season\s*\d+|part\.?\s*\d+|s\d+)/gi, ' ')
+      .replace(/[\s\u3000·\-_:：()（）【】[\]《》'"!！?？,，.。/]+/g, ' ')
+      .trim()
+      .toLowerCase();
+    const tokens = cleanedCore.split(/\s+/).filter((t) => t.length >= 2);
+    if (results.length >= 20 && tokens.length > 0) {
+      const grams: string[] = [];
+      for (const tok of tokens) {
+        if (tok.length <= 2) {
+          grams.push(tok);
+        } else {
+          for (let i = 0; i <= tok.length - 2 && grams.length < 10; i++) {
+            grams.push(tok.slice(i, i + 2));
+          }
+        }
+      }
+      if (grams.length > 0) {
+        const relevant = results.filter((r) => {
+          const t = String(r.title || '').toLowerCase();
+          return grams.some((g) => t.includes(g));
+        });
+        return relevant;
+      }
+    }
+
     return results;
   } catch (error) {
     return [];

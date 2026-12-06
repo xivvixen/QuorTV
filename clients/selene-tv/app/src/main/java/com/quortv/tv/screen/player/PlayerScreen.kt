@@ -259,7 +259,10 @@ fun PlayerScreen(launch: PlayerLaunch, onExit: () -> Unit, modifier: Modifier = 
     // 优选测速:并发测速 → 实时按分重排面板 sources → 每源出分;完成「只重排不切源」(不动 currentSourceKey)。
     val startSpeedTest: () -> Unit = handler@{
         if (speedTesting) return@handler
-        val testable = sources.filter { com.quortv.tv.service.SpeedTestService.testUrl(it) != null }
+        val testable = sources.filter {
+            com.quortv.tv.service.SpeedTestService.testUrl(it) != null ||
+                com.quortv.tv.service.SpeedTestService.isLazyTvbox(it)
+        }
         if (testable.isEmpty()) return@handler
         val seed = testable.associate {
             sourceKey(it) to com.quortv.tv.model.SourceSpeed(com.quortv.tv.model.SpeedTestState.TESTING)
@@ -270,7 +273,15 @@ fun PlayerScreen(launch: PlayerLaunch, onExit: () -> Unit, modifier: Modifier = 
             val jobScope = this
             val acc = java.util.concurrent.ConcurrentHashMap(seed)
             try {
-                com.quortv.tv.service.SpeedTestService.testAll(testable) { key, result ->
+                com.quortv.tv.service.SpeedTestService.testAll(
+                    sources = testable,
+                    onExpanded = { expanded ->
+                        jobScope.launch(kotlinx.coroutines.Dispatchers.Main) {
+                            val ek = sourceKey(expanded)
+                            sources = sources.map { if (sourceKey(it) == ek) expanded else it }
+                        }
+                    },
+                ) { key, result ->
                     acc[key] = result
                     jobScope.launch(kotlinx.coroutines.Dispatchers.Main) {
                         val snap = HashMap(acc)
@@ -329,27 +340,61 @@ fun PlayerScreen(launch: PlayerLaunch, onExit: () -> Unit, modifier: Modifier = 
         }
     }
 
+    // 声明回调句柄打破 playEpisode ↔ autoSwitchNext 两个局部函数的相互引用顺序限制
+    var autoSwitchCallback: ((String) -> Boolean)? = null
+
     // 载入指定集；startMs 为续播位置（切集默认 0，进入时用 launch.startPositionMs）
     fun playEpisode(index: Int, startMs: Long) {
-        val src = sources.firstOrNull { sourceKey(it) == currentSourceKey } ?: launch.selectedSource
-        val raw = src?.episodes?.getOrNull(index) ?: return
+        val initialSrc = sources.firstOrNull { sourceKey(it) == currentSourceKey } ?: launch.selectedSource ?: return
         // 已离线缓存完成 → 直接放本地文件，免流量、免源站不稳
-        val cached = src?.let {
-            com.quortv.tv.service.OfflineCacheManager.localPathOf(it.source, it.id, index)
-        }
+        val cached = com.quortv.tv.service.OfflineCacheManager.localPathOf(initialSrc.source, initialSrc.id, index)
         if (!cached.isNullOrEmpty()) {
             // 本地文件必须带 file:// 方案，否则 Media3 报 Malformed URL
             val localUri = if (cached.startsWith("file://")) cached else "file://" + cached
             controller.load(localUri, startMs)
-            preloadNext(src, index)
+            preloadNext(initialSrc, index)
             return
         }
         scope.launch {
+            var activeSrc = initialSrc
+            if (com.quortv.tv.service.TvboxLibraryService.isLazyTvbox(activeSrc)) {
+                val expanded = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    kotlinx.coroutines.withTimeoutOrNull(12000L) {
+                        com.quortv.tv.service.TvboxLibraryService.expandLazySource(activeSrc)
+                    }
+                }
+                if (expanded == null || expanded.episodes.isEmpty()) {
+                    if (autoSwitchCallback?.invoke("线路展开失败") != true) {
+                        com.quortv.tv.ui.MoonToast.show("该线路暂无可用播放地址")
+                    }
+                    return@launch
+                }
+                val ek = sourceKey(expanded)
+                sources = sources.map { if (sourceKey(it) == ek) expanded else it }
+                activeSrc = expanded
+            }
+            val safeIdx = index.coerceIn(0, activeSrc.episodes.lastIndex.coerceAtLeast(0))
+            val raw = activeSrc.episodes.getOrNull(safeIdx)?.trim().orEmpty()
+            val resolved = if (raw.startsWith("tvbox:play|") || raw.startsWith("/api/tvbox/")) {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    kotlinx.coroutines.withTimeoutOrNull(15000L) {
+                        com.quortv.tv.service.TvboxLibraryService.resolvePlayToken(raw)
+                    }
+                }
+            } else {
+                raw
+            }
+            if (resolved.isNullOrBlank() || resolved == "tvbox:lazy") {
+                if (autoSwitchCallback?.invoke("解析地址失败") != true) {
+                    com.quortv.tv.ui.MoonToast.show("该线路暂无可用播放地址")
+                }
+                return@launch
+            }
             val proxy = com.quortv.tv.service.AppDataService.getM3u8ProxyUrl()
-            // 兜底：裸文件路径补 file:// 方案，避免 Media3 Malformed URL
-            val rawUrl = if (raw.startsWith("/")) "file://" + raw else raw
+            // 兜底：裸本地文件路径补 file:// 方案，避免 Media3 Malformed URL
+            val rawUrl = if (resolved.startsWith("/") && !resolved.startsWith("/api/")) "file://$resolved" else resolved
             controller.load(PlayProgress.buildPlayUrl(rawUrl, proxy), startMs)
-            preloadNext(src, index)
+            preloadNext(activeSrc, safeIdx)
         }
     }
 
@@ -393,6 +438,7 @@ fun PlayerScreen(launch: PlayerLaunch, onExit: () -> Unit, modifier: Modifier = 
         playEpisode(newEpisode, startMs)
         return true
     }
+    autoSwitchCallback = ::autoSwitchNext
 
     fun goNext() {
         if (hasNext) {

@@ -566,6 +566,75 @@ object TvboxLibraryService {
         return Detail(vod, episodes, playFrom)
     }
 
+    /** 是否为搜索接口返回的 TVBox 懒加载占位源（episodes == ["tvbox:lazy"]） */
+    fun isLazyTvbox(source: com.quortv.tv.model.SearchResult): Boolean =
+        source.source.startsWith("tvbox:") &&
+            source.episodes.firstOrNull() == "tvbox:lazy"
+
+    /**
+     * 展开 TVBox 懒加载源，拉取真实选集列表。
+     * - 直连 http(s) 地址直接保留
+     * - /api/tvbox/... 相对路径补全服务器前缀
+     * - 爬虫剧集 token 编码为 `tvbox:play|<site>|<vodId>|<flag>|<epIdx>`，由测速/播放器按需调 /api/tvbox/play 解析
+     * 无有效剧集返回 null。
+     */
+    fun expandLazySource(source: com.quortv.tv.model.SearchResult): com.quortv.tv.model.SearchResult? {
+        if (!isLazyTvbox(source)) return source
+        val cleanKey = source.source.removePrefix("tvbox:")
+        if (cleanKey.isBlank() || source.id.isBlank()) return null
+        val detail = runCatching { getDetail(cleanKey, source.id) }.getOrNull() ?: return null
+        if (detail.episodes.isEmpty()) return null
+        val firstFlag = detail.playFrom.firstOrNull().orEmpty()
+        val urls = mutableListOf<String>()
+        val titles = mutableListOf<String>()
+        detail.episodes.forEachIndexed { idx, ep ->
+            val raw = ep.url.trim()
+            if (raw.isEmpty()) return@forEachIndexed
+            val resolved = when {
+                raw.startsWith("http://") || raw.startsWith("https://") -> raw
+                raw.startsWith("//") -> "https:$raw"
+                raw.startsWith("/api/tvbox/") -> runCatching { baseUrl() + raw }.getOrDefault(raw)
+                else -> "tvbox:play|$cleanKey|${source.id}|$firstFlag|$idx"
+            }
+            urls.add(resolved)
+            titles.add(ep.name.ifBlank { "第${idx + 1}集" })
+        }
+        if (urls.isEmpty()) return null
+        return source.copy(
+            episodes = urls,
+            episodesTitles = titles,
+            poster = source.poster.ifBlank { resolvePicUrl(detail.vod.pic) },
+        )
+    }
+
+    /** 解析 `tvbox:play|<site>|<vodId>|<flag>|<epIdx>` 占位串为真实可播地址。 */
+    fun resolvePlayToken(rawUrl: String): String? {
+        if (!rawUrl.startsWith("tvbox:play|")) {
+            return if (rawUrl.startsWith("/api/tvbox/")) {
+                runCatching { baseUrl() + rawUrl }.getOrNull()
+            } else {
+                rawUrl
+            }
+        }
+        val parts = rawUrl.split("|")
+        if (parts.size < 5) return null
+        val siteKey = parts[1]
+        val vodId = parts[2]
+        val flag = parts[3]
+        val epIdx = parts[4]
+        val q = linkedMapOf("site" to siteKey, "id" to vodId, "ep" to epIdx)
+        if (flag.isNotBlank()) q["flag"] = flag
+        val o = runCatching { obj(request("/api/tvbox/play", q, timeoutMs = 15000)) }.getOrNull() ?: return null
+        val candidate = str(o, "proxy_url").ifBlank { str(o, "url") }.trim()
+        if (candidate.isEmpty()) return null
+        return when {
+            candidate.startsWith("http://") || candidate.startsWith("https://") -> candidate
+            candidate.startsWith("//") -> "https:$candidate"
+            candidate.startsWith("/api/") -> runCatching { baseUrl() + candidate }.getOrNull()
+            else -> null
+        }
+    }
+
     /**
      * 封面地址：站内相对路径补全服务器前缀，外链原样返回（与手机端一致，
      * 需要规避防盗链时由调用方改走 /api/tvbox/img 代理）。

@@ -61,30 +61,72 @@ object SpeedTestService {
     /** 限制同时进行测速的源数量。 */
     private val sourceGate = Semaphore(MAX_CONCURRENT_SOURCES)
 
-    /** 选要测的链接：优先第二集，否则第一集，无集数返回 null。 */
-    fun testUrl(source: SearchResult): String? = when {
-        source.episodes.size >= 2 -> source.episodes[1]
-        source.episodes.isNotEmpty() -> source.episodes[0]
-        else -> null
+    /** 是否为待展开的 TVBox 懒加载源。 */
+    fun isLazyTvbox(source: SearchResult): Boolean =
+        TvboxLibraryService.isLazyTvbox(source)
+
+    /** 选要测的链接：优先第二集，否则第一集；忽略 tvbox:lazy 或非可解析地址。 */
+    fun testUrl(source: SearchResult): String? {
+        val candidate = when {
+            source.episodes.size >= 2 -> source.episodes[1]
+            source.episodes.isNotEmpty() -> source.episodes[0]
+            else -> return null
+        }.trim()
+        if (candidate.isEmpty() || candidate == "tvbox:lazy") return null
+        return if (
+            candidate.startsWith("http://") ||
+            candidate.startsWith("https://") ||
+            candidate.startsWith("tvbox:play|")
+        ) candidate else null
     }
 
     /**
      * 并发测速全部源。每个源测完（成功或失败）立即通过 [onResult] 回调，便于 UI 实时出分。
+     * 若源为 `tvbox:lazy`，测速前自动调用 [TvboxLibraryService.expandLazySource] 拉取真实选集并通过 [onExpanded] 回写。
      * 挂起直到全部完成；调用方取消协程即中断测速（已出的结果保留，在途下载即时放手）。
      */
     suspend fun testAll(
         sources: List<SearchResult>,
+        onExpanded: ((SearchResult) -> Unit)? = null,
         onResult: (key: String, result: SourceSpeed) -> Unit,
     ) = supervisorScope {
         // 一个源抛异常不能带走整轮测速（supervisorScope + 每源 try/catch）
         sources.mapNotNull { source ->
-            val url = testUrl(source) ?: return@mapNotNull null
+            val initialUrl = testUrl(source)
+            val lazy = initialUrl == null && isLazyTvbox(source)
+            if (initialUrl == null && !lazy) return@mapNotNull null
             val key = "${source.source}+${source.id}"
             async(Dispatchers.IO) {
                 val result = try {
                     sourceGate.withPermit {
-                        withTimeoutOrNull(PER_SOURCE_TIMEOUT_MS) { probe(url) }
-                    } ?: SourceSpeed(state = SpeedTestState.FAILED)
+                        val effectiveUrl = if (lazy) {
+                            val expanded = withTimeoutOrNull(PER_SOURCE_TIMEOUT_MS) {
+                                TvboxLibraryService.expandLazySource(source)
+                            }
+                            if (expanded != null) {
+                                runCatching { onExpanded?.invoke(expanded) }
+                                testUrl(expanded)
+                            } else {
+                                null
+                            }
+                        } else {
+                            initialUrl
+                        }
+                        val streamUrl = when {
+                            effectiveUrl == null -> null
+                            effectiveUrl.startsWith("tvbox:play|") ->
+                                withTimeoutOrNull(PER_SOURCE_TIMEOUT_MS) {
+                                    TvboxLibraryService.resolvePlayToken(effectiveUrl)
+                                }
+                            else -> effectiveUrl
+                        }
+                        if (streamUrl.isNullOrBlank()) {
+                            SourceSpeed(state = SpeedTestState.FAILED)
+                        } else {
+                            withTimeoutOrNull(PER_SOURCE_TIMEOUT_MS) { probe(streamUrl) }
+                                ?: SourceSpeed(state = SpeedTestState.FAILED)
+                        }
+                    }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Throwable) {

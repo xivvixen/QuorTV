@@ -21,6 +21,9 @@ function createPatrol(options) {
   const batch = Math.max(1, Math.min(Number(options.batch) || 12, 100));
   const concurrency = Math.max(1, Math.min(Number(options.concurrency) || 3, 8));
   const timeout = Math.max(3000, Number(options.timeout) || 6000);
+  const autoDisableAfter = Math.max(3, Number(options.autoDisableAfter) || 6);
+  const NON_PLAYABLE_RE = /豆瓣|片单|配置|push|直播|预告|音乐|听歌|听书|戏曲|短视频|短视|相声|小品|商店|设置|急救|教学|编程|武术|地理|DJ|MTV|看球|我的云盘/i;
+  const NON_PLAYABLE_API_RE = /^(?:csp_Douban|FishConfig|MDrive|YGP|alllive|MTV1|csp_LocalFile|csp_Push)$/i;
 
   const state = {
     enabled: options.enabled !== false,
@@ -30,6 +33,7 @@ function createPatrol(options) {
     lastAt: 0,
     lastOk: 0,
     lastFail: 0,
+    autoDisabled: 0,
     recent: [],
     interval_ms: intervalMs,
     batch: batch
@@ -76,7 +80,8 @@ function createPatrol(options) {
 
   function enabledSites() {
     try {
-      return db.listSites({ enabledOnly: true }) || [];
+      const list = db.listSites({ enabledOnly: true }) || [];
+      return list.filter((s) => !NON_PLAYABLE_RE.test(String(s.name || '')) && !NON_PLAYABLE_API_RE.test(String(s.api || '')));
     } catch (_) {
       return [];
     }
@@ -120,7 +125,27 @@ function createPatrol(options) {
           const site = picked[idx++];
           const r = await probeOne(site);
           lineStats.record(site.key, { ok: r.ok, ms: r.ms });
-          if (r.ok) ok++; else fail++;
+          if (r.ok) {
+            ok++;
+          } else {
+            fail++;
+            const st = lineStats.get(site.key);
+            if (st && st.consecFail >= autoDisableAfter && typeof db.updateSite === 'function') {
+              try {
+                db.updateSite(site.key, {
+                  enabled: 0,
+                  probe: {
+                    ok: false,
+                    at: new Date().toISOString(),
+                    latency_ms: r.ms,
+                    error: '巡检连续失败自动屏蔽: ' + (r.error || '不可用')
+                  }
+                });
+                state.autoDisabled += 1;
+                log('[patrol] auto-disabled site=' + site.key + ' (' + site.name + ') consecFail=' + st.consecFail);
+              } catch (_) {}
+            }
+          }
           recent.push({ key: site.key, name: site.name, ok: r.ok, ms: r.ms, error: r.error, at: Date.now() });
         }
       }));
@@ -173,6 +198,8 @@ function createPatrol(options) {
       last_at: state.lastAt,
       last_ok: state.lastOk,
       last_fail: state.lastFail,
+      auto_disabled: state.autoDisabled,
+      auto_disable_after: autoDisableAfter,
       interval_ms: intervalMs,
       batch: batch,
       recent: state.recent

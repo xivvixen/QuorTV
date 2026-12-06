@@ -21,6 +21,10 @@ import {
   saveSkipConfig,
   subscribeToDataUpdates,
 } from '@/lib/db.client';
+import {
+  buildSearchFallbackQueries,
+  rankAndFilterSources,
+} from '@/lib/titleMatch';
 import { SearchResult } from '@/lib/types';
 import { getVideoResolutionFromM3u8, processImageUrl } from '@/lib/utils';
 
@@ -1513,71 +1517,35 @@ function PlayPageClient() {
       }
     };
     const fetchSourcesData = async (query: string): Promise<SearchResult[]> => {
-      // 根据搜索词获取全部源信息
+      // 根据搜索词获取全部源信息，若原标题命中不足则自动按降级词重试（如「第二季 Part 2」→核心片名/「第2季」）
       try {
-        const response = await fetch(
-          `/api/search?q=${encodeURIComponent(query.trim())}`,
-          { cache: 'no-store' }
-        );
-        if (!response.ok) {
-          throw new Error('搜索失败');
-        }
-        const data = await response.json();
-        const rawList: SearchResult[] = Array.isArray(data?.results) ? data.results : [];
+        const targetTitle = videoTitleRef.current || query;
+        const queries = buildSearchFallbackQueries(query).slice(0, 3);
+        const aggregated: SearchResult[] = [];
+        let deduped: SearchResult[] = [];
 
-        const normTitle = (s: string) =>
-          String(s || '')
-            .replace(/[\s·\-_:：()（）【】[\]'"《》]+/g, '')
-            .toLowerCase();
-        const targetNorm = normTitle(videoTitleRef.current || query);
-        const targetYearNum = Number(videoYearRef.current) || 0;
-
-        const passesMeta = (result: SearchResult) => {
-          if (!result?.id || String(result.id).startsWith('msearch:')) return false;
-          const isTvboxLazy =
-            Boolean(result.source?.startsWith('tvbox:')) &&
-            result.episodes?.[0] === 'tvbox:lazy';
-          if (targetYearNum > 1900 && result.year) {
-            const ry = Number(result.year) || 0;
-            if (ry > 1900 && Math.abs(ry - targetYearNum) > 1) return false;
-          }
-          if (!isTvboxLazy && searchType) {
-            if (searchType === 'tv' && result.episodes.length <= 1) return false;
-            if (searchType === 'movie' && result.episodes.length !== 1) return false;
-          }
-          return true;
-        };
-
-        const matchedExact = rawList.filter(
-          (r) => (normTitle(r.title) === targetNorm || normVideoTitle(cleanVideoTitle(r.title)) === normVideoTitle(cleanVideoTitle(videoTitleRef.current || query))) && passesMeta(r)
-        );
-        const matchedPartial = rawList.filter((r) => {
-          const nt = normTitle(r.title);
-          const ntc = normVideoTitle(cleanVideoTitle(r.title));
-          const tc = normVideoTitle(cleanVideoTitle(videoTitleRef.current || query));
-          return (
-            ((ntc.length >= 2 && (ntc.includes(tc) || tc.includes(ntc))) ||
-              (nt.length >= 2 && (nt.includes(targetNorm) || targetNorm.includes(nt)))) &&
-            passesMeta(r)
+        for (const q of queries) {
+          const response = await fetch(
+            `/api/search?q=${encodeURIComponent(q)}`,
+            { cache: 'no-store' }
           );
-        });
-        const matched = [...matchedExact, ...matchedPartial];
-
-        // 去重并优先直连/非网盘源
-        const seenKey = new Set<string>();
-        const seenNameTitle = new Set<string>();
-        const deduped: SearchResult[] = [];
-        for (const r of matched) {
-          const k = `${r.source}|${r.id}`;
-          const nt = `${r.source_name || r.source}|${normTitle(r.title)}`;
-          if (seenKey.has(k) || seenNameTitle.has(nt)) continue;
-          seenKey.add(k);
-          seenNameTitle.add(nt);
-          deduped.push(r);
+          if (!response.ok) {
+            if (aggregated.length === 0) throw new Error('搜索失败');
+            break;
+          }
+          const data = await response.json();
+          const rawList: SearchResult[] = Array.isArray(data?.results)
+            ? data.results
+            : [];
+          aggregated.push(...rawList);
+          deduped = rankAndFilterSources(
+            aggregated,
+            targetTitle,
+            videoYearRef.current,
+            searchType
+          );
+          if (deduped.length >= 3) break;
         }
-        const isPanName = (s: SearchResult) =>
-          /(quark|uc|ali|115|夸克|云盘|网盘|pan)/i.test(String(s.source_name || '') + ' ' + String(s.source || ''));
-        deduped.sort((a, b) => Number(isPanName(a)) - Number(isPanName(b)));
 
         availableSourcesRef.current = deduped;
         setAvailableSources(deduped);

@@ -11,6 +11,22 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: "1.2.5",
+    date: "2026-12-07",
+    added: [
+      "引擎巡检（patrol）新增无效源自动屏蔽：连续探活失败 ≥ 6 次自动将站点置为禁用，并在启动巡检时过滤非视频/听歌/配置类站点",
+      "Android TV / Flutter / Web 三端统一标题归一化与自动降级搜索：支持中文↔阿拉伯季数（「第二季」↔「第2季」/Season N）、Part 后缀、全半角与标点归一，原标题命中不足时自动按核心片名续搜并优先展示精确匹配与同季合并源",
+    ],
+    changed: [
+      "Web /api/search/ws 接入与引擎一致的非视频站/冷却站/失败探活过滤与同端点去重，CMS 下游与引擎搜索新增垃圾回退结果过滤（防止带空格标题触发整库返回）",
+    ],
+    fixed: [
+      "修复 Android TV 端未展开 tvbox:lazy 懒加载源导致 TVBox 线路测速全失败、详情页集数异常且无法播放的问题，并在播放器与详情页补齐自动展开与 /api/tvbox/play 令牌解析",
+      "修复 Android TV 与 Flutter 本地直连搜索模式误请求 tvbox:* 非 HTTP 爬虫源的问题",
+      "完成线上 47 个 CMS 采集源与 360 个启用 TVBox 站点真流（#EXTM3U / 206）全量巡检并自动屏蔽全部失效/非视频站点",
+    ],
+  },
+  {
     version: "1.2.4",
     date: "2026-12-03",
     added: [

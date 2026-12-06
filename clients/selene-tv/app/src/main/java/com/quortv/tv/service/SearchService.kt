@@ -114,9 +114,13 @@ object SearchService {
      */
     private suspend fun localSearch(query: String) = coroutineScope {
         try {
-            // 获取搜索资源列表
+            // 获取搜索资源列表（跳过已禁用和 tvbox:* 非 HTTP 直连源，tvbox:* 需经服务端聚合接口）
             val allResources = com.quortv.tv.data.Repositories.sources().getSearchResources()
-            val resources = allResources.filter { !it.disabled }
+            val resources = allResources.filter {
+                !it.disabled &&
+                    !it.key.startsWith("tvbox:") &&
+                    (it.api.trim().startsWith("http://") || it.api.trim().startsWith("https://"))
+            }
 
             if (resources.isEmpty()) {
                 _eventFlow.emit(SearchEvent.Error("没有可用的搜索资源"))

@@ -31,6 +31,7 @@ import '../widgets/switch_loading_overlay.dart';
 import '../widgets/dlna_player.dart';
 import '../widgets/dlna_device_dialog.dart';
 import '../utils/device_utils.dart';
+import '../utils/title_matcher.dart';
 import '../widgets/danmaku_overlay.dart';
 import '../widgets/danmaku_settings_sheet.dart';
 import '../widgets/player_details_panel.dart';
@@ -4729,25 +4730,14 @@ class _PlayerScreenState extends State<PlayerScreen>
     }
   }
 
-  /// 搜索视频源数据（带过滤）
+  /// 搜索视频源数据（带统一标题归一化与自动降级重试）
   Future<List<SearchResult>> fetchSourcesData(String query) async {
     // 检查是否启用本地搜索
     final isLocalSearch = await UserDataService.getLocalSearch();
     final isLocalMode = await UserDataService.getIsLocalMode();
 
-    List<SearchResult> results;
-    if (isLocalSearch || isLocalMode) {
-      // 使用本地搜索
-      results = await SearchService.searchSync(query);
-    } else {
-      // 使用服务器搜索
-      results = await ApiService.fetchSourcesData(query);
-    }
-
-    String normTitle(String s) => s
-        .replaceAll(RegExp(r'[\s·\-_:：()（）【】\[\]《》]+'), '')
-        .toLowerCase();
-    final targetNorm = normTitle(_cleanTitleText(widget.title));
+    final targetTitle =
+        widget.title.trim().isNotEmpty ? widget.title : query;
     final targetYear = int.tryParse(widget.year ?? '') ?? 0;
 
     bool passesMeta(SearchResult result) {
@@ -4766,26 +4756,45 @@ class _PlayerScreenState extends State<PlayerScreen>
       return true;
     }
 
-    final exactMatched = results.where((r) {
-      final rn = normTitle(_cleanTitleText(r.title));
-      return (rn == targetNorm || normTitle(r.title) == normTitle(widget.title)) &&
-          passesMeta(r);
-    }).toList();
-    final partialMatched = results.where((r) {
-      final rn = normTitle(_cleanTitleText(r.title));
-      return rn.length >= 2 &&
-          (rn.contains(targetNorm) || targetNorm.contains(rn)) &&
-          passesMeta(r);
-    }).toList();
-    final matched = [...exactMatched, ...partialMatched];
+    final queries = TitleMatcher.buildFallbackQueries(query).take(3).toList();
+    if (queries.isEmpty) return [];
 
+    final tier0 = <SearchResult>[];
+    final tier1 = <SearchResult>[];
+    final tier2 = <SearchResult>[];
     final seenKeys = <String>{};
-    final deduped = <SearchResult>[];
-    for (final r in matched) {
-      final k = '${r.source}|${r.id}';
-      if (seenKeys.add(k)) deduped.add(r);
+
+    for (final q in queries) {
+      List<SearchResult> results;
+      if (isLocalSearch || isLocalMode) {
+        results = await SearchService.searchSync(q);
+      } else {
+        results = await ApiService.fetchSourcesData(q);
+      }
+      for (final r in results) {
+        if (!passesMeta(r)) continue;
+        final k = '${r.source}|${r.id}';
+        if (seenKeys.contains(k)) continue;
+        final tier = TitleMatcher.matchTier(
+          candidateTitle: r.title,
+          targetTitle: targetTitle,
+          candidateYear: r.year,
+          targetYear: widget.year,
+        );
+        if (tier < 0) continue;
+        seenKeys.add(k);
+        if (tier == 0) {
+          tier0.add(r);
+        } else if (tier == 1) {
+          tier1.add(r);
+        } else {
+          tier2.add(r);
+        }
+      }
+      if (tier0.length + tier1.length >= 3) break;
     }
-    return deduped;
+
+    return [...tier0, ...tier1, ...tier2];
   }
 
   @override

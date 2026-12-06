@@ -142,36 +142,61 @@ fun DetailScreen(entry: DetailEntry, onBack: () -> Unit, onGoToSearch: (String) 
                     state = state.copy(sourcesComplete = true)
                     return@LaunchedEffect
                 }
+                val fallbackQueries = SourceFilter.buildSearchFallbackQueries(query).take(3)
+                if (fallbackQueries.isEmpty()) {
+                    state = state.copy(sourcesComplete = true)
+                    return@LaunchedEffect
+                }
+                var queryIndex = 0
+                var strictResults = emptyList<SearchResult>()
+                var fuzzyResults = emptyList<SearchResult>()
                 SearchService.eventFlow
                     .onSubscription {
-                        scope.launch(Dispatchers.IO) { SearchService.startSearch(query) }
+                        scope.launch(Dispatchers.IO) { SearchService.startSearch(fallbackQueries[0]) }
                     }
                     .collect { event ->
                         when (event) {
                             is SearchEvent.Results -> {
-                                val accepted = event.results
-                                    .asSequence()
-                                    .filter { accept(it) }
+                                val clean = event.results
                                     .filter { !ContentFilterService.shouldFilter(it.typeName) }
-                                    .toList()
-                                if (accepted.isNotEmpty()) {
-                                    rawResults = SearchService.deduplicateResults(rawResults + accepted)
+                                val newlyStrict = clean.filter { accept(it) }
+                                val newlyFuzzy = clean.filter {
+                                    !accept(it) &&
+                                        SourceFilter.matchesFuzzyFallback(it, entry.title, entry.year)
+                                }
+                                if (newlyStrict.isNotEmpty() || newlyFuzzy.isNotEmpty()) {
+                                    if (newlyStrict.isNotEmpty()) {
+                                        strictResults = SearchService.deduplicateResults(strictResults + newlyStrict)
+                                    }
+                                    if (newlyFuzzy.isNotEmpty()) {
+                                        fuzzyResults = SearchService.deduplicateResults(fuzzyResults + newlyFuzzy)
+                                    }
+                                    // 强匹配严格排前，Tier 2 同季/去 Part 兜底紧随其后
+                                    rawResults = SearchService.deduplicateResults(strictResults + fuzzyResults)
                                 }
                             }
                             is SearchEvent.Progress -> state = state.copy(sourcesProgress = event.progress)
                             is SearchEvent.Complete -> {
-                                // 播放记录/收藏夹（带 source+id）：标题搜索未命中该具体源时，
-                                // 用 source+id 精确补齐这一条加入结果集，保证保存的源始终可播。
-                                if (entry is DetailEntry.History &&
-                                    rawResults.none { it.source == entry.source && it.id == entry.id }
-                                ) {
-                                    val detail = DownstreamService.getDetailBySourceId(entry.source, entry.id)
-                                    Log.d("DetailFallback", "补齐 source=${entry.source} id=${entry.id} -> ${detail?.let { "${it.title}(${it.episodes.size}集)" } ?: "null"}")
-                                    if (detail != null && detail.episodes.isNotEmpty()) {
-                                        rawResults = SearchService.deduplicateResults(rawResults + detail)
+                                // 若强匹配不足 2 条且仍有降级搜索词（如去掉「第二季 Part 2」保留核心片名），自动续搜
+                                if (strictResults.size < 2 && queryIndex + 1 < fallbackQueries.size) {
+                                    queryIndex += 1
+                                    val nextQuery = fallbackQueries[queryIndex]
+                                    Log.d("DetailFallback", "自动降级续搜 [$queryIndex]: $nextQuery (strict=${strictResults.size}, fuzzy=${fuzzyResults.size})")
+                                    scope.launch(Dispatchers.IO) { SearchService.startSearch(nextQuery) }
+                                } else {
+                                    // 播放记录/收藏夹（带 source+id）：标题搜索未命中该具体源时，
+                                    // 用 source+id 精确补齐这一条加入结果集，保证保存的源始终可播。
+                                    if (entry is DetailEntry.History &&
+                                        rawResults.none { it.source == entry.source && it.id == entry.id }
+                                    ) {
+                                        val detail = DownstreamService.getDetailBySourceId(entry.source, entry.id)
+                                        Log.d("DetailFallback", "补齐 source=${entry.source} id=${entry.id} -> ${detail?.let { "${it.title}(${it.episodes.size}集)" } ?: "null"}")
+                                        if (detail != null && detail.episodes.isNotEmpty()) {
+                                            rawResults = SearchService.deduplicateResults(rawResults + detail)
+                                        }
                                     }
+                                    state = state.copy(sourcesComplete = true)
                                 }
-                                state = state.copy(sourcesComplete = true)
                             }
                             is SearchEvent.Error -> {}
                         }
@@ -368,12 +393,36 @@ fun DetailScreen(entry: DetailEntry, onBack: () -> Unit, onGoToSearch: (String) 
     val searchCtaFocus = remember { FocusRequester() }
     val speedTestFocus = remember { FocusRequester() }
 
+    fun replaceExpandedSource(expanded: SearchResult) {
+        val k = sourceKey(expanded)
+        rawResults = rawResults.map { if (sourceKey(it) == k) expanded else it }
+        state = state.copy(
+            sources = state.sources.map { if (sourceKey(it) == k) expanded else it }
+        )
+    }
+
+    // 选中源若为 tvbox:lazy 占位源，自动在后台展开真实选集，便于展示正确集数并直接开播
+    LaunchedEffect(state.selectedSourceKey, state.sources.size) {
+        val sel = state.selectedSource ?: return@LaunchedEffect
+        if (!com.quortv.tv.service.TvboxLibraryService.isLazyTvbox(sel)) return@LaunchedEffect
+        val expanded = withContext(Dispatchers.IO) {
+            kotlinx.coroutines.withTimeoutOrNull(12000L) {
+                com.quortv.tv.service.TvboxLibraryService.expandLazySource(sel)
+            }
+        }
+        if (expanded != null) {
+            replaceExpandedSource(expanded)
+        }
+    }
+
     // 测速优选：并发测全部源 → 实时出分 → 全部完成后按分排序、自动选中冠军。
     var speedTestJob by remember { mutableStateOf<Job?>(null) }
     val startSpeedTest: () -> Unit = handler@{
         if (state.speedTesting) return@handler
-        // 仅测有试播链接的源；其余跳过（不计入分母、不参与排序打分）
-        val testable = state.sources.filter { SpeedTestService.testUrl(it) != null }
+        // 包含已就绪链接的源和待展开的 tvbox:lazy 源；其余跳过（不计入分母、不参与排序打分）
+        val testable = state.sources.filter {
+            SpeedTestService.testUrl(it) != null || SpeedTestService.isLazyTvbox(it)
+        }
         if (testable.isEmpty()) return@handler
         val seed = testable.associate { sourceKey(it) to SourceSpeed(SpeedTestState.TESTING) }
         state = state.copy(speedTesting = true, speedResults = seed)
@@ -383,7 +432,12 @@ fun DetailScreen(entry: DetailEntry, onBack: () -> Unit, onGoToSearch: (String) 
             // UI 刷新挂在 job 自身 scope 下，随取消一并停止，避免迟到刷新覆盖最终态。
             val acc = java.util.concurrent.ConcurrentHashMap<String, SourceSpeed>(seed)
             try {
-                SpeedTestService.testAll(testable) { key, result ->
+                SpeedTestService.testAll(
+                    sources = testable,
+                    onExpanded = { expanded ->
+                        jobScope.launch(Dispatchers.Main) { replaceExpandedSource(expanded) }
+                    },
+                ) { key, result ->
                     acc[key] = result
                     // 每出一条结果即实时重排：已完成按分降序居前，测速中留后(原序)，失败沉底
                     jobScope.launch(Dispatchers.Main) {
@@ -584,6 +638,26 @@ fun DetailScreen(entry: DetailEntry, onBack: () -> Unit, onGoToSearch: (String) 
         }
     }
 
+    fun resolveSourceBeforeAction(source: SearchResult, action: (SearchResult) -> Unit) {
+        if (!com.quortv.tv.service.TvboxLibraryService.isLazyTvbox(source)) {
+            action(source)
+            return
+        }
+        scope.launch {
+            val expanded = withContext(Dispatchers.IO) {
+                kotlinx.coroutines.withTimeoutOrNull(12000L) {
+                    com.quortv.tv.service.TvboxLibraryService.expandLazySource(source)
+                }
+            }
+            if (expanded == null || expanded.episodes.isEmpty()) {
+                showToast("该线路暂无可用播放地址")
+            } else {
+                replaceExpandedSource(expanded)
+                action(expanded)
+            }
+        }
+    }
+
     val onContinue: () -> Unit = lam@{
         val source = state.selectedSource ?: return@lam
         val rec = state.selectedPlayRecord
@@ -591,17 +665,21 @@ fun DetailScreen(entry: DetailEntry, onBack: () -> Unit, onGoToSearch: (String) 
         // 播放页 episodeIndex 为 0 基数组下标，故 -1。
         val epIndex = ((rec?.index ?: 1) - 1).coerceAtLeast(0)
         // PlayRecord.playTime/totalTime 单位为秒（MoonTV 约定），播放页用毫秒，故 ×1000。
-        launchPlayer(source, epIndex, (rec?.playTime ?: 0L) * 1000, (rec?.totalTime ?: 0L) * 1000)
+        resolveSourceBeforeAction(source) { ready ->
+            launchPlayer(ready, epIndex, (rec?.playTime ?: 0L) * 1000, (rec?.totalTime ?: 0L) * 1000)
+        }
     }
 
     val onPlay: () -> Unit = lam@{
         val source = state.selectedSource ?: return@lam
         val rec = state.selectedPlayRecord
-        when {
-            // 有续看记录时「播放」语义为「从头播放」
-            rec != null -> launchPlayer(source, 0, 0L, 0L)
-            source.episodes.size > 1 -> state = state.copy(episodePickerVisible = true)
-            else -> launchPlayer(source, 0, 0L, 0L)
+        resolveSourceBeforeAction(source) { ready ->
+            when {
+                // 有续看记录时「播放」语义为「从头播放」
+                rec != null -> launchPlayer(ready, 0, 0L, 0L)
+                ready.episodes.size > 1 -> state = state.copy(episodePickerVisible = true)
+                else -> launchPlayer(ready, 0, 0L, 0L)
+            }
         }
     }
 

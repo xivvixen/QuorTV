@@ -5,8 +5,13 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getAuthInfoFromCookie } from '@/lib/auth';
 import { getAvailableApiSites, getConfig } from '@/lib/config';
 import { searchFromApi } from '@/lib/downstream';
-import { getAllowedTvboxSiteKeys, getEnabledTvboxSites, searchTvboxOneSite } from '@/lib/tvbox';
+import { getAllowedTvboxSiteKeys, getEnabledTvboxSites, engineJson, searchTvboxOneSite } from '@/lib/tvbox';
 import { filterAdultSites, filterAdultVods, isAdultAllowed } from '@/lib/adult';
+
+const NON_PLAYABLE_TVBOX_RE =
+  /豆瓣|片单|配置|push|直播|预告|音乐|听歌|听书|戏曲|短视频|短视|相声|小品|商店|设置|急救|教学|编程|武术|地理|DJ|MTV|看球|我的云盘/i;
+const NON_PLAYABLE_TVBOX_API_RE =
+  /^(?:csp_Douban|FishConfig|MDrive|YGP|alllive|MTV1|csp_LocalFile|csp_Push)$/i;
 
 export const runtime = 'nodejs';
 
@@ -46,8 +51,32 @@ export async function GET(request: NextRequest) {
   const tvboxSites: any[] = adultAllowed
     ? visibleTvboxSites
     : filterAdultSites(visibleTvboxSites as any[]);
+  const coolingKeys = new Set<string>();
+  try {
+    const rankData = await Promise.race([
+      engineJson<{ lines?: Array<{ site: string; cooling?: boolean }> }>('/lines/rank'),
+      new Promise<null>((r) => setTimeout(() => r(null), 2000)),
+    ]);
+    for (const row of rankData?.lines || []) {
+      if (row?.cooling && row.site) coolingKeys.add(row.site);
+    }
+  } catch {
+    // ignore
+  }
+  const seenTvboxEndpoint = new Set<string>();
   const sortedTvbox = [...tvboxSites]
-    .filter((s) => s.searchable !== 0)
+    .filter((s) => {
+      if (s.searchable === 0) return false;
+      if (s.probe?.ok === false) return false;
+      if (coolingKeys.has(s.key)) return false;
+      if (NON_PLAYABLE_TVBOX_RE.test(String(s.name || '')) || NON_PLAYABLE_TVBOX_API_RE.test(String(s.api || ''))) {
+        return false;
+      }
+      const sig = `${s.type}|${s.api}|${s.ext || ''}`;
+      if (seenTvboxEndpoint.has(sig)) return false;
+      seenTvboxEndpoint.add(sig);
+      return true;
+    })
     .sort((a, b) => {
       const aScore = a.probe?.ok === true ? 0 : (a.probe?.error ? 2 : 1);
       const bScore = b.probe?.ok === true ? 0 : (b.probe?.error ? 2 : 1);
