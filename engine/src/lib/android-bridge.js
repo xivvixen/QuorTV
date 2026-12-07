@@ -29,7 +29,7 @@ function normVod(site, raw) {
     site_name: str(site && (site.name || site.key)),
     vod_id: id,
     vod_name: name || id,
-    vod_pic: str(raw.vod_pic || raw.pic || raw.img || raw.cover),
+    vod_pic: rewriteLocalProxyUrl(str(raw.vod_pic || raw.pic || raw.img || raw.cover), '/api/tvbox'),
     vod_remarks: str(raw.vod_remarks || raw.remarks || raw.note || raw.desc),
     vod_year: str(raw.vod_year || raw.year),
     vod_area: str(raw.vod_area || raw.area),
@@ -93,23 +93,44 @@ function guessType(url) {
   return 'proxy';
 }
 
+function extractPlayCandidate(rawVal) {
+  if (rawVal == null) return '';
+  if (Array.isArray(rawVal)) {
+    // TVBox 多清晰度数组格式：["清晰 480P", "http://127.0.0.1:9978/proxy?...", "流畅 360P", "http://..."]
+    for (let i = 0; i < rawVal.length; i++) {
+      const item = str(rawVal[i]).trim();
+      if (/^(?:https?:\/\/|proxy:\/\/|data:)/i.test(item)) return item;
+    }
+    return rawVal.length ? str(rawVal[rawVal.length - 1]).trim() : '';
+  }
+  return str(rawVal).trim();
+}
+
 function rewriteLocalProxyUrl(rawUrl, proxyPrefix) {
-  let s = str(rawUrl).trim();
+  let s = extractPlayCandidate(rawUrl);
   const prefix = proxyPrefix || '/api/tvbox';
 
-  // 处理多清晰度格式，例如 "1080P,https://...#720P,https://..." 或 "清晰 480P,http://127.0.0.1:9978/proxy?..."
+  // 处理多清晰度字符串格式：
+  // 1) "1080P,https://...#720P,https://..."
+  // 2) "清晰 480P,http://127.0.0.1:9978/proxy?...,流畅 360P,http://127.0.0.1:9978/proxy?..."
   if (!/^https?:\/\//i.test(s) && !/^proxy:\/\//i.test(s) && !/^data:/i.test(s)) {
     const parts = s.split('#').map((x) => x.trim()).filter(Boolean);
     for (const part of parts) {
-      const m = part.match(/^[^,]{1,24},\s*((?:https?:\/\/|proxy:\/\/).+)$/i);
+      const m = part.match(/^[^,]{1,32},\s*((?:https?:\/\/|proxy:\/\/)[^,]+)/i);
       if (m && m[1]) {
         s = m[1].trim();
         break;
       }
       if (/^(?:https?:\/\/|proxy:\/\/)/i.test(part)) {
-        s = part;
+        s = part.split(',')[0].trim();
         break;
       }
+    }
+  } else {
+    // 若 URL 后被逗号拼了第二个清晰度项（如 "...&type=mpd,流畅 360P,http://..."），截断到首个逗号前
+    const commaMulti = s.match(/^((?:https?:\/\/|proxy:\/\/)[^,]+),[^,]{1,32},\s*(?:https?:\/\/|proxy:\/\/)/i);
+    if (commaMulti && commaMulti[1]) {
+      s = commaMulti[1].trim();
     }
   }
 
@@ -130,11 +151,20 @@ function rewriteLocalProxyUrl(rawUrl, proxyPrefix) {
   return s;
 }
 
+function deriveProxyBaseUrl(baseUrl) {
+  try {
+    const u = new URL(baseUrl);
+    return u.protocol + '//' + u.hostname + ':9978';
+  } catch (_) {
+    return 'http://127.0.0.1:9978';
+  }
+}
+
 class AndroidBridge {
   constructor(opts) {
     opts = opts || {};
     this.baseUrl = String(opts.baseUrl || process.env.TVBOX_ANDROID_BRIDGE_URL || 'http://127.0.0.1:9966').replace(/\/+$/, '');
-    this.proxyBaseUrl = String(opts.proxyBaseUrl || process.env.TVBOX_ANDROID_PROXY_URL || 'http://127.0.0.1:9978').replace(/\/+$/, '');
+    this.proxyBaseUrl = String(opts.proxyBaseUrl || process.env.TVBOX_ANDROID_PROXY_URL || deriveProxyBaseUrl(this.baseUrl)).replace(/\/+$/, '');
     this.jarManager = opts.jarManager || null;
     this._healthCache = { at: 0, ok: false, data: null };
     this._uploadedKeys = new Set();
@@ -143,7 +173,9 @@ class AndroidBridge {
 
   async status(force) {
     const now = Date.now();
-    if (!force && now - this._healthCache.at < 8000) {
+    // 成功态缓存 8s，失败态最多缓存 1s，避免 ReDroid 桥接重启恢复后仍长时间误回落到桌面 JVM
+    const ttl = this._healthCache.ok ? 8000 : 1000;
+    if (!force && now - this._healthCache.at < ttl) {
       return Object.assign({ available: this._healthCache.ok, url: this.baseUrl }, this._healthCache.data || {});
     }
     try {
@@ -270,7 +302,20 @@ class AndroidBridge {
     }
 
     if (action === 'detail') {
-      const ids = Array.isArray(args.ids) ? args.ids : str(args.ids).split(',').map((s) => s.trim()).filter(Boolean);
+      // 注意：部分爬虫（如 csp_SP360 / 官源）把完整 JSON 或带逗号 URL 塞进 vod_id，不能盲目 split(',')
+      let ids;
+      if (Array.isArray(args.ids)) {
+        ids = args.ids.map((s) => str(s).trim()).filter(Boolean);
+      } else {
+        const rawIds = str(args.ids).trim();
+        if (!rawIds) {
+          ids = [];
+        } else if (rawIds.startsWith('{') || rawIds.startsWith('[') || /^https?:\/\//i.test(rawIds) || rawIds.includes('###')) {
+          ids = [rawIds];
+        } else {
+          ids = rawIds.split(',').map((s) => s.trim()).filter(Boolean);
+        }
+      }
       const d = (await this._postInvoke(Object.assign({}, baseReq, {
         action: 'detail',
         args: { ids: ids }
@@ -323,7 +368,7 @@ class AndroidBridge {
       }), timeoutMs)) || {};
 
       if (pdata && typeof pdata === 'object') {
-        const cand = str(pdata.url || pdata.playUrl || pdata.play_url);
+        const cand = extractPlayCandidate(pdata.url || pdata.playUrl || pdata.play_url);
         if (cand) playUrlRaw = cand;
       }
       const finalUrl = rewriteLocalProxyUrl(playUrlRaw, args.proxyPrefix || '/api/tvbox');

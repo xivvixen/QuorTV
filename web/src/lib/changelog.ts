@@ -11,6 +11,20 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: "1.2.6",
+    date: "2026-12-07",
+    added: [],
+    changed: [
+      "修正 TVBox 全量真流巡检（使用 home.class、支持 DASH MPD、隔离重测全部 360 站点），线上可用 TVBox 站点从 35 恢复至 107（其中 spider_jar 从 7 恢复至 72）",
+    ],
+    fixed: [
+      "修复 engine/src/lib/android-bridge.js 未按 TVBOX_ANDROID_BRIDGE_URL 自动推导 :9978 代理地址导致 46 个 android-proxy 站点全部 HTTP 500 的问题，并补齐 DASH/HLS 清单内代理地址与 vod_pic 代理地址改写",
+      "修复 android-bridge 多清晰度数组（如 B站/课堂 480P/360P）被逗号拼成非法 URL 的问题，以及 detail 按逗号截断 JSON vod_id（导致 360 官源 JSONException）的问题",
+      "修复 engine/src/engines/cms.js 解析 cms_xml 缺失 <dl><dd flag> 剧集且旧版 inc/api.php 未优先使用 ac=videolist 的问题",
+      "修复 android-bridge 离线状态缓存 8 秒导致桥接恢复后仍误回落桌面 JVM 的问题，并为 tvbox-android-bridge 补齐空 ClassLoader 防崩溃保护、修复 bridge_abi.c JNI 包名与 ReDroid 启动脚本包名",
+    ],
+  },
+  {
     version: "1.2.5",
     date: "2026-12-07",
     added: [

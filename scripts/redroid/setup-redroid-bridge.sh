@@ -28,8 +28,9 @@ echo "[2/4] Installing tvbox-android-bridge.apk (arm64-v8a)..."
   || "$ADB_BIN" -s "$ADB_TARGET" install -r -g "$APK_PATH"
 
 echo "[3/4] Starting BridgeService (:9966 & :9978)..."
-"$ADB_BIN" -s "$ADB_TARGET" shell am start-foreground-service -n com.lunatv.tvboxbridge/.BridgeService \
-  || "$ADB_BIN" -s "$ADB_TARGET" shell am start -n com.lunatv.tvboxbridge/.MainActivity
+"$ADB_BIN" -s "$ADB_TARGET" shell am force-stop com.lunatv.tvboxbridge 2>/dev/null || true
+"$ADB_BIN" -s "$ADB_TARGET" shell am start-foreground-service -n com.quortv.bridge/.BridgeService \
+  || "$ADB_BIN" -s "$ADB_TARGET" shell am start -n com.quortv.bridge/.MainActivity
 
 "$ADB_BIN" -s "$ADB_TARGET" forward tcp:9966 tcp:9966
 "$ADB_BIN" -s "$ADB_TARGET" forward tcp:9978 tcp:9978

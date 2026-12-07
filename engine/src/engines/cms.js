@@ -85,13 +85,31 @@ function normalizeCategory(raw) {
   };
 }
 
-// ---- XML 分支：<list><video><id>..</id>..</video></list> / <class><ty id="" >名</ty></class>
+// ---- XML 分支：<list><video><id>..</id>..<dl><dd flag="m3u8">...</dd></dl></video></list> / <class><ty id="" >名</ty></class>
 function xmlToArray(xml, itemTag) {
   const root = parseXml(xml);
   const nodes = findAll(root, itemTag);
   return nodes.map(function (n) {
     const o = Object.assign({}, n.attrs);
     (n.children || []).forEach(function (c) {
+      if (c.name === 'dl') {
+        const dds = findAll(c, 'dd');
+        if (dds.length) {
+          const flags = [];
+          const urls = [];
+          dds.forEach(function (dd, idx) {
+            const urlText = getText(dd);
+            if (!urlText) return;
+            flags.push(str(dd.attrs && dd.attrs.flag) || ('线路' + (idx + 1)));
+            urls.push(urlText);
+          });
+          if (urls.length) {
+            o.vod_play_from = flags.join('$$$');
+            o.vod_play_url = urls.join('$$$');
+          }
+        }
+        return;
+      }
       const t = getText(c);
       if (t && o[c.name] === undefined) o[c.name] = t;
     });
@@ -393,12 +411,21 @@ module.exports = {
 
   async detail(site, ids, ctx) {
     const idList = Array.isArray(ids) ? ids.join(',') : String(ids || '');
-    let r = await this._fetch(site, { ac: 'detail', ids: idList }, ctx);
+    const firstId = idList.split(',')[0].trim();
+    const preferVideolist = site.type === 'cms_xml' || /\/inc\/api\.php/i.test(String(site.api || ''));
+    let r = await this._fetch(site, { ac: preferVideolist ? 'videolist' : 'detail', ids: idList }, ctx);
     let data = this._parseListPayload(site, r.text);
-    if (!data.list.length) {
-      // 部分 CMS 不认 ac=detail，退化到 videolist&ids=
-      r = await this._fetch(site, { ac: 'videolist', ids: idList }, ctx);
-      data = this._parseListPayload(site, r.text);
+    const firstVod = data.list[0] || null;
+    const missingPlay = !firstVod || !firstVod.vod_play_url || (firstId && String(firstVod.vod_id) !== firstId && data.list.length > 1);
+    if (missingPlay) {
+      // 部分 CMS 不认 ac=detail（如旧版 XML inc/api.php 会忽略 detail 返回首页列表），切换另一种 ac 重试
+      const altAc = preferVideolist ? 'detail' : 'videolist';
+      const r2 = await this._fetch(site, { ac: altAc, ids: idList }, ctx);
+      const data2 = this._parseListPayload(site, r2.text);
+      if (data2.list.length && (data2.list[0].vod_play_url || !firstVod)) {
+        r = r2;
+        data = data2;
+      }
     }
     const vod = data.list[0] || null;
     if (!vod) throw Object.assign(new Error('DETAIL_EMPTY: ' + site.key + ' ids=' + idList), { code: 'NOT_FOUND' });

@@ -724,14 +724,23 @@ async function androidProxy(req, res, ctx) {
   if (req.headers.range) fwdHeaders.Range = req.headers.range;
   const up = await fetch(target, { headers: fwdHeaders, signal: AbortSignal.timeout(20000) });
   const respHeaders = Object.assign({}, CORS);
-  const ct = up.headers.get('content-type');
+  const ct = up.headers.get('content-type') || '';
   const cr = up.headers.get('content-range');
   const cl = up.headers.get('content-length');
   if (ct) respHeaders['Content-Type'] = ct;
   if (cr) respHeaders['Content-Range'] = cr;
-  if (cl) respHeaders['Content-Length'] = cl;
+  let buf = Buffer.from(await up.arrayBuffer());
+  // 若返回 DASH MPD 或 HLS m3u8 清单，改写内部 127.0.0.1:9978/proxy 指向本机 /api/tvbox/android-proxy
+  if (/dash\+xml|mpegurl|text\/xml|application\/xml/i.test(ct) || buf.slice(0, 64).toString('utf8').match(/#EXTM3U|<MPD\b/i)) {
+    const rewritten = buf
+      .toString('utf8')
+      .replace(/http:\/\/(?:127\.0\.0\.1|localhost):99(?:78|66)\/proxy/gi, '/api/tvbox/android-proxy');
+    buf = Buffer.from(rewritten, 'utf8');
+    respHeaders['Content-Length'] = String(buf.length);
+  } else if (cl) {
+    respHeaders['Content-Length'] = cl;
+  }
   res.writeHead(up.status, respHeaders);
-  const buf = Buffer.from(await up.arrayBuffer());
   res.end(buf);
 }
 

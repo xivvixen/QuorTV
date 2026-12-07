@@ -236,7 +236,20 @@ public class JarBridgeManager {
             Class<?> initClz = loader.loadClass("com.github.catvod.spider.Init");
             Method initM = initClz.getMethod("init", Context.class);
             initM.invoke(null, appContext);
-            Log.i(TAG, "Init.init succeeded for " + cleanKey);
+            // 检查加密壳（如 ftyguard）是否成功解密出内部 DexClassLoader；
+            // 若 loader() 返回 null，后续调 DexNative.getSpider 会触发 CheckJNI SIGABRT 杀死整个桥接进程
+            try {
+                Method loaderM = initClz.getMethod("loader");
+                Object innerLoader = loaderM.invoke(null);
+                if (innerLoader == null) {
+                    holder.initError = "GUARD_LOADER_NULL: native guard did not produce DexClassLoader";
+                    Log.w(TAG, "Init.loader() is null for " + cleanKey + "; blocking native invoke to prevent SIGABRT");
+                } else {
+                    Log.i(TAG, "Init.init succeeded for " + cleanKey);
+                }
+            } catch (NoSuchMethodException ignored) {
+                Log.i(TAG, "Init.init succeeded for " + cleanKey);
+            }
         } catch (ClassNotFoundException ignored) {
         } catch (Throwable t) {
             Throwable root = (t instanceof InvocationTargetException && t.getCause() != null) ? t.getCause() : t;
@@ -256,6 +269,9 @@ public class JarBridgeManager {
 
     private Object getSpiderInstance(String jarKey, String jarUrl, String siteKey, String api, String ext) throws Throwable {
         JarHolder holder = ensureJar(jarKey, jarUrl);
+        if (holder.initError != null && holder.initError.startsWith("GUARD_LOADER_NULL")) {
+            throw new IllegalStateException(holder.initError);
+        }
         String extKey = sha1Hex(String.valueOf(ext == null ? "" : ext).getBytes(StandardCharsets.UTF_8));
         String cacheKey = holder.key + "::" + siteKey + "::" + api + "::" + extKey;
         Object existing = spiderCache.get(cacheKey);

@@ -1,7 +1,7 @@
 #include <jni.h>
 
 JNIEXPORT jstring JNICALL
-Java_com_lunatv_tvboxbridge_MainActivity_nativeAbi(JNIEnv *env, jclass clazz) {
+Java_com_quortv_bridge_MainActivity_nativeAbi(JNIEnv *env, jclass clazz) {
 #if defined(__aarch64__)
     return (*env)->NewStringUTF(env, "arm64-v8a");
 #elif defined(__arm__)
