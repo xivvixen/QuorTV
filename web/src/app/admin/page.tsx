@@ -705,7 +705,7 @@ const UserConfig = ({ config, role, refreshConfig }: UserConfigProps) => {
     let active = true;
     setLoadingTvboxSources(true);
     Promise.all([
-      fetch('/api/tvbox/repos', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+      fetch('/api/tvbox/repos?all=1', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
       fetch('/api/tvbox/sites?enabled=1', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
     ])
       .then(([rj, sj]) => {

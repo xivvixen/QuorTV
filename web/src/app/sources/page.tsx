@@ -485,7 +485,7 @@ export default function SourcesPage() {
               多仓片库
             </h1>
           </div>
-          <div className='flex items-center gap-2'>
+          <div className='flex flex-wrap items-center gap-2'>
             {activeSiteKey && (
               <form onSubmit={handleSiteSearch} className='flex items-center gap-1.5'>
                 <input
@@ -497,7 +497,7 @@ export default function SourcesPage() {
                 />
                 <button
                   type='submit'
-                  className='p-1.5 rounded-full bg-green-600 hover:bg-green-700 text-white'
+                  className='shrink-0 p-1.5 rounded-full bg-green-600 hover:bg-green-700 text-white'
                   title='搜索当前线路'
                 >
                   <Search className='w-3.5 h-3.5' />
@@ -519,7 +519,7 @@ export default function SourcesPage() {
                   }
                 }
               }}
-              className='inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-full bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-200'
+              className='inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-full bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-200'
               title='绕过缓存强制刷新'
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loadingRepos || loadingVod ? 'animate-spin' : ''}`} />
@@ -528,7 +528,7 @@ export default function SourcesPage() {
             <button
               type='button'
               onClick={openRank}
-              className='inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-full bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-200'
+              className='inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-full bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-200'
               title='线路排行（服务端统计）'
             >
               <Activity className='w-3.5 h-3.5' />
@@ -536,7 +536,7 @@ export default function SourcesPage() {
             </button>
             <Link
               href='/admin'
-              className='inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-full bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-200'
+              className='inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-full bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-200'
             >
               <Settings className='w-3.5 h-3.5' />
               管理仓库与源
@@ -768,7 +768,7 @@ export default function SourcesPage() {
         )}
 
         {errorMsg && (
-          <div className='p-3 rounded-xl bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-300 text-xs'>
+          <div className='p-3 rounded-xl bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-300 text-xs break-words break-all'>
             {errorMsg}
           </div>
         )}

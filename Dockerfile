@@ -31,7 +31,7 @@ FROM node:24-bookworm-slim AS runner
 # JVM/Python 是 TVBox 源引擎跑 jar / py 爬虫所需的运行时；只用 http 源可以不装
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
-      ca-certificates curl openjdk-17-jre-headless python3 \
+      ca-certificates curl ffmpeg openjdk-17-jre-headless python3 \
  && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

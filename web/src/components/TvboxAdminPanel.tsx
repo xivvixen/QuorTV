@@ -146,7 +146,7 @@ export default function TvboxAdminPanel() {
   const loadAll = useCallback(async () => {
     try {
       const [rRes, pRes, lRes, hRes, dRes] = await Promise.all([
-        fetch('/api/tvbox/repos', { cache: 'no-store' }),
+        fetch('/api/tvbox/repos?all=1', { cache: 'no-store' }),
         fetch('/api/tvbox/pan/providers', { cache: 'no-store' }),
         fetch('/api/tvbox/lives?all=1', { cache: 'no-store' }),
         fetch('/api/tvbox/health', { cache: 'no-store' }),

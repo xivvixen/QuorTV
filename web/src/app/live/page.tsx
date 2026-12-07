@@ -868,6 +868,13 @@ function LivePageClient() {
       (video as any).flv = null;
     }
 
+    // 避免遗留的 <source> 或原生 src 干扰 MediaSource 挂载
+    try {
+      Array.from(video.getElementsByTagName('source')).forEach((s) => s.remove());
+    } catch (_) {
+      // ignore
+    }
+
     import('mpegts.js')
       .then((mod) => {
         const mpegts = (mod as any).default || mod;
@@ -883,18 +890,52 @@ function LivePageClient() {
             url,
           },
           {
-            enableWorker: true,
-            enableStashBuffer: false,
-            stashInitialSize: 128,
+            enableWorker: false,
+            enableStashBuffer: true,
+            stashInitialSize: 256,
+            autoCleanupSourceBuffer: true,
+            autoCleanupMaxBackwardDuration: 20,
+            autoCleanupMinBackwardDuration: 10,
             liveBufferLatencyChasing: true,
+            liveBufferLatencyMaxLatency: 4,
+            liveBufferLatencyMinRemain: 1,
           }
         );
+
+        const clearLoading = () => {
+          setError(null);
+          setIsVideoLoading(false);
+        };
+        video.addEventListener('loadeddata', clearLoading, { once: true });
+        video.addEventListener('canplay', clearLoading, { once: true });
+        video.addEventListener('playing', clearLoading, { once: true });
+
+        if (mpegts.Events?.ERROR) {
+          player.on(mpegts.Events.ERROR, (errType: any, errDetail: any, info: any) => {
+            console.error('MPEG-TS Error:', errType, errDetail, info);
+          });
+        }
+
         player.attachMediaElement(video);
         player.load();
-        const playRes = player.play?.();
-        if (playRes && typeof playRes.catch === 'function') {
-          playRes.catch(() => undefined);
-        }
+        const tryPlay = () => {
+          const playRes = player.play?.();
+          if (playRes && typeof playRes.catch === 'function') {
+            playRes.catch((e: any) => {
+              // 移动端浏览器禁止带声音自动播放时自动回退到静音起播，避免一直转圈
+              if (e && (e.name === 'NotAllowedError' || String(e.message || '').includes('interact'))) {
+                try {
+                  video.muted = true;
+                  const p2 = video.play?.();
+                  if (p2 && typeof p2.catch === 'function') p2.catch(() => undefined);
+                } catch (_) {
+                  // ignore
+                }
+              }
+            });
+          }
+        };
+        tryPlay();
         (video as any).flv = player;
       })
       .catch((err) => {
@@ -970,7 +1011,7 @@ function LivePageClient() {
       const customType = { m3u8: m3u8Loader, mpegts: mpegtsLoader };
       const targetUrl =
         type === 'mpegts'
-          ? `/api/proxy/stream?url=${encodeURIComponent(videoUrl)}&moontv-source=${currentSourceRef.current?.key || ''}`
+          ? `/api/proxy/stream?url=${encodeURIComponent(videoUrl)}&moontv-source=${currentSourceRef.current?.key || ''}&remux=1`
           : `/api/proxy/m3u8?url=${encodeURIComponent(videoUrl)}&moontv-source=${currentSourceRef.current?.key || ''}`;
       try {
         // 创建新的播放器实例
@@ -1047,7 +1088,7 @@ function LivePageClient() {
           console.error('播放器错误:', err);
         });
 
-        if (artPlayerRef.current?.video) {
+        if (artPlayerRef.current?.video && type !== 'mpegts') {
           ensureVideoSource(
             artPlayerRef.current.video as HTMLVideoElement,
             targetUrl

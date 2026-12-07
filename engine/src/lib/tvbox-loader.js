@@ -19,6 +19,35 @@ const crypto = require('node:crypto');
 const { safeKey } = require('./site');
 
 const DEFAULT_UA = 'okhttp/3.15';
+const BROWSER_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
+
+// 常见的 GitHub 代理前缀（经常失效或返回 404/HTML，失败时自动回退到直连 raw.githubusercontent.com）
+const GHPROXY_PREFIX_RE = /^https?:\/\/(?:[a-z0-9-]+\.)?(?:ghproxy\.[a-z]+|gh-proxy\.[a-z]+|github\.moeyy\.xyz|gh\.jasonzeng\.dev|ghp\.ci|ghfast\.top|gh\.ddlc\.top|ghproxy\.net)\/(?:https?:\/\/)?((?:raw\.githubusercontent\.com|github\.com)\/.+)$/i;
+
+function buildCandidateUrls(urlStr) {
+  const out = [];
+  const add = (u) => {
+    if (u && !out.includes(u)) out.push(u);
+  };
+  const raw = String(urlStr || '').trim();
+  add(raw);
+  const m = raw.match(GHPROXY_PREFIX_RE);
+  if (m && m[1]) {
+    let target = m[1];
+    // github.com/user/repo/blob/branch/... -> raw.githubusercontent.com/user/repo/branch/...
+    const blobM = target.match(/^github\.com\/([^/]+)\/([^/]+)\/(?:blob|raw)\/(.+)$/i);
+    if (blobM) {
+      target = `raw.githubusercontent.com/${blobM[1]}/${blobM[2]}/${blobM[3]}`;
+    }
+    add('https://' + target);
+  }
+  return out;
+}
+
+function isLikelyHtmlBuffer(buf) {
+  const head = buf.toString('utf8', 0, Math.min(buf.length, 512)).replace(/^\uFEFF/, '').trimStart();
+  return /^<(?:!doctype|html|head|body|!--)/i.test(head);
+}
 
 function fetchRawBuffer(urlStr, opts) {
   opts = opts || {};
@@ -100,10 +129,22 @@ function stripJsonCommentsAndTrailingCommas(input) {
         i += 1;
         continue;
       }
-      out += ch;
-      if (esc) { esc = false; }
-      else if (ch === '\\') { esc = true; }
-      else if (ch === '"') { inStr = false; }
+      if (esc) {
+        // 修复 TVBox 配置中常见的非法反斜杠转义（如正则 \. \d \s），避免严格 JSON.parse 报 Bad escaped character
+        if (!'"\\/bfnrtu'.includes(ch)) {
+          out += '\\';
+        }
+        out += ch;
+        esc = false;
+      } else if (ch === '\\') {
+        out += ch;
+        esc = true;
+      } else if (ch === '"') {
+        out += ch;
+        inStr = false;
+      } else {
+        out += ch;
+      }
       i += 1;
       continue;
     }
@@ -114,6 +155,10 @@ function stripJsonCommentsAndTrailingCommas(input) {
       continue;
     }
     if (ch === '/' && input[i + 1] === '/') {
+      while (i < n && input[i] !== '\n') i += 1;
+      continue;
+    }
+    if (ch === '#') {
       while (i < n && input[i] !== '\n') i += 1;
       continue;
     }
@@ -205,7 +250,19 @@ function tryDecryptTvboxAes(text) {
           const decipher = crypto.createDecipheriv('aes-128-cbc', keyBuf, ivBuf);
           let dec = decipher.update(cipherHex, 'hex', 'utf8');
           dec += decipher.final('utf8');
-          if (dec.trim().startsWith('{') || dec.trim().startsWith('[')) return dec;
+          const decClean = dec.replace(/^\uFEFF/, '').trim();
+          // 许多加密配置解密后开头带有 // 注释（如南风线路），不能只判断 startsWith('{')
+          if (
+            decClean.startsWith('{') ||
+            decClean.startsWith('[') ||
+            (decClean.indexOf('{') >= 0 &&
+              (decClean.indexOf('sites') >= 0 ||
+                decClean.indexOf('urls') >= 0 ||
+                decClean.indexOf('storeHouse') >= 0 ||
+                decClean.indexOf('spider') >= 0))
+          ) {
+            return decClean;
+          }
         }
       }
     }
@@ -228,6 +285,15 @@ function extractBase64Stego(buf) {
   return null;
 }
 
+function repairLenientTvboxJson(input) {
+  let s = String(input || '');
+  // 1) 修复缺少左引号的对象键，如 {副标题": "..." 或 ,副标题": "..."
+  s = s.replace(/([\{,]\s*)([^\s"\{\}\[\],:]+)"(\s*:)/g, '$1"$2"$3');
+  // 2) 修复数组/值中缺少左引号的字符串项，如 "战争片",日韩剧","欧美剧"
+  s = s.replace(/([\[,:]\s*)([^\s"\{\}\[\],:\d\-][^"\r\n,\}\]]*)"(\s*[,\]\}])/g, '$1"$2"$3');
+  return s;
+}
+
 function decodeTvboxConfig(bufOrText, sourceLabel) {
   const buf = Buffer.isBuffer(bufOrText) ? bufOrText : Buffer.from(String(bufOrText || ''), 'utf8');
 
@@ -237,6 +303,12 @@ function decodeTvboxConfig(bufOrText, sourceLabel) {
   if (stego) {
     text = stego;
   } else {
+    if (isLikelyHtmlBuffer(buf)) {
+      throw Object.assign(
+        new Error('仓库返回了网页而非 TVBox 配置（可能已失效或需登录）: ' + (sourceLabel || 'config')),
+        { code: 'HTML_RESPONSE' }
+      );
+    }
     text = buf.toString('utf8');
   }
 
@@ -266,10 +338,18 @@ function decodeTvboxConfig(bufOrText, sourceLabel) {
     try {
       return JSON.parse(cleaned);
     } catch (e2) {
-      throw Object.assign(
-        new Error('无法解析 TVBox 配置 (' + (sourceLabel || 'config') + '): ' + e.message),
-        { code: 'INVALID_TVBOX_CONFIG' }
-      );
+      try {
+        return JSON.parse(repairLenientTvboxJson(balanced));
+      } catch (e3) {
+        try {
+          return JSON.parse(repairLenientTvboxJson(cleaned));
+        } catch (e4) {
+          throw Object.assign(
+            new Error('无法解析 TVBox 配置 (' + (sourceLabel || 'config') + '): ' + e.message),
+            { code: 'INVALID_TVBOX_CONFIG' }
+          );
+        }
+      }
     }
   }
 }
@@ -508,9 +588,18 @@ function detectLivePlaylistText(bufOrText) {
   return false;
 }
 
-async function fetchAndParseTvbox(urlStr, opts) {
-  opts = opts || {};
-  const res = await fetchRawBuffer(urlStr, opts);
+async function fetchAndParseSingleUrl(urlStr, opts) {
+  let res;
+  try {
+    res = await fetchRawBuffer(urlStr, opts);
+  } catch (err) {
+    // 部分主机（如 cnb.cool / Cloudflare）拦截 okhttp/3.15，403 时用浏览器 UA 重试一次
+    if (err && err.status === 403 && !opts.ua) {
+      res = await fetchRawBuffer(urlStr, Object.assign({}, opts, { ua: BROWSER_UA }));
+    } else {
+      throw err;
+    }
+  }
   const rawText = res.buffer.toString('utf8');
   if (detectLivePlaylistText(rawText)) {
     const finalUrl = res.url || urlStr;
@@ -533,6 +622,20 @@ async function fetchAndParseTvbox(urlStr, opts) {
     repoId: opts.repoId || ''
   });
   return Object.assign(parsed, { finalUrl: res.url || urlStr, rawJson: json });
+}
+
+async function fetchAndParseTvbox(urlStr, opts) {
+  opts = opts || {};
+  const candidates = buildCandidateUrls(urlStr);
+  let lastErr = null;
+  for (let i = 0; i < candidates.length; i++) {
+    try {
+      return await fetchAndParseSingleUrl(candidates[i], opts);
+    } catch (e) {
+      lastErr = e;
+    }
+  }
+  throw lastErr;
 }
 
 module.exports = {

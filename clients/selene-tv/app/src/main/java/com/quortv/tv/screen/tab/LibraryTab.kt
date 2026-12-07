@@ -588,12 +588,13 @@ fun LibraryTab(
 
     val subRepoOptions = remember(repos, rootRepoId) {
         val root = repos.firstOrNull { it.id == rootRepoId }
-        if (root == null || !root.isMulti || root.children.isEmpty()) {
+        val enabledChildren = root?.children?.filter { it.enabled && it.kind != "live" } ?: emptyList()
+        if (root == null || !root.isMulti || enabledChildren.isEmpty()) {
             emptyList()
         } else {
             buildList {
                 add(FilterOption(ALL_KEY, "全部子仓"))
-                root.children.forEach { add(FilterOption(it.id, it.name)) }
+                enabledChildren.forEach { add(FilterOption(it.id, it.name)) }
             }
         }
     }

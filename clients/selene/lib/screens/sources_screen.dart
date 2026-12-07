@@ -732,7 +732,9 @@ class _SourcesScreenState extends State<SourcesScreen> {
     final isDark = Provider.of<ThemeService>(context).isDarkMode;
     final filteredSites = _filteredSites();
     final rootRepo = _currentRootRepo;
-    final children = rootRepo?.children ?? const <TvboxRepo>[];
+    final children = (rootRepo?.children ?? const <TvboxRepo>[])
+        .where((c) => c.enabled && c.kind != 'live')
+        .toList();
 
     return Column(
       children: [

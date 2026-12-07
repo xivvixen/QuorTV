@@ -14,7 +14,9 @@ function repoIdFromUrl(url, prefix) {
 }
 
 async function listRepos(req, res, ctx) {
-  const all = ctx.db.listRepos();
+  const includeAll = String((ctx.query && ctx.query.all) || '') === '1';
+  const raw = ctx.db.listRepos();
+  const all = includeAll ? raw : raw.filter(function (r) { return !!r.enabled; });
   const childrenByParent = new Map();
   all.forEach(function (r) {
     if (r.parent_id) {
@@ -209,6 +211,23 @@ async function _expandChildRepo(ctx, id) {
     return { repo: ctx.db.getRepo(child.id), children: nested, sites_count: 0 };
   }
 
+  if (parsed.kind === 'live') {
+    ctx.db.upsertRepo({
+      id: child.id,
+      name: child.name,
+      kind: 'live',
+      source_url: parsed.finalUrl || effectiveSourceUrl,
+      parent_id: child.parent_id,
+      spider: '',
+      meta: { loaded: true, live_count: (parsed.lives || []).length },
+      enabled: child.enabled,
+      sort_order: child.sort_order
+    });
+    ctx.db.replaceRepoSites(child.id, []);
+    ctx.db.replaceRepoLives(child.id, parsed.lives || []);
+    return { repo: ctx.db.getRepo(child.id), sites_count: 0, lives_count: (parsed.lives || []).length };
+  }
+
   ctx.db.upsertRepo({
     id: child.id,
     name: child.name,
@@ -216,7 +235,7 @@ async function _expandChildRepo(ctx, id) {
     source_url: effectiveSourceUrl,
     parent_id: child.parent_id,
     spider: parsed.spider || '',
-    meta: { loaded: true, parse_count: parsed.parses.length },
+    meta: { loaded: true, parse_count: parsed.parses.length, resolved_url: parsed.finalUrl || '' },
     enabled: child.enabled,
     sort_order: child.sort_order
   });
