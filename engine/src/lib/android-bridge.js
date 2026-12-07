@@ -108,6 +108,8 @@ function extractPlayCandidate(rawVal) {
 
 function rewriteLocalProxyUrl(rawUrl, proxyPrefix) {
   let s = extractPlayCandidate(rawUrl);
+  // 去掉 TVBox 播放器内核提示前缀（如 tvbox-xg:https://...）
+  s = s.replace(/^tvbox-(?:xg|ijk|exo|ali):/i, '');
   const prefix = proxyPrefix || '/api/tvbox';
 
   // 处理多清晰度字符串格式：

@@ -1,6 +1,6 @@
 {
   "name": "moontv",
-  "version": "1.2.6",
+  "version": "1.2.7",
   "private": true,
   "scripts": {
     "dev": "pnpm gen:manifest && next dev -H 0.0.0.0",
@@ -33,6 +33,7 @@
     "he": "^1.2.0",
     "hls.js": "^1.6.10",
     "lucide-react": "^0.438.0",
+    "mpegts.js": "^1.8.2",
     "next": "^14.2.35",
     "next-pwa": "^5.6.0",
     "next-themes": "^0.4.6",

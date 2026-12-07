@@ -855,6 +855,55 @@ function LivePageClient() {
     });
   }
 
+  function mpegtsLoader(video: HTMLVideoElement, url: string) {
+    // 清理之前的 MPEG-TS/FLV 实例
+    if ((video as any).flv) {
+      try {
+        (video as any).flv.unload?.();
+        (video as any).flv.detachMediaElement?.();
+        (video as any).flv.destroy?.();
+      } catch (_) {
+        // ignore
+      }
+      (video as any).flv = null;
+    }
+
+    import('mpegts.js')
+      .then((mod) => {
+        const mpegts = (mod as any).default || mod;
+        if (!mpegts || !mpegts.isSupported?.()) {
+          setError('当前浏览器不支持 MPEG-TS 组播流播放');
+          setIsVideoLoading(false);
+          return;
+        }
+        const player = mpegts.createPlayer(
+          {
+            type: 'mpegts',
+            isLive: true,
+            url,
+          },
+          {
+            enableWorker: true,
+            enableStashBuffer: false,
+            stashInitialSize: 128,
+            liveBufferLatencyChasing: true,
+          }
+        );
+        player.attachMediaElement(video);
+        player.load();
+        const playRes = player.play?.();
+        if (playRes && typeof playRes.catch === 'function') {
+          playRes.catch(() => undefined);
+        }
+        (video as any).flv = player;
+      })
+      .catch((err) => {
+        console.error('加载 mpegts.js 失败:', err);
+        setError('MPEG-TS 播放器加载失败');
+        setIsVideoLoading(false);
+      });
+  }
+
   // 播放器初始化
   useEffect(() => {
     const preload = async () => {
@@ -908,8 +957,8 @@ function LivePageClient() {
         type = precheckResult.type;
       }
 
-      // 如果不是 m3u8 类型，设置不支持的类型并返回
-      if (type !== 'm3u8') {
+      // 仅支持 m3u8 与 mpegts（如 rtp2httpd / udpxy 组播转 HTTP 流）
+      if (type !== 'm3u8' && type !== 'mpegts') {
         setUnsupportedType(type);
         setIsVideoLoading(false);
         return;
@@ -918,8 +967,11 @@ function LivePageClient() {
       // 重置不支持的类型
       setUnsupportedType(null);
 
-      const customType = { m3u8: m3u8Loader };
-      const targetUrl = `/api/proxy/m3u8?url=${encodeURIComponent(videoUrl)}&moontv-source=${currentSourceRef.current?.key || ''}`;
+      const customType = { m3u8: m3u8Loader, mpegts: mpegtsLoader };
+      const targetUrl =
+        type === 'mpegts'
+          ? `/api/proxy/stream?url=${encodeURIComponent(videoUrl)}&moontv-source=${currentSourceRef.current?.key || ''}`
+          : `/api/proxy/m3u8?url=${encodeURIComponent(videoUrl)}&moontv-source=${currentSourceRef.current?.key || ''}`;
       try {
         // 创建新的播放器实例
         Artplayer.USE_RAF = false;

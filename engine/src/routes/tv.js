@@ -13,6 +13,8 @@ const { probeLiveSource } = require('../lib/live-prober');
 const proxyRoutes = require('./proxy');
 const responseCache = require('../lib/response-cache');
 const lineStats = require('../lib/line-stats');
+const m3u8Lib = require('../lib/m3u8');
+const sniffer = require('../lib/sniffer');
 const usageStats = require('../lib/usage-stats');
 const { resolveDataDir } = require('../lib/db');
 
@@ -357,6 +359,23 @@ async function resolvePlayInternal(ctx, site, id, flag, ep, proxyPrefix, prefetc
       if (e && e.code === 'PLAY_RESOLVE_FAILED') throw e;
       throw Object.assign(new Error('解析接口请求失败: ' + (e && e.message ? e.message : 'timeout')), { code: 'PLAY_RESOLVE_FAILED' });
     }
+  }
+  // 网页播放页嗅探（如 异世界动漫 / 央视少儿 / 旺旺 / 海纳 / 巴士动漫等）：
+  // 当爬虫返回 HTML 播放页或 parse=1 时，尝试 Stage1 HTTP/CCTV 直解 + Stage2 无头 Chromium 嗅探真实流地址
+  if (sniffer.shouldSniffPlayUrl(url, r.parse)) {
+    try {
+      const sniffed = await sniffer.sniff(url, headers);
+      if (sniffed && sniffed.url && /^https?:\/\//i.test(sniffed.url)) {
+        url = sniffed.url;
+        if (sniffed.headers && typeof sniffed.headers === 'object') {
+          Object.assign(headers, sniffed.headers);
+        }
+        if (/\.m3u8?(\?|#|$)/i.test(url)) parsedType = 'm3u8';
+        else if (/\.mp4(\?|#|$)/i.test(url)) parsedType = 'mp4';
+        else if (/\.flv(\?|#|$)/i.test(url)) parsedType = 'flv';
+        r = Object.assign({}, r, { parse: 0 });
+      }
+    } catch (_) {}
   }
   const referer = headers.Referer || headers.referer || '';
   let proxyUrl = '';
@@ -715,14 +734,113 @@ async function probeLives(req, res, ctx) {
   };
 }
 
+function decodeTvboxProxyHeaders(raw) {
+  const out = {};
+  if (!raw) return out;
+  let text = String(raw).trim();
+  if (!text) return out;
+  // TVBox 常用 base64 编码 headers（如 "VXNlci1BZ2VudDpMYXZmJTJGNTcuODMuMTAw" -> "User-Agent:Lavf%2F57.83.100"）
+  if (!text.includes(':') && !text.startsWith('{')) {
+    try {
+      const decoded = Buffer.from(text.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8');
+      if (decoded.includes(':') || decoded.startsWith('{')) text = decoded;
+    } catch (_) {}
+  }
+  if (text.startsWith('{')) {
+    try {
+      const obj = JSON.parse(text);
+      if (obj && typeof obj === 'object') {
+        for (const [k, v] of Object.entries(obj)) {
+          if (k && v != null) out[k] = String(v);
+        }
+        return out;
+      }
+    } catch (_) {}
+  }
+  for (const line of text.split(/\r?\n|&/)) {
+    const idx = line.indexOf(':');
+    if (idx <= 0) continue;
+    const k = line.slice(0, idx).trim();
+    let v = line.slice(idx + 1).trim();
+    try {
+      if (/%[0-9a-f]{2}/i.test(v)) v = decodeURIComponent(v);
+    } catch (_) {}
+    if (k && v) out[k] = v;
+  }
+  return out;
+}
+
+async function handleBuiltinAndroidProxy(doType, ctx, req, res) {
+  const targetUrl = String((ctx.query && ctx.query.url) || '').trim();
+  if (!/^https?:\/\//i.test(targetUrl)) return false;
+
+  const extraHeaders = decodeTvboxProxyHeaders(ctx.query.headers || ctx.query.header || '');
+  if (ctx.query.referer && !extraHeaders.Referer && !extraHeaders.referer) {
+    extraHeaders.Referer = String(ctx.query.referer);
+  }
+  if (req.headers.range) extraHeaders.Range = req.headers.range;
+  if (!extraHeaders['User-Agent'] && !extraHeaders['user-agent']) {
+    extraHeaders['User-Agent'] = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15';
+  }
+
+  const up = await fetch(targetUrl, {
+    headers: extraHeaders,
+    redirect: 'follow',
+    signal: AbortSignal.timeout(15000)
+  });
+  const respHeaders = Object.assign({}, CORS);
+  const ct = up.headers.get('content-type') || '';
+  const cr = up.headers.get('content-range');
+  if (cr) respHeaders['Content-Range'] = cr;
+
+  let buf = Buffer.from(await up.arrayBuffer());
+  if (doType === 'm3u8' && up.ok) {
+    const head = buf.slice(0, 128).toString('utf8');
+    if (head.includes('#EXTM3U') || /mpegurl/i.test(ct)) {
+      const ref = extraHeaders.Referer || extraHeaders.referer || '';
+      const rewritten = m3u8Lib.rewritePlaylist(buf.toString('utf8'), up.url || targetUrl, ref, '/api/tvbox/proxy');
+      buf = Buffer.from(rewritten, 'utf8');
+      respHeaders['Content-Type'] = 'application/vnd.apple.mpegurl; charset=utf-8';
+      respHeaders['Content-Length'] = String(buf.length);
+      res.writeHead(200, respHeaders);
+      res.end(buf);
+      return true;
+    }
+  }
+  if (ct) respHeaders['Content-Type'] = ct;
+  respHeaders['Content-Length'] = String(buf.length);
+  res.writeHead(up.status, respHeaders);
+  res.end(buf);
+  return true;
+}
+
 async function androidProxy(req, res, ctx) {
   const bridge = ctx.spider && ctx.spider.androidBridge;
   const base = (bridge && bridge.proxyBaseUrl) || 'http://127.0.0.1:9978';
   const qs = ctx.url.search || '';
+  const doType = String((ctx.query && ctx.query.do) || '').toLowerCase();
   const target = base + '/proxy' + qs;
   const fwdHeaders = {};
   if (req.headers.range) fwdHeaders.Range = req.headers.range;
-  const up = await fetch(target, { headers: fwdHeaders, signal: AbortSignal.timeout(20000) });
+
+  let up = null;
+  try {
+    up = await fetch(target, { headers: fwdHeaders, signal: AbortSignal.timeout(20000) });
+  } catch (_) {
+    up = null;
+  }
+
+  // 若 ReDroid 桥接未实现 TVBox 客户端内置代理（do=m3u8 / do=dnsPic 返回 404），在引擎侧直接完成拉取与清单改写
+  if ((!up || up.status === 404) && (doType === 'm3u8' || doType === 'dnspic')) {
+    const handled = await handleBuiltinAndroidProxy(doType, ctx, req, res);
+    if (handled) return;
+  }
+  if (!up) {
+    res.writeHead(502, Object.assign({ 'Content-Type': 'application/json' }, CORS));
+    res.end(JSON.stringify({ ok: false, error: 'android-proxy upstream unreachable' }));
+    return;
+  }
+
   const respHeaders = Object.assign({}, CORS);
   const ct = up.headers.get('content-type') || '';
   const cr = up.headers.get('content-range');

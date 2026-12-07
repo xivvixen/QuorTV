@@ -11,6 +11,19 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: "1.2.7",
+    date: "2026-12-07",
+    added: [
+      "Web 直播页新增 MPEG-TS（rtp2httpd / udpxy / msd_lite 组播转 HTTP 流）原生播放支持：引入 mpegts.js、扩展 /api/live/precheck 识别 video/mp2t，并新增零缓冲流式代理 /api/proxy/stream（换台/离开自动断开上游，避免组播滞留）",
+      "引擎新增轻量网页视频嗅探器 engine/src/lib/sniffer.js：Stage 1 支持 CCTV 官方直解与 MacCMS/HTML 直链提取，Stage 2 可选复用无头 Chromium（playwright-core）拦截真实 .m3u8/.mp4 流",
+      "引擎 /android-proxy 与 tvbox-android-bridge 补齐 TVBox 客户端内置 do=m3u8 与 do=dnsPic 代理兜底，并清理 tvbox-xg: 等内核前缀",
+    ],
+    changed: [
+      "结合路由器影视 CDN 直连分流 + 引擎代理/嗅探修复后，全量真流复测结果：Web 常规 CMS 源由 8/23 恢复至 18/23（总计 38/47），TVBox 可用站点由 35/360 提升至 158/360（CMS 75、XML 5、PY 2、JAR 76）",
+    ],
+    fixed: [],
+  },
+  {
     version: "1.2.6",
     date: "2026-12-07",
     added: [],

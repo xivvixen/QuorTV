@@ -483,7 +483,53 @@ public class JarBridgeManager {
             Object[] res = invokeProxyHolder(h, params);
             if (res != null) return res;
         }
+        // 内置兜底：TVBox 客户端原生支持的 do=m3u8 / do=dnsPic 代理
+        Object[] builtin = handleBuiltinProxy(params);
+        if (builtin != null) return builtin;
         return new Object[]{404, "text/plain", new ByteArrayInputStream("Proxy handler not found".getBytes(StandardCharsets.UTF_8))};
+    }
+
+    private Object[] handleBuiltinProxy(Map<String, String> params) {
+        if (params == null) return null;
+        String doType = params.get("do");
+        if (doType == null) return null;
+        String lower = doType.trim().toLowerCase();
+        if (!"m3u8".equals(lower) && !"dnspic".equals(lower)) return null;
+        String targetUrl = params.get("url");
+        if (targetUrl == null || (!targetUrl.startsWith("http://") && !targetUrl.startsWith("https://"))) {
+            return null;
+        }
+        try {
+            Request.Builder rb = new Request.Builder().url(targetUrl);
+            String referer = params.get("referer");
+            if (referer != null && !referer.isEmpty()) rb.header("Referer", referer);
+            String hdrRaw = params.get("headers");
+            if (hdrRaw != null && !hdrRaw.isEmpty()) {
+                String decoded = hdrRaw;
+                if (!decoded.contains(":") && !decoded.startsWith("{")) {
+                    try {
+                        decoded = new String(android.util.Base64.decode(hdrRaw, android.util.Base64.DEFAULT), StandardCharsets.UTF_8);
+                    } catch (Throwable ignored) {}
+                }
+                for (String line : decoded.split("\\r?\\n|&")) {
+                    int idx = line.indexOf(':');
+                    if (idx > 0) {
+                        String k = line.substring(0, idx).trim();
+                        String v = line.substring(idx + 1).trim();
+                        try { v = java.net.URLDecoder.decode(v, "UTF-8"); } catch (Throwable ignored) {}
+                        if (!k.isEmpty() && !v.isEmpty()) rb.header(k, v);
+                    }
+                }
+            }
+            try (Response resp = httpClient.newCall(rb.build()).execute()) {
+                byte[] body = resp.body() != null ? resp.body().bytes() : new byte[0];
+                String ct = resp.header("Content-Type", "m3u8".equals(lower) ? "application/vnd.apple.mpegurl" : "application/octet-stream");
+                return new Object[]{resp.code(), ct, new ByteArrayInputStream(body)};
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "builtin proxy (" + lower + ") failed: " + t);
+            return null;
+        }
     }
 
     private Object[] invokeProxyHolder(JarHolder h, Map<String, String> params) {
