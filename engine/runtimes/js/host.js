@@ -16,7 +16,7 @@ const httpc = require('./http.js');
 
 const WORKER_FILE = path.join(__dirname, 'worker.js');
 const ACTION_TIMEOUT = Number(process.env.WEBTV_JS_TIMEOUT || 15000);
-const MAX_WORKERS = Number(process.env.WEBTV_JS_MAX_WORKERS || 8);
+const MAX_WORKERS = Number(process.env.WEBTV_JS_MAX_WORKERS || 24);
 const CACHE_DIR = process.env.WEBTV_JS_CACHE || path.join(os.tmpdir(), 'quortv-js-cache');
 
 function log() {
@@ -33,6 +33,8 @@ function safeName(s) {
   return String(s || 'site').replace(/[^\w.-]+/g, '_').slice(0, 80);
 }
 
+const GHPROXY_JS_RE = /^https?:\/\/(?:[a-z0-9-]+\.)?(?:ghproxy\.[a-z]+|gh-proxy\.[a-z]+|github\.moeyy\.xyz|gh\.jasonzeng\.dev|ghp\.ci|ghfast\.top|gh\.ddlc\.top|ghproxy\.net)\/(?:https?:\/\/)?((?:raw\.githubusercontent\.com|github\.com)\/.+)$/i;
+
 function decodeScriptSource(raw) {
   const s = String(raw == null ? '' : raw);
   const trimmed = s.replace(/^\uFEFF/, '').trim();
@@ -40,6 +42,15 @@ function decodeScriptSource(raw) {
     try {
       const gunzipped = zlib.gunzipSync(Buffer.from(trimmed.replace(/\s+/g, ''), 'base64')).toString('utf8');
       if (gunzipped && gunzipped.trim()) return gunzipped;
+    } catch (e) {}
+  }
+  // 纯 Base64 编码的 drpy JS 脚本（如本地整合包里的 qmdm.js / jzyy.js 等）
+  if (trimmed.length > 24 && /^[A-Za-z0-9+/=\r\n]+$/.test(trimmed) && !/[{};]/.test(trimmed)) {
+    try {
+      const b64 = Buffer.from(trimmed.replace(/\s+/g, ''), 'base64').toString('utf8');
+      if (b64 && /(?:var\s+rule|muban\.|function\s+|export\s+default|http:\/\/|https:\/\/)/.test(b64)) {
+        return b64;
+      }
     } catch (e) {}
   }
   return s;
@@ -75,8 +86,27 @@ async function resolveScript(site, opts) {
       return { file: file, source: decodeScriptSource(fs.readFileSync(file, 'utf8')), from: 'cache' };
     }
   }
-  const res = await httpc.fetchText(ext, { timeout: 20000, ua: site.ua || '' });
-  if (!res || !res.text) throw Object.assign(new Error('SCRIPT_FETCH_EMPTY: ' + ext), { code: 'ENGINE_ERROR' });
+  let res = null;
+  let fetchErr = null;
+  const candidates = [ext];
+  const gm = ext.match(GHPROXY_JS_RE);
+  if (gm && gm[1]) candidates.push('https://' + gm[1]);
+  for (let i = 0; i < candidates.length; i++) {
+    try {
+      const r = await httpc.fetchText(candidates[i], { timeout: 15000, ua: site.ua || '' });
+      if (r && r.status >= 400) {
+        fetchErr = Object.assign(new Error('SCRIPT_FETCH_HTTP_' + r.status + ': ' + candidates[i]), { code: 'ENGINE_ERROR' });
+        continue;
+      }
+      if (r && r.text && !/^\s*<(?:!doctype|html)/i.test(r.text.slice(0, 200))) {
+        res = r;
+        break;
+      }
+    } catch (e) {
+      fetchErr = e;
+    }
+  }
+  if (!res || !res.text) throw fetchErr || Object.assign(new Error('SCRIPT_FETCH_EMPTY: ' + ext), { code: 'ENGINE_ERROR' });
   const decoded = decodeScriptSource(res.text);
   fs.writeFileSync(file, decoded, 'utf8');
   return { file: file, source: decoded, from: 'net' };
@@ -225,11 +255,14 @@ async function getSession(site, opts) {
   const cur = SESSIONS.get(ck);
   if (cur && !cur.dead) return cur;
   if (SESSIONS.size >= MAX_WORKERS) {
-    // 简单 LRU：踢掉最老的一个
-    const firstKey = SESSIONS.keys().next().value;
-    const old = SESSIONS.get(firstKey);
-    if (old) old.kill();
-    SESSIONS.delete(firstKey);
+    // 仅清理空闲 worker（pending.size === 0）或已死亡 worker，绝不踢掉正在执行中的请求
+    for (const [k, s] of SESSIONS) {
+      if (SESSIONS.size < MAX_WORKERS) break;
+      if (!s || s.dead || s.pending.size === 0) {
+        if (s && !s.dead) s.kill();
+        SESSIONS.delete(k);
+      }
+    }
   }
   const script = await resolveScript(site, opts);
   log('session create site=' + safeName(site.key) + ' style-source=' + script.from + ' file=' + script.file);

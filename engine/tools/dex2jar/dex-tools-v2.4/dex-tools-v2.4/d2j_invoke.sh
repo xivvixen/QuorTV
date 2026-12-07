@@ -45,4 +45,4 @@ else
     done
 fi
 
-java -Xms512m -Xmx2048m -classpath "${_classpath}" "$@"
+java -Xms128m -Xmx512m -classpath "${_classpath}" "$@"

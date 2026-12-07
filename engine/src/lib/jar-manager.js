@@ -12,7 +12,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
-const { fetchRawBuffer } = require('./tvbox-loader');
+const { fetchRawBuffer, buildCandidateUrls } = require('./tvbox-loader');
 
 const execFileP = promisify(execFile);
 const ENGINE_ROOT = path.resolve(__dirname, '..', '..');
@@ -33,6 +33,34 @@ class JarManager {
     this._resolvedCache = new Map();
     this._failedSpecs = new Map();
     this._inflight = new Map();
+    this._rawInflight = new Map();
+    // 串行化 dex2jar 转换（并发=1），防止并发起多个 JVM 撑爆容器内存
+    this._d2jChain = Promise.resolve();
+  }
+
+  async _downloadJarToFile(cleanSpec, srcFile) {
+    const candidates = buildCandidateUrls(cleanSpec);
+    let lastErr = null;
+    for (let i = 0; i < candidates.length; i++) {
+      const targetUrl = candidates[i];
+      try {
+        const res = await fetchRawBuffer(targetUrl, { timeout: 25000 });
+        if (!res.buffer || res.buffer.length < 64) {
+          throw Object.assign(new Error('下载 jar 响应过小: ' + targetUrl), { code: 'ENGINE_ERROR' });
+        }
+        const pkOff = res.buffer.indexOf(Buffer.from([0x50, 0x4b, 0x03, 0x04]));
+        if (pkOff < 0) {
+          throw Object.assign(new Error('下载文件不是有效的 zip/jar: ' + targetUrl), { code: 'ENGINE_ERROR' });
+        }
+        const tmpFile = srcFile + '.' + process.pid + '.' + Date.now() + '.tmp';
+        fs.writeFileSync(tmpFile, pkOff > 0 ? res.buffer.slice(pkOff) : res.buffer);
+        fs.renameSync(tmpFile, srcFile);
+        return;
+      } catch (e) {
+        lastErr = e;
+      }
+    }
+    throw lastErr || Object.assign(new Error('下载 jar 失败: ' + cleanSpec), { code: 'ENGINE_ERROR' });
   }
 
   _isZip(filePath) {
@@ -82,15 +110,15 @@ class JarManager {
     if (/^https?:\/\//i.test(cleanSpec)) {
       srcFile = path.join(this.jarsDir, key + '.raw.jar');
       if (!fs.existsSync(srcFile) || fs.statSync(srcFile).size === 0) {
-        const res = await fetchRawBuffer(cleanSpec, { timeout: 25000 });
-        if (!res.buffer || res.buffer.length < 64) {
-          throw Object.assign(new Error('下载 jar 响应过小: ' + cleanSpec), { code: 'ENGINE_ERROR' });
+        if (this._rawInflight.has(key)) {
+          await this._rawInflight.get(key);
+        } else {
+          const dl = this._downloadJarToFile(cleanSpec, srcFile).finally(() => {
+            this._rawInflight.delete(key);
+          });
+          this._rawInflight.set(key, dl);
+          await dl;
         }
-        const pkOff = res.buffer.indexOf(Buffer.from([0x50, 0x4b, 0x03, 0x04]));
-        if (pkOff < 0) {
-          throw Object.assign(new Error('下载文件不是有效的 zip/jar: ' + cleanSpec), { code: 'ENGINE_ERROR' });
-        }
-        fs.writeFileSync(srcFile, pkOff > 0 ? res.buffer.slice(pkOff) : res.buffer);
       }
     } else {
       srcFile = cleanSpec.startsWith('file://') ? decodeURIComponent(cleanSpec.slice(7)) : cleanSpec;
@@ -145,16 +173,7 @@ class JarManager {
     if (/^https?:\/\//i.test(cleanSpec)) {
       srcFile = path.join(this.jarsDir, key + '.raw.jar');
       if (!fs.existsSync(srcFile) || fs.statSync(srcFile).size === 0) {
-        const res = await fetchRawBuffer(cleanSpec, { timeout: 25000 });
-        if (!res.buffer || res.buffer.length < 64) {
-          throw Object.assign(new Error('下载 jar 响应过小: ' + cleanSpec), { code: 'ENGINE_ERROR' });
-        }
-        // 部分伪装图会把 ZIP 拼在 PNG/JPG 后，找到 PK\x03\x04 偏移裁剪出来
-        const pkOff = res.buffer.indexOf(Buffer.from([0x50, 0x4b, 0x03, 0x04]));
-        if (pkOff < 0) {
-          throw Object.assign(new Error('下载文件不是有效的 zip/jar: ' + cleanSpec), { code: 'ENGINE_ERROR' });
-        }
-        fs.writeFileSync(srcFile, pkOff > 0 ? res.buffer.slice(pkOff) : res.buffer);
+        await this._downloadJarToFile(cleanSpec, srcFile);
       }
     } else {
       srcFile = cleanSpec.startsWith('file://') ? decodeURIComponent(cleanSpec.slice(7)) : cleanSpec;
@@ -202,17 +221,26 @@ class JarManager {
       throw Object.assign(new Error('缺少 dex2jar 工具: ' + D2J_SH), { code: 'ENGINE_UNAVAILABLE' });
     }
 
-    const tmpApk = path.join(this.tmpDir, key + '.apk');
-    fs.copyFileSync(srcFile, tmpApk);
-    try {
-      await execFileP(D2J_SH, ['-f', tmpApk, '-o', jvmJar], {
-        cwd: this.tmpDir,
-        timeout: 120000,
-        maxBuffer: 16 * 1024 * 1024
-      });
-    } finally {
-      try { fs.rmSync(tmpApk, { force: true }); } catch (e) {}
-    }
+    const runDex2Jar = async () => {
+      if (fs.existsSync(jvmJar) && fs.statSync(jvmJar).size > 0) return;
+      const tmpApk = path.join(this.tmpDir, key + '.apk');
+      fs.copyFileSync(srcFile, tmpApk);
+      try {
+        await execFileP(D2J_SH, ['-f', tmpApk, '-o', jvmJar], {
+          cwd: this.tmpDir,
+          timeout: 120000,
+          maxBuffer: 16 * 1024 * 1024,
+          env: Object.assign({}, process.env, {
+            _JAVA_OPTIONS: process.env.D2J_JAVA_OPTS || '-Xmx512m'
+          })
+        });
+      } finally {
+        try { fs.rmSync(tmpApk, { force: true }); } catch (e) {}
+      }
+    };
+    const queued = this._d2jChain.then(runDex2Jar, runDex2Jar);
+    this._d2jChain = queued.catch(() => {});
+    await queued;
 
     if (!fs.existsSync(jvmJar) || fs.statSync(jvmJar).size === 0) {
       throw Object.assign(new Error('dex2jar 转换失败: ' + path.basename(srcFile)), { code: 'ENGINE_ERROR' });

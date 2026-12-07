@@ -159,6 +159,15 @@ function listRules(def) {
     return out;
   }
   var p = splitSemis(def);
+  // drpy double=true 的推荐规则为 6 段：outer;inner;title;img;desc;link
+  if (p.length >= 6 && !/href|url/i.test(p[4] || '') && /href|url/i.test(p[5] || '')) {
+    out.scope = p[0] + '&&' + p[1];
+    out.title = p[2] || '';
+    out.img = p[3] || '';
+    out.desc = p[4] || '';
+    out.link = p[5] || '';
+    return out;
+  }
   out.scope = p[0] || '';
   out.title = p[1] || '';
   out.img = p[2] || '';
@@ -271,10 +280,182 @@ function createRuntime(opts) {
     return wu.joinUrl(str(base || baseHost), String(rel));
   }
 
+  function createMubanMap() {
+    var defs = {
+      mxpro: {
+        title: '',
+        class_parse: '.navbar-items li:gt(1):lt(8);a&&Text;a&&href;/(\\d+).html',
+        play_parse: true,
+        lazy: '',
+        limit: 6,
+        '推荐': '.tab-list.active;a.module-poster-item.module-item;.module-poster-item-title&&Text;.lazyload&&data-original;.module-item-note&&Text;a&&href',
+        '一级': 'body a.module-poster-item.module-item;a&&title;.lazyload&&data-original;.module-item-note&&Text;a&&href',
+        '二级': {
+          title: 'h1&&Text;.module-info-tag&&Text',
+          img: '.lazyload&&data-original',
+          desc: '.module-info-item:eq(1)&&Text;.module-info-item:eq(2)&&Text;.module-info-item:eq(3)&&Text',
+          content: '.module-info-introduction&&Text',
+          tabs: '.module-tab-item',
+          lists: '.module-play-list:eq(#id) a'
+        },
+        '搜索': 'body .module-item;.module-card-item-title&&Text;.lazyload&&data-original;.module-item-note&&Text;a&&href;.module-info-item-content&&Text'
+      },
+      mxone5: {
+        title: '',
+        class_parse: '.nav-menu-items&&li;a&&Text;a&&href;.*/(.*?).html',
+        play_parse: true,
+        lazy: '',
+        limit: 6,
+        '推荐': '.module-list;.module-items&&.module-item;a&&title;img&&data-src;.module-item-text&&Text;a&&href',
+        '一级': '.module-items .module-item;a&&title;img&&data-src;.module-item-text&&Text;a&&href',
+        '二级': {
+          title: 'h1&&Text;.tag-link&&Text',
+          img: '.module-item-pic&&img&&data-src',
+          desc: '.video-info-items:eq(0)&&Text;.video-info-items:eq(1)&&Text;.video-info-items:eq(2)&&Text;.video-info-items:eq(3)&&Text',
+          content: '.vod_content&&Text',
+          tabs: '.module-tab-item',
+          lists: '.module-player-list:eq(#id) a'
+        },
+        '搜索': '.module-items .module-search-item;a&&title;img&&data-src;.video-serial&&Text;a&&href'
+      },
+      '首图': {
+        title: '',
+        class_parse: '.myui-header__menu li.hidden-sm:gt(0):lt(5);a&&Text;a&&href;/(\\d+).html',
+        play_parse: true,
+        lazy: '',
+        limit: 6,
+        '推荐': 'ul.myui-vodlist.clearfix;li;a&&title;a&&data-original;.pic-text&&Text;a&&href',
+        '一级': '.myui-vodlist li;a&&title;a&&data-original;.pic-text&&Text;a&&href',
+        '二级': {
+          title: '.myui-content__detail .title&&Text;.myui-content__detail p:eq(-2)&&Text',
+          img: '.myui-content__thumb .lazyload&&data-original',
+          desc: '.myui-content__detail p:eq(0)&&Text;.myui-content__detail p:eq(1)&&Text;.myui-content__detail p:eq(2)&&Text',
+          content: '.content&&Text',
+          tabs: '.nav-tabs:eq(0) li',
+          lists: '.myui-content__list:eq(#id) li'
+        },
+        '搜索': '#searchList li;a&&title;.lazyload&&data-original;.pic-text&&Text;a&&href;.detail&&Text'
+      },
+      '首图2': {
+        title: '',
+        class_parse: '.stui-header__menu li:gt(0):lt(7);a&&Text;a&&href;.*/(.*?).html',
+        play_parse: true,
+        lazy: '',
+        limit: 6,
+        '推荐': 'ul.stui-vodlist.clearfix;li;a&&title;.lazyload&&data-original;.pic-text&&Text;a&&href',
+        '一级': '.stui-vodlist li;a&&title;.lazyload&&data-original;.pic-text&&Text;a&&href',
+        '二级': {
+          title: '.stui-content__detail .title&&Text;.stui-content__detail p:eq(-2)&&Text',
+          img: '.stui-content__thumb .lazyload&&data-original',
+          desc: '.stui-content__detail p:eq(0)&&Text;.stui-content__detail p:eq(1)&&Text;.stui-content__detail p:eq(2)&&Text',
+          content: '.detail&&Text',
+          tabs: '.stui-pannel__head h3',
+          lists: '.stui-content__playlist:eq(#id) li'
+        },
+        '搜索': 'ul.stui-vodlist__media:eq(0) li,ul.stui-vodlist:eq(0) li,#searchList li;a&&title;.lazyload&&data-original;.pic-text&&Text;a&&href;.detail&&Text'
+      },
+      vfed: {
+        title: '',
+        class_parse: '.fed-pops-navbar&&ul.fed-part-rows&&a;a&&Text;a&&href;.*/(.*?).html',
+        play_parse: true,
+        lazy: '',
+        limit: 6,
+        '推荐': 'ul.fed-list-info.fed-part-rows;li;a.fed-list-title&&Text;a&&data-original;.fed-list-remarks&&Text;a&&href',
+        '一级': '.fed-list-info&&li;a.fed-list-title&&Text;a&&data-original;.fed-list-remarks&&Text;a&&href',
+        '二级': {
+          title: 'h1.fed-part-eone&&Text;.fed-deta-content&&ul&&li--span&&Text',
+          img: '.fed-list-info&&a&&data-original',
+          desc: '.fed-deta-content&&ul&&li:eq(1)&&Text;.fed-deta-content&&ul&&li:eq(2)&&Text;.fed-deta-content&&ul&&li:eq(3)&&Text',
+          content: '.fed-part-esan&&Text',
+          tabs: '.fed-drop-boxs&&ul.fed-part-rows&&li',
+          lists: '.fed-play-item:eq(#id)&&ul:eq(1)&&li'
+        },
+        '搜索': '.fed-deta-info;h1&&Text;.lazyload&&data-original;.fed-list-remarks&&Text;a&&href;.fed-deta-content&&Text'
+      },
+      '短视': {
+        title: '',
+        class_parse: '.nav-menu-items&&li;a&&Text;a&&href;.*/(.*?).html',
+        play_parse: true,
+        '一级': '.public-list-box;a&&title;img&&data-src;.public-list-prb&&Text;a&&href',
+        '二级': {
+          title: 'h3&&Text',
+          img: '.detail-pic img&&data-src',
+          desc: '.slide-info-remarks&&Text',
+          content: '#height_limit&&Text',
+          tabs: '.anthology-tab a',
+          lists: '.anthology-list-play:eq(#id) li'
+        },
+        '搜索': '.public-list-box;a&&title;img&&data-src;.public-list-prb&&Text;a&&href'
+      },
+      '短视2': {
+        title: '',
+        class_parse: '.flex.around .nav-link;a&&Text;a&&href;.*/(.*?).html',
+        play_parse: true,
+        '一级': '.public-list-exp;a&&title;img&&data-src;.ft2&&Text;a&&href',
+        '二级': {
+          title: '.slide-info-title&&Text',
+          img: '.detail-pic img&&data-src',
+          desc: '.slide-info-remarks&&Text',
+          content: '#height_limit&&Text',
+          tabs: '.anthology-tab a',
+          lists: '.anthology-list-play:eq(#id) li'
+        },
+        '搜索': '.public-list-box;a&&title;img&&data-src;.public-list-prb&&Text;a&&href'
+      },
+      '海螺2': {
+        title: '',
+        class_parse: '.nav_list li;a&&Text;a&&href;.*/(.*?).html',
+        play_parse: true,
+        '一级': '.vodlist_wi li;a&&title;a&&data-original;.pic_text&&Text;a&&href',
+        '二级': {
+          title: 'h2&&Text',
+          img: '.lazyload&&data-original',
+          desc: '.content_detail li:eq(1)&&Text',
+          content: '.content_desc&&Text',
+          tabs: '.play_source_tab a',
+          lists: '.content_playlist:eq(#id) li'
+        },
+        '搜索': '.vodlist li;a&&title;a&&data-original;.pic_text&&Text;a&&href'
+      },
+      '海螺3': {
+        title: '',
+        class_parse: '.hl-menus li;a&&Text;a&&href;.*/(.*?).html',
+        play_parse: true,
+        '一级': '.hl-vod-list li;a&&title;a&&data-original;.hl-pic-text&&Text;a&&href',
+        '二级': {
+          title: '.hl-dc-title&&Text',
+          img: '.hl-item-thumb&&data-original',
+          desc: '.hl-dc-content li:eq(1)&&Text',
+          content: '.hl-content-text&&Text',
+          tabs: '.hl-plays-from a',
+          lists: '.hl-plays-list:eq(#id) li'
+        },
+        '搜索': '.hl-one-list li;a&&title;a&&data-original;.hl-pic-text&&Text;a&&href'
+      }
+    };
+    defs.mx = defs.mxpro;
+    return new Proxy(defs, {
+      get: function (target, prop) {
+        if (prop in target) return target[prop];
+        if (typeof prop === 'string' && prop !== 'then' && prop !== 'toJSON') {
+          target[prop] = { '二级': {} };
+          return target[prop];
+        }
+        return undefined;
+      }
+    });
+  }
+  var mubanMap = createMubanMap();
+
   // ---- 沙箱 API ----
   var api = {
     site: safeJson(site),
     HOST: baseHost,
+    muban: mubanMap,
+    MOBILE_UA: wu.UA_MOBILE,
+    PC_UA: wu.UA_PC || 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+    UC_UA: wu.UA_MOBILE,
+    IOS_UA: wu.UA_MOBILE,
     req: req,
     request: req,
     fetch: fetchRes,
@@ -374,33 +555,15 @@ function createRuntime(opts) {
     sandbox.HOST = baseHost;
   }
   var tplName = trimStr(rule['模板'] || rule.template || '');
-  if (tplName) {
-    if (tplName === '首图' || tplName === '首图2') {
-      if (!rule['一级']) rule['一级'] = '.myui-vodlist li;a&&title;a&&data-original;.pic-text&&Text;a&&href';
-      if (!rule['二级']) {
-        rule['二级'] = {
-          title: 'h1&&Text',
-          img: '.lazyload&&data-original',
-          desc: '.myui-content__detail p:eq(0)&&Text',
-          content: '.sketch&&Text',
-          tabs: '.nav-tabs li',
-          lists: '.myui-content__list'
-        };
+  if (tplName && mubanMap[tplName] && typeof mubanMap[tplName] === 'object') {
+    var tplObj = mubanMap[tplName];
+    Object.keys(tplObj).forEach(function (tk) {
+      if (rule[tk] === undefined || rule[tk] === '') {
+        rule[tk] = tplObj[tk];
+      } else if (tk === '二级' && typeof rule[tk] === 'object' && typeof tplObj[tk] === 'object') {
+        rule[tk] = Object.assign({}, tplObj[tk], rule[tk]);
       }
-      if (!rule['搜索']) rule['搜索'] = '#searchList li;a&&title;.lazyload&&data-original;.pic-text&&Text;a&&href';
-    } else if (tplName === 'mxpro' || tplName === 'mxone5') {
-      if (!rule['一级']) rule['一级'] = '.module-items .module-item;a&&title;img&&data-original;.module-item-note&&Text;a&&href';
-      if (!rule['二级']) {
-        rule['二级'] = {
-          title: 'h1&&Text',
-          img: '.lazyload&&data-original',
-          content: '.module-info-introduction-content&&Text',
-          tabs: '.module-tab-item',
-          lists: '.module-play-list-content'
-        };
-      }
-      if (!rule['搜索']) rule['搜索'] = '.module-card-item;a&&title;img&&data-original;.module-item-note&&Text;a&&href';
-    }
+    });
   }
   var native = {
     home: pickFn('home'),
@@ -455,6 +618,14 @@ function createRuntime(opts) {
     }
     if (vars && vars.wd != null) out = out.split('**').join(encodeURIComponent(String(vars.wd)));
     if (vars && vars.tid != null) out = out.split('fyclass').join(encodeURIComponent(String(vars.tid)));
+    if (out.indexOf('fyfilter') >= 0) {
+      var fltTpl = trimStr(rule.filter_url || '');
+      var fltExpanded = fltTpl
+        .replace(/\{\{[^}]*\}\}/g, '')
+        .replace(/&{2,}/g, '&')
+        .replace(/\/{2,}/g, '/');
+      out = out.split('fyfilter').join(fltExpanded);
+    }
     if (vars && vars.page != null) out = out.split('fypage').join(String(vars.page));
     if (/^https?:\/\//i.test(out)) return out;
     return joinUrl(baseHost, out);
@@ -527,7 +698,62 @@ function createRuntime(opts) {
     return out;
   }
 
+  function jsonFieldVal(obj, expr) {
+    if (!obj || !expr) return '';
+    var alts = String(expr).split('||');
+    for (var a = 0; a < alts.length; a++) {
+      var part = trimStr(alts[a]);
+      if (!part) continue;
+      if (part.indexOf('+') >= 0) {
+        var pieces = part.split('+').map(function (p) {
+          var v = wh.pdJson(obj, trimStr(p));
+          return v == null ? '' : String(v);
+        }).filter(Boolean);
+        if (pieces.length) return pieces.join('$');
+      } else {
+        var val = wh.pdJson(obj, part);
+        if (val != null && String(val).trim() !== '') return String(val).trim();
+      }
+    }
+    return '';
+  }
+
   function drpyList(body, def, baseForLinks) {
+    if (typeof def === 'string' && /^json:/i.test(trimStr(def))) {
+      var jSpec = trimStr(def).slice(5);
+      var jp = splitSemis(jSpec);
+      var parsed = null;
+      try {
+        var trimmedBody = String(body || '').trim();
+        var jStart = trimmedBody.indexOf('{');
+        var aStart = trimmedBody.indexOf('[');
+        if (aStart >= 0 && (jStart < 0 || aStart < jStart)) parsed = JSON.parse(trimmedBody.slice(aStart));
+        else if (jStart >= 0) parsed = JSON.parse(trimmedBody.slice(jStart));
+      } catch (e) { parsed = null; }
+      if (!parsed) return [];
+      var arr = jp[0] ? wh.pdJson(parsed, jp[0]) : parsed;
+      if (!Array.isArray(arr)) return [];
+      var jOut = [];
+      for (var ji = 0; ji < arr.length; ji++) {
+        var it = arr[ji];
+        if (!it || typeof it !== 'object') continue;
+        var jName = jsonFieldVal(it, jp[1] || 'title||name');
+        var jPic = jsonFieldVal(it, jp[2] || 'cover||pic||img');
+        var jDesc = jsonFieldVal(it, jp[3] || 'remarks||comment||desc');
+        var jId = jsonFieldVal(it, jp[4] || 'id||vod_id');
+        if (!jName && !jId) continue;
+        if (jPic && jPic.indexOf('//') === 0) jPic = 'https:' + jPic;
+        else if (jPic && !/^https?:\/\//i.test(jPic)) jPic = joinUrl(baseForLinks || baseHost, jPic);
+        var jVid = jId || ('json_' + (ji + 1));
+        jOut.push(normVod(site, {
+          vod_id: jVid,
+          vod_name: jName || jVid,
+          vod_pic: jPic,
+          vod_remarks: jDesc
+        }));
+      }
+      return jOut;
+    }
     var r = listRules(def);
     var doc = wh.parse(body);
     var nodes = r.scope ? selNodes(doc, r.scope) : [doc];
@@ -595,21 +821,50 @@ function createRuntime(opts) {
     var content = o.content ? wh.pdfh(doc, o.content) : (desc || '');
     var groups = {}, flags = [];
     if (listsSel) {
-      var containers = wh.selectAll(doc, listsSel);
-      var tabNames = tabsSel ? wh.selectAll(doc, tabsSel).map(function (n) { return trimStr(wh.pdfh(n, 'Text')); }) : [];
-      for (var i = 0; i < containers.length; i++) {
-        var flag = tabNames[i] || ('线路' + (i + 1));
-        var links = wh.selectAll(containers[i], 'a');
-        if (!links.length) links = [containers[i]];
-        var eps = [];
-        for (var j = 0; j < links.length; j++) {
-          var href = wh.pdfh(links[j], 'href');
-          if (!href) href = wh.pdfh(links[j], 'data-href');
-          if (!href) continue;
-          var nm = trimStr(wh.pdfh(links[j], 'Text')) || ('第' + (j + 1) + '集');
-          eps.push({ name: nm, url: joinUrl(got.url, href) });
+      var tabNames = tabsSel ? selNodes(doc, tabsSel).map(function (n) { return trimStr(wh.pdfh(n, 'Text')); }).filter(Boolean) : [];
+      var extractLinksFromNodes = function (nodeList) {
+        var epsOut = [];
+        for (var k = 0; k < nodeList.length; k++) {
+          var nd = nodeList[k];
+          var links = wh.selectAll(nd, 'a');
+          if (!links.length) links = [nd];
+          for (var j = 0; j < links.length; j++) {
+            var href = wh.pdfh(links[j], 'href') || wh.pdfh(links[j], 'data-href');
+            if (!href || href === '#' || /^javascript:/i.test(href)) continue;
+            var nm = trimStr(wh.pdfh(links[j], 'Text')) || ('第' + (epsOut.length + 1) + '集');
+            epsOut.push({ name: nm, url: joinUrl(got.url, href) });
+          }
         }
-        if (eps.length) { groups[flag] = eps; flags.push(flag); }
+        return epsOut;
+      };
+      if (listsSel.indexOf('#id') >= 0) {
+        var maxTabs = Math.max(tabNames.length, 10);
+        for (var ti = 0; ti < maxTabs; ti++) {
+          var perSel = listsSel.split('#id').join(String(ti));
+          var matched = selNodes(doc, perSel);
+          if (!matched.length) {
+            if (ti >= tabNames.length && ti > 0) break;
+            continue;
+          }
+          var eps = extractLinksFromNodes(matched);
+          if (eps.length) {
+            var flag = tabNames[ti] || ('线路' + (flags.length + 1));
+            if (groups[flag]) flag = flag + '_' + (ti + 1);
+            groups[flag] = eps;
+            flags.push(flag);
+          }
+        }
+      } else {
+        var containers = selNodes(doc, listsSel);
+        for (var i = 0; i < containers.length; i++) {
+          var flag2 = tabNames[i] || ('线路' + (i + 1));
+          var eps2c = extractLinksFromNodes([containers[i]]);
+          if (eps2c.length) {
+            if (groups[flag2]) flag2 = flag2 + '_' + (i + 1);
+            groups[flag2] = eps2c;
+            flags.push(flag2);
+          }
+        }
       }
     }
     if (!flags.length) {
@@ -687,12 +942,19 @@ function createRuntime(opts) {
         return { 'class': [], list: (r4.list || []).map(function (v) { return normVod(site, v); }) };
       }
       // drpy
-      var homeTpl = rule.homeUrl || rule.home_url || rule.url || '/';
+      var homeTpl = rule.homeUrl || rule.home_url || '/';
       var homeUrl = pageUrl(homeTpl, {});
       var homeBody = req(homeUrl, { headers: { 'User-Agent': ua } });
       var cls = drpyClasses(homeBody);
+      var rec = rule['推荐'] || '';
       var lv1 = rule['一级'] || rule.level1 || rule.list || '';
-      var list = lv1 ? drpyList(homeBody, lv1, homeUrl) : [];
+      var list = [];
+      if (rec && rec !== '*' && rec !== '*;*;*;*;*' && typeof rec === 'string' && !rec.startsWith('js:')) {
+        list = drpyList(homeBody, rec, homeUrl);
+      }
+      if (!list.length && lv1 && (typeof lv1 !== 'string' || !lv1.startsWith('js:'))) {
+        list = drpyList(homeBody, lv1, homeUrl);
+      }
       return { 'class': cls, list: list };
     }
 
@@ -810,10 +1072,12 @@ function createRuntime(opts) {
       var list2 = (det2.episodes_by_src && det2.episodes_by_src[srcKey]) || det2.episodes || [];
       var chosen = directUrl ? { url: directUrl, name: '' } : (list2[ep - 1] || list2[0]);
       if (!chosen || !chosen.url) throw new Error('PLAY_EMPTY: 找不到第 ' + ep + ' 集');
+      var chosenUrl = str(chosen.url);
+      var needsSniff = !MEDIA_RE.test(chosenUrl) && rule.play_parse !== false;
       return {
         site: str(site.key), vod_id: vodId, flag: srcKey, ep: String(ep),
-        url: str(chosen.url), type: 'm3u8', headers: { 'User-Agent': ua },
-        play_url: '', parse: 0, engine: 'js', name: str(chosen.name || '')
+        url: chosenUrl, type: 'm3u8', headers: { 'User-Agent': ua },
+        play_url: '', parse: needsSniff ? 1 : 0, engine: 'js', name: str(chosen.name || '')
       };
     }
 

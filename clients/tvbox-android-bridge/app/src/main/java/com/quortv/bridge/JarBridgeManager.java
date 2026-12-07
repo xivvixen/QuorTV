@@ -288,6 +288,12 @@ public class JarBridgeManager {
             f.set(spider, siteKey);
         } catch (Throwable ignored) {}
 
+        try {
+            Method mApi = clz.getMethod("initApi", com.github.catvod.crawler.SpiderApi.class);
+            mApi.invoke(spider, new com.github.catvod.crawler.SpiderApi());
+        } catch (NoSuchMethodException ignored) {
+        } catch (Throwable ignored) {}
+
         String extStr = ext == null ? "" : ext;
         boolean inited = false;
         try {

@@ -639,6 +639,7 @@ async function fetchAndParseTvbox(urlStr, opts) {
 }
 
 module.exports = {
+  buildCandidateUrls,
   fetchRawBuffer,
   decodeTvboxConfig,
   parseTvboxConfig,

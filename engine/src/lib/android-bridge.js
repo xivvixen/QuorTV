@@ -181,18 +181,24 @@ class AndroidBridge {
       return Object.assign({ available: this._healthCache.ok, url: this.baseUrl }, this._healthCache.data || {});
     }
     try {
-      const resp = await fetch(this.baseUrl + '/health', { signal: AbortSignal.timeout(1500) });
+      const resp = await fetch(this.baseUrl + '/health', { signal: AbortSignal.timeout(4000) });
       if (!resp.ok) throw new Error('HTTP ' + resp.status);
       const j = await resp.json();
       if (!j || !j.ok) throw new Error('invalid bridge health');
       const prevBootKeys = this._healthCache.data && this._healthCache.data.jar_keys;
-      this._healthCache = { at: now, ok: true, data: j };
+      this._healthCache = { at: now, ok: true, data: j, failStreak: 0 };
       if (Array.isArray(j.jar_keys) && j.jar_keys.length === 0 && (!prevBootKeys || prevBootKeys.length > 0)) {
         this._uploadedKeys.clear();
       }
       return Object.assign({ available: true, url: this.baseUrl }, j);
     } catch (e) {
-      this._healthCache = { at: now, ok: false, data: { error: (e && e.message) || 'offline' } };
+      const streak = (this._healthCache.failStreak || 0) + 1;
+      // 刚健康过的桥接器偶发高负载慢响应时，不要因为单次超时就立刻回落到重型桌面 dex2jar
+      if (this._healthCache.ok && streak < 2 && (now - this._healthCache.at) < 30000) {
+        this._healthCache = Object.assign({}, this._healthCache, { failStreak: streak });
+        return Object.assign({ available: true, url: this.baseUrl, degraded: true }, this._healthCache.data || {});
+      }
+      this._healthCache = { at: now, ok: false, data: { error: (e && e.message) || 'offline' }, failStreak: streak };
       this._uploadedKeys.clear();
       return { available: false, url: this.baseUrl, error: (e && e.message) || 'offline' };
     }

@@ -5,7 +5,7 @@ const https = require('node:https');
 const zlib = require('node:zlib');
 const { UA_PC } = require('./util');
 
-const agentOpts = { keepAlive: true, maxSockets: 32, timeout: 20000 };
+const agentOpts = { keepAlive: false, maxSockets: 32, timeout: 20000 };
 const httpAgent = new http.Agent(agentOpts);
 const httpsAgent = new https.Agent(agentOpts);
 

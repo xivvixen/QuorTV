@@ -63,6 +63,9 @@ public abstract class Spider {
         return url.build().toString();
     }
 
+    public void initApi(SpiderApi api) {
+    }
+
     public void init(Context context) throws Exception {
     }
 
