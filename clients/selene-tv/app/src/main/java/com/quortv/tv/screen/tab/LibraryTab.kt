@@ -193,12 +193,19 @@ fun LibraryTab(
         }
     }
 
-    /** 切换线路/仓库时先进入「加载中」态，避免海报墙停在旧数据看起来像卡死 */
-    fun beginLoading(clearItems: Boolean) {
+    /**
+     * 切换线路/仓库时先进入「加载中」态，避免海报墙停在旧数据看起来像卡死。
+     *
+     * 注意：分类 chip 只在**换线路**时清空。切分类时清空会导致「点一个分类后整排分类消失」
+     * （分类列表只能由 /home 返回，/category 不返回 class，所以清掉就再也回不来了）。
+     */
+    fun beginLoading(clearItems: Boolean, clearCategories: Boolean = false) {
         isLoading = true
         errorMessage = null
         if (clearItems) {
             items = emptyList()
+        }
+        if (clearCategories) {
             categories = emptyList()
         }
     }
@@ -249,6 +256,21 @@ fun LibraryTab(
                     page = res.page
                     pageCount = res.pagecount
                     isLoading = false
+                    // 分类 chip 只能从 /home 拿到；若此前没拿到（例如进程重建后直接恢复到某分类），
+                    // 这里补一次 home，避免分类栏空着。
+                    if (categories.isEmpty()) {
+                        try {
+                            val home = withContext(Dispatchers.IO) {
+                                timed(site.key) { TvboxLibraryService.getHome(site.key) }
+                            }
+                            if (selectedSite?.key == site.key) {
+                                categories = home.categories
+                                homeFilters = home.filters
+                            }
+                        } catch (e: Exception) {
+                            Log.w(TAG, "补拉分类失败: ${e.message}")
+                        }
+                    }
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "加载分类失败: ${e.message}")
@@ -268,12 +290,12 @@ fun LibraryTab(
         page = 1
         pageCount = 1
         if (site == null) {
-            beginLoading(clearItems = true)
+            beginLoading(clearItems = true, clearCategories = true)
             isLoading = false
             errorMessage = "该仓库暂无线路，请先在网页端展开仓库或导入片源"
             return
         }
-        beginLoading(clearItems = true)
+        beginLoading(clearItems = true, clearCategories = true)
         Log.d(TAG, "selectSite key=${site.key} repo=${site.repoId} tid=$preferTid")
         coroutineScope.launch {
             try {
