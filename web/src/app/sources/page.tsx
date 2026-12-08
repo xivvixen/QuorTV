@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 import PageLayout from '@/components/PageLayout';
 
@@ -95,6 +95,7 @@ export default function SourcesPage() {
   const [siteQuery, setSiteQuery] = useState<string>('');
   const [isSiteSearchMode, setIsSiteSearchMode] = useState<boolean>(false);
   const [failedImgs, setFailedImgs] = useState<Record<string, boolean>>({});
+  const loadSeqRef = useRef<number>(0);
 
   useEffect(() => {
     setFailedImgs({});
@@ -269,6 +270,7 @@ export default function SourcesPage() {
 
   const loadSiteHome = useCallback(async (siteKey: string, nocache = false) => {
     if (!siteKey) return;
+    const mySeq = ++loadSeqRef.current;
     setLoadingVod(true);
     setErrorMsg('');
     setIsSiteSearchMode(false);
@@ -277,11 +279,22 @@ export default function SourcesPage() {
     setSelectedFilters({});
     const nc = nocache ? '&nocache=1' : '';
     try {
-      const r = await fetch(`/api/tvbox/home?site=${encodeURIComponent(siteKey)}${nc}`, { cache: 'no-store' });
-      const j = await r.json();
+      let r = await fetch(`/api/tvbox/home?site=${encodeURIComponent(siteKey)}${nc}`, { cache: 'no-store' });
+      let j = await r.json();
+      if (mySeq !== loadSeqRef.current) return;
       if (!r.ok || !j?.ok) throw new Error(j?.error?.message || '站点首页加载失败');
-      const cls: ClassItem[] = j.data.class || [];
-      const homeList: VodItem[] = j.data.list || [];
+      let cls: ClassItem[] = j.data.class || [];
+      let homeList: VodItem[] = j.data.list || [];
+      // 若命中瞬时缓存空页，自动带 nocache=1 重试一次
+      if (!nocache && cls.length === 0 && homeList.length === 0) {
+        r = await fetch(`/api/tvbox/home?site=${encodeURIComponent(siteKey)}&nocache=1`, { cache: 'no-store' });
+        j = await r.json();
+        if (mySeq !== loadSeqRef.current) return;
+        if (r.ok && j?.ok) {
+          cls = j.data.class || [];
+          homeList = j.data.list || [];
+        }
+      }
       setClasses(cls);
       setFiltersMap(j.data.filters || {});
       setPagecount(1);
@@ -301,6 +314,7 @@ export default function SourcesPage() {
               { cache: 'no-store' }
             );
             const cj = await cr.json();
+            if (mySeq !== loadSeqRef.current) return;
             const cList = (cj?.ok && Array.isArray(cj.data?.list)) ? cj.data.list : [];
             if (cList.length > 0) {
               resolvedList = cList;
@@ -311,17 +325,19 @@ export default function SourcesPage() {
             }
           } catch { /* try next category */ }
         }
+        if (mySeq !== loadSeqRef.current) return;
         setActiveTid(resolvedTid);
         setPage(resolvedPage);
         setPagecount(resolvedPagecount);
         setVodList(resolvedList);
       }
     } catch (e: any) {
+      if (mySeq !== loadSeqRef.current) return;
       setErrorMsg(e?.message || '站点加载失败');
       setClasses([]);
       setVodList([]);
     } finally {
-      setLoadingVod(false);
+      if (mySeq === loadSeqRef.current) setLoadingVod(false);
     }
   }, []);
 

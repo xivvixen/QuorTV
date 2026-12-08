@@ -366,26 +366,43 @@ module.exports = {
   async home(site, ctx) {
     let classList = [];
     let list = [];
-    // 1) 分类 + 兜底列表：ac=list
     let listPayload = null;
-    try {
-      const r1 = await this._fetch(site, { ac: 'list' }, ctx);
-      listPayload = this._parseListPayload(site, r1.text, true);
-      classList = listPayload.class || [];
-    } catch (e) {
-      listPayload = null;
-    }
-    // 2) 带封面的列表：ac=videolist（比用 ac=list 的响应大，但裁完只多几百字节/条）
-    try {
-      const r2 = await this._fetch(site, { ac: 'videolist' }, ctx);
-      const d2 = this._parseListPayload(site, r2.text);
-      if (d2.list && d2.list.length) list = d2.list.map(trimForList);
-    } catch (e) {
+    let lastErr = null;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      classList = [];
       list = [];
+      listPayload = null;
+      lastErr = null;
+      // 1) 分类 + 兜底列表：ac=list
+      try {
+        const r1 = await this._fetch(site, { ac: 'list' }, ctx);
+        listPayload = this._parseListPayload(site, r1.text, true);
+        classList = listPayload.class || [];
+      } catch (e) {
+        lastErr = e;
+        listPayload = null;
+      }
+      // 2) 带封面的列表：ac=videolist（比用 ac=list 的响应大，但裁完只多几百字节/条）
+      try {
+        const r2 = await this._fetch(site, { ac: 'videolist' }, ctx);
+        const d2 = this._parseListPayload(site, r2.text);
+        if (d2.list && d2.list.length) list = d2.list.map(trimForList);
+        if (!classList.length && d2.class && d2.class.length) classList = d2.class;
+      } catch (e) {
+        if (!lastErr) lastErr = e;
+        list = [];
+      }
+      // 3) 降级：videolist 不可用 → 用 ac=list 的结果（无封面，但别让首页挂掉）
+      if (!list.length && listPayload && listPayload.list && listPayload.list.length) {
+        list = listPayload.list.map(trimForList);
+      }
+      if (classList.length || list.length) break;
+      if (attempt === 0) {
+        await new Promise((resolve) => setTimeout(resolve, 400));
+      }
     }
-    // 3) 降级：videolist 不可用 → 用 ac=list 的结果（无封面，但别让首页挂掉）
-    if (!list.length && listPayload && listPayload.list && listPayload.list.length) {
-      list = listPayload.list.map(trimForList);
+    if (!classList.length && !list.length && lastErr) {
+      throw lastErr;
     }
     return { class: classList, list: list };
   },

@@ -521,12 +521,39 @@ function createRuntime(opts) {
   var sandbox = Object.create(null);
   for (var k in api) if (Object.prototype.hasOwnProperty.call(api, k)) { if (api[k] !== undefined) sandbox[k] = api[k]; }
 
+  // 检测 FongMi / 影视TV QuickJS 无参工厂模块（如 tvbox 14 号追剧线路：export default function(site) + _qjsHostReq）
+  var rawSrc = String(source || '');
+  var isQjsFactory = /export\s+default\s+(?:async\s+)?function\b/.test(rawSrc) || /_qjsHostReq/.test(rawSrc);
+  if (isQjsFactory) {
+    sandbox.req = function qjsHostReq(url, obj) {
+      var o = obj && typeof obj === 'object' ? Object.assign({}, obj) : {};
+      var wantBase64 = o.buffer === 2 || o.toBase64 === true;
+      var r = httpCall(url, Object.assign({}, o, { binary: wantBase64 }));
+      var content = wantBase64 ? r.base64 : r.text;
+      return {
+        code: r.status,
+        status: r.status,
+        headers: r.headers || {},
+        content: content,
+        body: content,
+        url: r.url
+      };
+    };
+    sandbox.globalThis = sandbox;
+    sandbox.global = sandbox;
+    sandbox.self = sandbox;
+  }
+
   var context = vm.createContext(sandbox, { codeGeneration: { strings: allowEval, wasm: false }, name: 'lunatv-js:' + str(site.key) });
 
-  // 兼容 ESM `export default { ... }` / `export function ...` 写法
-  var execSource = String(source || '')
+  // 兼容 ESM `export default { ... }` / `export default function` / `export function ...` 写法
+  var execSource = rawSrc
     .replace(/(^|[\r\n])\s*export\s+default\s+/g, '$1module.exports = ')
     .replace(/(^|[\r\n])\s*export\s+(?=(async\s+)?function\b|const\b|let\b|var\b)/g, '$1');
+  if (isQjsFactory) {
+    // 放入局部模块作用域，避免脚本内部定义的 function req() 变量提升覆盖 globalThis.req
+    execSource = '(function(module, exports) {\n' + execSource + '\n})(module, exports);';
+  }
 
   var compiled = null;
   var loadError = null;
@@ -538,12 +565,29 @@ function createRuntime(opts) {
     logTo('[runtime] script load failed: ' + String(e && e.message || e));
   }
 
-  var exported = (sandbox.__JS_SPIDER__ && typeof sandbox.__JS_SPIDER__ === 'object')
+  var rawExported = (sandbox.__JS_SPIDER__ && (typeof sandbox.__JS_SPIDER__ === 'object' || typeof sandbox.__JS_SPIDER__ === 'function'))
     ? sandbox.__JS_SPIDER__
-    : ((sandbox.module && sandbox.module.exports && typeof sandbox.module.exports === 'object') ? sandbox.module.exports : null);
+    : (sandbox.module ? sandbox.module.exports : null);
+  if (typeof rawExported === 'function') {
+    try {
+      rawExported = rawExported({ key: str(site.key), ext: str(site.ext || '') });
+    } catch (e) {
+      if (!loadError) loadError = e;
+      logTo('[runtime] factory export() failed: ' + String(e && e.message || e));
+      rawExported = null;
+    }
+  }
+  var exported = (rawExported && typeof rawExported === 'object') ? rawExported : null;
+  if (exported && typeof exported.init === 'function') {
+    try {
+      exported.init(str(site.ext || ''));
+    } catch (e) {
+      logTo('[runtime] exported.init() warning: ' + String(e && e.message || e));
+    }
+  }
   function pickFn(name) {
-    if (typeof sandbox[name] === 'function') return sandbox[name];
     if (exported && typeof exported[name] === 'function') return exported[name].bind(exported);
+    if (typeof sandbox[name] === 'function') return sandbox[name];
     return null;
   }
 

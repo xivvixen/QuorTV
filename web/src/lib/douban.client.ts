@@ -109,7 +109,7 @@ function getDoubanProxyConfig(): {
   const doubanProxyType =
     localStorage.getItem('doubanDataSource') ||
     (window as any).RUNTIME_CONFIG?.DOUBAN_PROXY_TYPE ||
-    'cmliussss-cdn-tencent';
+    'direct';
   const doubanProxy =
     localStorage.getItem('doubanProxyUrl') ||
     (window as any).RUNTIME_CONFIG?.DOUBAN_PROXY ||
@@ -202,7 +202,63 @@ export async function fetchDoubanCategories(
       list: list,
     };
   } catch (error) {
-    // 触发全局错误提示
+    throw new Error(`获取豆瓣分类数据失败: ${(error as Error).message}`);
+  }
+}
+
+async function fetchServerDoubanCategories(
+  params: DoubanCategoriesParams
+): Promise<DoubanResult> {
+  const { kind, category, type, pageLimit = 20, pageStart = 0 } = params;
+  const response = await fetch(
+    `/api/douban/categories?kind=${encodeURIComponent(kind)}&category=${encodeURIComponent(category)}&type=${encodeURIComponent(type)}&limit=${pageLimit}&start=${pageStart}`
+  );
+  if (!response.ok) {
+    throw new Error(`HTTP ${response.status}`);
+  }
+  return response.json();
+}
+
+/**
+ * 统一的豆瓣分类数据获取函数，根据代理设置选择使用服务端 API 或客户端代理获取；
+ * 客户端第三方代理（如 cmliussss CDN / CORS 代理）失败时自动静默回退至本机服务端 API。
+ */
+export async function getDoubanCategories(
+  params: DoubanCategoriesParams
+): Promise<DoubanResult> {
+  const { proxyType, proxyUrl } = getDoubanProxyConfig();
+  const tryClient = async (): Promise<DoubanResult | null> => {
+    switch (proxyType) {
+      case 'cors-proxy-zwei':
+        return await fetchDoubanCategories(params, 'https://ciao-cors.is-an.org/');
+      case 'cmliussss-cdn-tencent':
+        return await fetchDoubanCategories(params, '', true, false);
+      case 'cmliussss-cdn-ali':
+        return await fetchDoubanCategories(params, '', false, true);
+      case 'cors-anywhere':
+        return await fetchDoubanCategories(params, 'https://cors-anywhere.com/');
+      case 'custom':
+        return await fetchDoubanCategories(params, proxyUrl);
+      case 'direct':
+      default:
+        return null;
+    }
+  };
+
+  if (proxyType !== 'direct') {
+    try {
+      const clientRes = await tryClient();
+      if (clientRes && Array.isArray(clientRes.list) && clientRes.list.length > 0) {
+        return clientRes;
+      }
+    } catch {
+      // 客户端代理在移动网络/无 VPN 环境下可能不可达，自动静默回退到服务端接口
+    }
+  }
+
+  try {
+    return await fetchServerDoubanCategories(params);
+  } catch (error) {
     if (typeof window !== 'undefined') {
       window.dispatchEvent(
         new CustomEvent('globalError', {
@@ -214,35 +270,6 @@ export async function fetchDoubanCategories(
   }
 }
 
-/**
- * 统一的豆瓣分类数据获取函数，根据代理设置选择使用服务端 API 或客户端代理获取
- */
-export async function getDoubanCategories(
-  params: DoubanCategoriesParams
-): Promise<DoubanResult> {
-  const { kind, category, type, pageLimit = 20, pageStart = 0 } = params;
-  const { proxyType, proxyUrl } = getDoubanProxyConfig();
-  switch (proxyType) {
-    case 'cors-proxy-zwei':
-      return fetchDoubanCategories(params, 'https://ciao-cors.is-an.org/');
-    case 'cmliussss-cdn-tencent':
-      return fetchDoubanCategories(params, '', true, false);
-    case 'cmliussss-cdn-ali':
-      return fetchDoubanCategories(params, '', false, true);
-    case 'cors-anywhere':
-      return fetchDoubanCategories(params, 'https://cors-anywhere.com/');
-    case 'custom':
-      return fetchDoubanCategories(params, proxyUrl);
-    case 'direct':
-    default:
-      const response = await fetch(
-        `/api/douban/categories?kind=${kind}&category=${category}&type=${type}&limit=${pageLimit}&start=${pageStart}`
-      );
-
-      return response.json();
-  }
-}
-
 interface DoubanListParams {
   tag: string;
   type: string;
@@ -250,29 +277,63 @@ interface DoubanListParams {
   pageStart?: number;
 }
 
-export async function getDoubanList(
+async function fetchServerDoubanList(
   params: DoubanListParams
 ): Promise<DoubanResult> {
   const { tag, type, pageLimit = 20, pageStart = 0 } = params;
-  const { proxyType, proxyUrl } = getDoubanProxyConfig();
-  switch (proxyType) {
-    case 'cors-proxy-zwei':
-      return fetchDoubanList(params, 'https://ciao-cors.is-an.org/');
-    case 'cmliussss-cdn-tencent':
-      return fetchDoubanList(params, '', true, false);
-    case 'cmliussss-cdn-ali':
-      return fetchDoubanList(params, '', false, true);
-    case 'cors-anywhere':
-      return fetchDoubanList(params, 'https://cors-anywhere.com/');
-    case 'custom':
-      return fetchDoubanList(params, proxyUrl);
-    case 'direct':
-    default:
-      const response = await fetch(
-        `/api/douban?tag=${tag}&type=${type}&pageSize=${pageLimit}&pageStart=${pageStart}`
-      );
+  const response = await fetch(
+    `/api/douban?tag=${encodeURIComponent(tag)}&type=${encodeURIComponent(type)}&pageSize=${pageLimit}&pageStart=${pageStart}`
+  );
+  if (!response.ok) {
+    throw new Error(`HTTP ${response.status}`);
+  }
+  return response.json();
+}
 
-      return response.json();
+export async function getDoubanList(
+  params: DoubanListParams
+): Promise<DoubanResult> {
+  const { proxyType, proxyUrl } = getDoubanProxyConfig();
+  const tryClient = async (): Promise<DoubanResult | null> => {
+    switch (proxyType) {
+      case 'cors-proxy-zwei':
+        return await fetchDoubanList(params, 'https://ciao-cors.is-an.org/');
+      case 'cmliussss-cdn-tencent':
+        return await fetchDoubanList(params, '', true, false);
+      case 'cmliussss-cdn-ali':
+        return await fetchDoubanList(params, '', false, true);
+      case 'cors-anywhere':
+        return await fetchDoubanList(params, 'https://cors-anywhere.com/');
+      case 'custom':
+        return await fetchDoubanList(params, proxyUrl);
+      case 'direct':
+      default:
+        return null;
+    }
+  };
+
+  if (proxyType !== 'direct') {
+    try {
+      const clientRes = await tryClient();
+      if (clientRes && Array.isArray(clientRes.list) && clientRes.list.length > 0) {
+        return clientRes;
+      }
+    } catch {
+      // 自动回退到服务端接口
+    }
+  }
+
+  try {
+    return await fetchServerDoubanList(params);
+  } catch (error) {
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(
+        new CustomEvent('globalError', {
+          detail: { message: '获取豆瓣列表数据失败' },
+        })
+      );
+    }
+    throw new Error(`获取豆瓣列表数据失败: ${(error as Error).message}`);
   }
 }
 
@@ -334,15 +395,7 @@ export async function fetchDoubanList(
       list: list,
     };
   } catch (error) {
-    // 触发全局错误提示
-    if (typeof window !== 'undefined') {
-      window.dispatchEvent(
-        new CustomEvent('globalError', {
-          detail: { message: '获取豆瓣列表数据失败' },
-        })
-      );
-    }
-    throw new Error(`获取豆瓣分类数据失败: ${(error as Error).message}`);
+    throw new Error(`获取豆瓣列表数据失败: ${(error as Error).message}`);
   }
 }
 
@@ -375,25 +428,37 @@ export async function getDoubanRecommends(
     sort,
   } = params;
   const { proxyType, proxyUrl } = getDoubanProxyConfig();
-  switch (proxyType) {
-    case 'cors-proxy-zwei':
-      return fetchDoubanRecommends(params, 'https://ciao-cors.is-an.org/');
-    case 'cmliussss-cdn-tencent':
-      return fetchDoubanRecommends(params, '', true, false);
-    case 'cmliussss-cdn-ali':
-      return fetchDoubanRecommends(params, '', false, true);
-    case 'cors-anywhere':
-      return fetchDoubanRecommends(params, 'https://cors-anywhere.com/');
-    case 'custom':
-      return fetchDoubanRecommends(params, proxyUrl);
-    case 'direct':
-    default:
-      const response = await fetch(
-        `/api/douban/recommends?kind=${kind}&limit=${pageLimit}&start=${pageStart}&category=${category}&format=${format}&region=${region}&year=${year}&platform=${platform}&sort=${sort}&label=${label}`
-      );
-
-      return response.json();
+  if (proxyType !== 'direct') {
+    try {
+      let clientRes: DoubanResult | null = null;
+      switch (proxyType) {
+        case 'cors-proxy-zwei':
+          clientRes = await fetchDoubanRecommends(params, 'https://ciao-cors.is-an.org/');
+          break;
+        case 'cmliussss-cdn-tencent':
+          clientRes = await fetchDoubanRecommends(params, '', true, false);
+          break;
+        case 'cmliussss-cdn-ali':
+          clientRes = await fetchDoubanRecommends(params, '', false, true);
+          break;
+        case 'cors-anywhere':
+          clientRes = await fetchDoubanRecommends(params, 'https://cors-anywhere.com/');
+          break;
+        case 'custom':
+          clientRes = await fetchDoubanRecommends(params, proxyUrl);
+          break;
+      }
+      if (clientRes && Array.isArray(clientRes.list) && clientRes.list.length > 0) {
+        return clientRes;
+      }
+    } catch {
+      // 自动回退服务端
+    }
   }
+  const response = await fetch(
+    `/api/douban/recommends?kind=${encodeURIComponent(kind)}&limit=${pageLimit}&start=${pageStart}&category=${encodeURIComponent(category || '')}&format=${encodeURIComponent(format || '')}&region=${encodeURIComponent(region || '')}&year=${encodeURIComponent(year || '')}&platform=${encodeURIComponent(platform || '')}&sort=${encodeURIComponent(sort || '')}&label=${encodeURIComponent(label || '')}`
+  );
+  return response.json();
 }
 
 async function fetchDoubanRecommends(

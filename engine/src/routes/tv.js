@@ -155,12 +155,17 @@ async function home(req, res, ctx) {
   if (noCache) responseCache.delPrefix(`home:${site.key}`);
   const data = await timedSite(site.key, () => responseCache.wrap(`home:${site.key}`, HOME_TTL_MS, () => ctx.spider.home(site)));
   const list = (data && data.list) || [];
+  const cls = (data && data.class) || [];
+  if (!list.length && !cls.length) {
+    // 绝不把瞬时上游波动返回的空首页写死进缓存
+    responseCache.delPrefix(`home:${site.key}`);
+  }
   proxyRoutes.recordPosters(list);
   return {
     site: site.key,
     site_name: site.name,
     type: site.type,
-    class: (data && data.class) || [],
+    class: cls,
     list: list,
     filters: (data && data.filters) || {}
   };
@@ -182,6 +187,9 @@ async function category(req, res, ctx) {
     )
   );
   const list = (data && data.list) || [];
+  if (!list.length) {
+    responseCache.delPrefix(cacheKey);
+  }
   proxyRoutes.recordPosters(list);
   return {
     site: site.key,
