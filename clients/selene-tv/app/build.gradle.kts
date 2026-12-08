@@ -26,8 +26,8 @@ android {
         applicationId = "com.quortv.tv"
         minSdk = 23
         targetSdk = 36
-        versionCode = 15
-        versionName = "1.2.11"
+        versionCode = 16
+        versionName = "1.2.12"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

@@ -4721,9 +4721,9 @@ class _PlayerScreenState extends State<PlayerScreen>
 
   /// 获取视频详情
   Future<List<SearchResult>> fetchSourceDetail(String source, String id) async {
-    // 检查是否启用本地搜索
-    final isLocalSearch = await UserDataService.getLocalSearch();
-    if (isLocalSearch) {
+    // 本地（离线）模式才走本地直连，在线模式统一走服务端
+    final isLocalMode = await UserDataService.getIsLocalMode();
+    if (isLocalMode) {
       return await SearchService.getDetailSync(source, id);
     } else {
       return await ApiService.fetchSourceDetail(source, id);
@@ -4732,8 +4732,6 @@ class _PlayerScreenState extends State<PlayerScreen>
 
   /// 搜索视频源数据（带统一标题归一化与自动降级重试）
   Future<List<SearchResult>> fetchSourcesData(String query) async {
-    // 检查是否启用本地搜索
-    final isLocalSearch = await UserDataService.getLocalSearch();
     final isLocalMode = await UserDataService.getIsLocalMode();
 
     final targetTitle =
@@ -4766,7 +4764,7 @@ class _PlayerScreenState extends State<PlayerScreen>
 
     for (final q in queries) {
       List<SearchResult> results;
-      if (isLocalSearch || isLocalMode) {
+      if (isLocalMode) {
         results = await SearchService.searchSync(q);
       } else {
         results = await ApiService.fetchSourcesData(q);

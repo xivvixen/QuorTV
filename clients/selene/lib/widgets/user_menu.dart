@@ -41,7 +41,6 @@ class _UserMenuState extends State<UserMenu> {
   String _m3u8ProxyUrl = '';
   String _version = '';
   bool _preferSpeedTest = true;
-  bool _localSearch = false;
   bool _isLocalMode = false;
   String _decodeMode = 'hardware';
   String _storageType = 'sqlite';
@@ -72,7 +71,6 @@ class _UserMenuState extends State<UserMenu> {
         await UserDataService.getDoubanImageSourceDisplayName();
     final m3u8ProxyUrl = await UserDataService.getM3u8ProxyUrl();
     final preferSpeedTest = await UserDataService.getPreferSpeedTest();
-    final localSearch = await UserDataService.getLocalSearch();
     final decodeMode = await UserDataService.getDecodeMode();
     final serverCfg = !isLocalMode ? await ApiService.getServerConfig() : null;
 
@@ -85,7 +83,6 @@ class _UserMenuState extends State<UserMenu> {
         _doubanImageSource = doubanImageSource;
         _m3u8ProxyUrl = m3u8ProxyUrl;
         _preferSpeedTest = preferSpeedTest;
-        _localSearch = localSearch;
         _decodeMode = decodeMode;
         if (serverCfg != null && serverCfg['StorageType'] != null) {
           _storageType = serverCfg['StorageType'].toString();
@@ -1145,28 +1142,6 @@ class _UserMenuState extends State<UserMenu> {
                       },
                       icon: LucideIcons.zap,
                     ),
-                    // 本地搜索选项（本地模式下不显示）
-                    if (!_isLocalMode) ...[
-                      // 分割线
-                      Container(
-                        height: 1,
-                        color: widget.isDarkMode
-                            ? const Color(0xFF374151)
-                            : const Color(0xFFe5e7eb),
-                      ),
-                      _buildToggleOption(
-                        title: '本地搜索',
-                        value: _localSearch,
-                        onChanged: (value) async {
-                          await UserDataService.saveLocalSearch(value);
-                          if (!mounted) return;
-                          setState(() {
-                            _localSearch = value;
-                          });
-                        },
-                        icon: LucideIcons.search,
-                      ),
-                    ],
                     // 分割线
                     Container(
                       height: 1,

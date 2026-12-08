@@ -22,6 +22,8 @@ class SSESearchService {
   String _buffer = ''; // 用于缓冲不完整的 UTF-8 字符
   int _completedSources = 0; // 跟踪完成的源数量
   int _totalSources = 0; // 总源数量
+  int _resultCount = 0; // 已收到的结果条数（用于判定是否需要回落本地搜索）
+  bool _fallbackStarted = false; // 是否已回落到本地搜索
   Timer? _timeoutTimer; // 超时定时器
 
   /// 获取增量结果流
@@ -53,9 +55,10 @@ class SSESearchService {
           ? await LocalModeStorageService.getSearchSources()
           : await ApiService.getSearchResources();
 
-      // 过滤掉被禁用的资源
-      final resources =
-          allResources.where((resource) => !resource.disabled).toList();
+      // 过滤掉被禁用的资源和 tvbox 线路（本地直连无法处理 tvbox: 前缀，需服务端聚合）
+      final resources = allResources
+          .where((resource) => !resource.disabled && !resource.key.startsWith('tvbox:'))
+          .toList();
 
       if (resources.isEmpty) {
         _errorController?.add('没有可用的搜索资源');
@@ -167,6 +170,8 @@ class SSESearchService {
     _currentQuery = query.trim();
     _sourceErrors.clear();
     _completedSources = 0;
+    _resultCount = 0;
+    _fallbackStarted = false;
 
     // 初始化流控制器
     _incrementalResultsController =
@@ -176,8 +181,8 @@ class SSESearchService {
 
     _isConnected = true;
 
-    // 设置15秒超时定时器
-    _timeoutTimer = Timer(const Duration(seconds: 15), () {
+    // 设置60秒超时定时器（服务端聚合 115+ 源，15 秒必然误判超时）
+    _timeoutTimer = Timer(const Duration(seconds: 60), () {
       if (_isConnected) {
         _handleTimeout();
       }
@@ -186,12 +191,6 @@ class SSESearchService {
     // 检查是否启用本地搜索或本地模式
     final isLocalMode = await UserDataService.getIsLocalMode();
     if (isLocalMode) {
-      localSearch(query);
-      return;
-    }
-
-    final isLocalSearch = await UserDataService.getLocalSearch();
-    if (isLocalSearch) {
       localSearch(query);
       return;
     }
@@ -262,7 +261,11 @@ class SSESearchService {
   /// 处理 SSE 响应
   void _handleSSEResponse(http.StreamedResponse response) async {
     if (response.statusCode != 200) {
-      _errorController?.add('SSE 连接失败: ${response.statusCode}');
+      if (_resultCount == 0) {
+        _fallbackToLocal('SSE HTTP ${response.statusCode}');
+      } else {
+        _errorController?.add('SSE 连接失败: ${response.statusCode}');
+      }
       return;
     }
 
@@ -346,6 +349,7 @@ class SSESearchService {
 
     // 只发送增量结果更新，避免全量重渲染
     if (event.results.isNotEmpty) {
+      _resultCount += event.results.length;
       _incrementalResultsController?.add(List.from(event.results));
     }
 
@@ -438,13 +442,44 @@ class SSESearchService {
       return;
     }
 
-    // 其他错误才显示给用户
+    // 一条结果都没有时静默回落本地直连，否则才把错误抛给用户
+    if (_resultCount == 0) {
+      _fallbackToLocal('SSE 错误: ${error.toString()}');
+      return;
+    }
     _errorController?.add('SSE 错误: ${error.toString()}');
   }
 
   /// 处理 SSE 关闭
   void _handleDone() {
-    _isConnected = false;
+    if (_isConnected) {
+      if (_resultCount == 0) {
+        // 流被提前关闭且一条结果都没有：交给本地直连兜底
+        _fallbackToLocal('SSE 提前关闭且无结果');
+        return;
+      }
+      // 有结果但没收到 complete：补一个完成事件，避免进度条卡住
+      _completedSources = _totalSources;
+      _progressController?.add(SearchProgress(
+        totalSources: _totalSources,
+        completedSources: _completedSources,
+        currentSource: null,
+        isComplete: true,
+      ));
+    }
+    _closeConnection();
+  }
+
+  /// 服务端聚合不可用（未登录/接口异常/零结果）时，静默回落到本地直连搜索
+  void _fallbackToLocal(String reason) {
+    if (_fallbackStarted || _resultCount > 0) return;
+    final q = _currentQuery;
+    if (q == null || q.isEmpty) return;
+    _fallbackStarted = true;
+    print('服务端聚合搜索回落到本地直连: $reason');
+    _closeConnection();
+    _isConnected = true;
+    localSearch(q);
   }
 
   /// 停止搜索

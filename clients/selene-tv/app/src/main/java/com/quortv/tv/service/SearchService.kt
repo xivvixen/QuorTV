@@ -92,13 +92,17 @@ object SearchService {
         _totalSources = 0
         _sourceErrors.clear()
 
-        val origin = AppDataService.getSearchOriginSync()
-        Log.d(TAG, "startSearch query=\"$trimmedQuery\" origin=${origin.key}")
+        Log.d(TAG, "startSearch query=\"$trimmedQuery\"")
         _searchJob = serviceScope.launch {
             try {
-                when (origin) {
-                    AppDataService.SearchOrigin.TV_DIRECT -> localSearch(trimmedQuery)
-                    AppDataService.SearchOrigin.SERVER_AGGREGATED -> serverAggregatedSearch(trimmedQuery)
+                // 单一入口、全源合并搜索：
+                // 1) 服务端聚合（GET /api/search/ws）覆盖 TVBox 全部线路 + 站内 CMS 源，是超集；
+                // 2) 服务端不可用（本地模式/未登录/接口报错）或聚合零结果时，自动回落 TV 直连源站。
+                // 两条通道不再由用户用设置切换，按一次搜索就全量搜。
+                val handledByServer = serverAggregatedSearch(trimmedQuery)
+                if (!handledByServer) {
+                    Log.d(TAG, "服务端聚合不可用或空结果，回落本地直连搜索")
+                    localSearch(trimmedQuery)
                 }
             } catch (e: CancellationException) {
                 Log.d(TAG, "搜索被取消")
@@ -265,11 +269,14 @@ object SearchService {
     }
 
     /**
-     * 服务端聚合搜索（SSE 流式）
-     * 命中条件由调用方在 startSearch 中读 SearchOrigin 决定
+     * 服务端聚合搜索（SSE 流式），覆盖 TVBox 全部线路 + 站内 CMS 源。
+     *
+     * @return true = 本次聚合已正常完成（或已产出结果），不需要再回落本地搜索；
+     *         false = 服务端不可用/未登录/接口异常/零结果，调用方应回落 [localSearch]。
      */
-    private suspend fun serverAggregatedSearch(query: String) = withContext(Dispatchers.IO) {
+    private suspend fun serverAggregatedSearch(query: String): Boolean = withContext(Dispatchers.IO) {
         var connection: HttpURLConnection? = null
+        var anyResult = false
         try {
             val baseUrl = AppDataService.getServerUrlSync()
                 ?: throw IllegalStateException("未配置服务器地址")
@@ -291,20 +298,13 @@ object SearchService {
 
             val code = connection.responseCode
             if (code == 401) {
-                _eventFlow.emit(SearchEvent.Error("登录状态失效，请重新登录"))
-                _eventFlow.emit(SearchEvent.Complete)
-                _isSearching = false
-                return@withContext
+                // 登录态失效：不在这里报错，交给本地直连源站兜底，避免用户看到红字却搜不到东西
+                Log.w(TAG, "服务端聚合搜索 401，回落本地直连搜索")
+                return@withContext false
             }
             if (code < 200 || code >= 300) {
-                val msg = if (code == 404)
-                    "服务端不支持流式聚合搜索，请检查后端版本"
-                else
-                    "服务端搜索失败 ($code)"
-                _eventFlow.emit(SearchEvent.Error(msg))
-                _eventFlow.emit(SearchEvent.Complete)
-                _isSearching = false
-                return@withContext
+                Log.w(TAG, "服务端聚合搜索 HTTP $code，回落本地直连搜索")
+                return@withContext false
             }
 
             Log.d(TAG, "服务端 SSE 已连接 code=$code url=$url")
@@ -351,6 +351,7 @@ object SearchService {
                                     }
                                 }
                                 if (parsed.isNotEmpty()) {
+                                    anyResult = true
                                     _eventFlow.emit(SearchEvent.Results(parsed))
                                 }
                             }
@@ -386,12 +387,16 @@ object SearchService {
                             _eventFlow.emit(SearchEvent.Complete)
                             _isSearching = false
                             completedNormally = true
-                            return@withContext
+                            return@withContext true
                         }
                     }
                 }
                 if (!completedNormally) {
-                    // 流被外部关闭或自然 EOF，未收到 complete：补一个收尾
+                    // 流被外部关闭或自然 EOF，未收到 complete
+                    if (!anyResult) {
+                        // 一条结果都没拿到：视为聚合不可用，让调用方回落本地搜索
+                        return@withContext false
+                    }
                     _eventFlow.emit(SearchEvent.Progress(SearchProgress(
                         totalSources = _totalSources,
                         completedSources = _completedSources.get(),
@@ -402,12 +407,17 @@ object SearchService {
                     _isSearching = false
                 }
             }
+            return@withContext true
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            _eventFlow.emit(SearchEvent.Error("服务端搜索异常: ${e.message}"))
-            _eventFlow.emit(SearchEvent.Complete)
-            _isSearching = false
+            Log.w(TAG, "服务端聚合搜索异常: ${e.message}")
+            if (anyResult) {
+                _eventFlow.emit(SearchEvent.Error("服务端搜索异常: ${e.message}"))
+                _eventFlow.emit(SearchEvent.Complete)
+                _isSearching = false
+            }
+            return@withContext anyResult
         } finally {
             try { connection?.disconnect() } catch (_: Exception) {}
             _serverConnection = null

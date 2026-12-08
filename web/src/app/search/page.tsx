@@ -38,6 +38,7 @@ function SearchPageClient() {
   const [totalSources, setTotalSources] = useState(0);
   const [completedSources, setCompletedSources] = useState(0);
   const pendingResultsRef = useRef<SearchResult[]>([]);
+  const resultCountRef = useRef(0);
   const flushTimerRef = useRef<number | null>(null);
   const [useFluidSearch, setUseFluidSearch] = useState(true);
   // 聚合卡片 refs 与聚合统计缓存
@@ -418,6 +419,7 @@ function SearchPageClient() {
       setCompletedSources(0);
       // 清理缓冲
       pendingResultsRef.current = [];
+      resultCountRef.current = 0;
       if (flushTimerRef.current) {
         clearTimeout(flushTimerRef.current);
         flushTimerRef.current = null;
@@ -469,6 +471,7 @@ function SearchPageClient() {
                       ? sortBatchForNoOrder(payload.results as SearchResult[])
                       : (payload.results as SearchResult[]);
                   pendingResultsRef.current.push(...incoming);
+                  resultCountRef.current += incoming.length;
                   if (!flushTimerRef.current) {
                     flushTimerRef.current = window.setTimeout(() => {
                       const toAppend = pendingResultsRef.current;
@@ -526,6 +529,21 @@ function SearchPageClient() {
           try { es.close(); } catch { }
           if (eventSourceRef.current === es) {
             eventSourceRef.current = null;
+          }
+          // 流式通道失败且一条结果都没有 → 回落到普通搜索接口（同样覆盖 CMS + TVBox 全量源）
+          if (resultCountRef.current === 0) {
+            fetch(`/api/search?q=${encodeURIComponent(trimmed)}`)
+              .then((response) => response.json())
+              .then((data) => {
+                if (currentQueryRef.current !== trimmed) return;
+                if (Array.isArray(data.results) && data.results.length > 0) {
+                  setSearchResults(data.results as SearchResult[]);
+                  resultCountRef.current = data.results.length;
+                  setTotalSources(1);
+                  setCompletedSources(1);
+                }
+              })
+              .catch(() => { /* 保持空结果，交给页面空状态 */ });
           }
         };
       } else {

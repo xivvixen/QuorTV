@@ -25,7 +25,6 @@ class UserDataService {
   static const String _autoSwitchTimeoutEnabledKey = 'auto_switch_timeout_enabled';
   static const String _autoSwitchTimeoutSecKey = 'auto_switch_timeout_sec';
   static const String _preloadNextEnabledKey = 'preload_next_enabled';
-  static const String _localSearchKey = 'local_search';
   static const String _isLocalModeKey = 'is_local_mode';
   static const String _aspectRatioKey = 'player_aspect_ratio_v1';
   static const String _decodeModeKey = 'player_decode_mode_v1';
@@ -432,18 +431,6 @@ class UserDataService {
   static Future<bool> getPreloadNextEnabled() async {
     final prefs = await SharedPreferences.getInstance();
     return prefs.getBool(_preloadNextEnabledKey) ?? true;
-  }
-
-  // 保存本地搜索设置
-  static Future<void> saveLocalSearch(bool enabled) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_localSearchKey, enabled);
-  }
-
-  // 获取本地搜索设置（默认为 false）
-  static Future<bool> getLocalSearch() async {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(_localSearchKey) ?? false;
   }
 
   // 保存本地模式设置

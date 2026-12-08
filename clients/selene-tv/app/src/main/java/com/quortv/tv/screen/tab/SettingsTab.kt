@@ -130,7 +130,6 @@ fun SettingsTab(
     var m3u8ProxyUrl by remember { mutableStateOf("") }
     var playerType by remember { mutableStateOf("") }
     var decodeMode by remember { mutableStateOf("") }
-    var searchOrigin by remember { mutableStateOf("") }
     var skipMode by remember { mutableStateOf(AppDataService.getSkipModeSync()) }
     var autoSwitchTimeoutSec by remember { mutableIntStateOf(AppDataService.getAutoSwitchTimeoutSecSync()) }
     var savedAccounts by remember { mutableStateOf(AppDataService.getSavedAccountsSync()) }
@@ -149,7 +148,6 @@ fun SettingsTab(
     var showBangumiImageSourceDialog by remember { mutableStateOf(false) }
     var showPlayerTypeDialog by remember { mutableStateOf(false) }
     var showDecodeModeDialog by remember { mutableStateOf(false) }
-    var showSearchOriginDialog by remember { mutableStateOf(false) }
     var showSkipModeDialog by remember { mutableStateOf(false) }
     var showAutoSwitchTimeoutDialog by remember { mutableStateOf(false) }
     var showSwitchAccountDialog by remember { mutableStateOf(false) }
@@ -175,7 +173,6 @@ fun SettingsTab(
     val decodeModeFocusRequester = remember { FocusRequester() }
     val skipModeFocusRequester = remember { FocusRequester() }
     val autoSwitchTimeoutFocusRequester = remember { FocusRequester() }
-    val searchOriginFocusRequester = remember { FocusRequester() }
     val doubanImageSourceFocusRequester = remember { FocusRequester() }
     val bangumiDataSourceFocusRequester = remember { FocusRequester() }
     val bangumiImageSourceFocusRequester = remember { FocusRequester() }
@@ -242,7 +239,6 @@ fun SettingsTab(
         m3u8ProxyUrl = AppDataService.getM3u8ProxyUrl()
         playerType = AppDataService.getPlayerTypeDisplayName()
         decodeMode = AppDataService.getDecodeModeDisplayName()
-        searchOrigin = AppDataService.getSearchOriginDisplayName()
         // 加载可用 IP 列表（网络接口枚举可能阻塞，放到 IO 线程）
         val ips = withContext(Dispatchers.IO) { getAllIpAddresses() }
         availableIps = ips
@@ -436,20 +432,6 @@ fun SettingsTab(
                     onClick = { showM3u8ProxyDialog = true },
                     modifier = Modifier.focusRequester(m3u8ProxyFocusRequester)
                 )
-
-                if (!isLocalMode) {
-                    Spacer(modifier = Modifier.height(18.dp))
-
-                    // —— 搜索 ——
-                    SectionLabel("搜索")
-                    SettingRow(
-                        label = "搜索发起方",
-                        value = searchOrigin.ifEmpty { AppDataService.SearchOrigin.TV_DIRECT.displayName },
-                        showDivider = false,
-                        onClick = { showSearchOriginDialog = true },
-                        modifier = Modifier.focusRequester(searchOriginFocusRequester),
-                    )
-                }
 
                 Spacer(modifier = Modifier.height(18.dp))
 
@@ -854,27 +836,6 @@ fun SettingsTab(
                     .apply { if (on) add(key) else remove(key) }
                 coroutineScope.launch { AppDataService.setDanmakuSourceEnabled(key, on) }
             },
-        )
-    }
-
-    // 搜索发起方选择弹框
-    AnimatedSelectDialog(
-        visible = showSearchOriginDialog,
-        onDismiss = { showSearchOriginDialog = false },
-        onClosed = { searchOriginFocusRequester.requestFocus() }
-    ) { onClose ->
-        SourceSelectDialogContent(
-            title = "选择搜索发起方",
-            options = AppDataService.SearchOrigin.entries.map { it.displayName },
-            currentValue = searchOrigin,
-            onSelected = { displayName ->
-                coroutineScope.launch {
-                    AppDataService.saveSearchOrigin(displayName)
-                    searchOrigin = displayName
-                }
-                onClose()
-            },
-            onDismiss = onClose
         )
     }
 
