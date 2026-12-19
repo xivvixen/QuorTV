@@ -30,6 +30,7 @@ function SearchPageClient() {
   const searchParams = useSearchParams();
   const currentQueryRef = useRef<string>('');
   const [searchQuery, setSearchQuery] = useState('');
+  const [retryNonce, setRetryNonce] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
   const [showResults, setShowResults] = useState(false);
   const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
@@ -513,7 +514,6 @@ function SearchPageClient() {
         };
 
         es.onerror = () => {
-          setIsLoading(false);
           // 错误时也清空缓冲
           if (pendingResultsRef.current.length > 0) {
             const toAppend = pendingResultsRef.current;
@@ -530,7 +530,7 @@ function SearchPageClient() {
           if (eventSourceRef.current === es) {
             eventSourceRef.current = null;
           }
-          // 流式通道失败且一条结果都没有 → 回落到普通搜索接口（同样覆盖 CMS + TVBox 全量源）
+          // 流式通道失败且一条结果都没有 → 回落到普通搜索接口（保持 loading 态直至回落完成）
           if (resultCountRef.current === 0) {
             fetch(`/api/search?q=${encodeURIComponent(trimmed)}`)
               .then((response) => response.json())
@@ -543,7 +543,14 @@ function SearchPageClient() {
                   setCompletedSources(1);
                 }
               })
-              .catch(() => { /* 保持空结果，交给页面空状态 */ });
+              .catch(() => { /* 保持空结果，交给页面空状态 */ })
+              .finally(() => {
+                if (currentQueryRef.current === trimmed) {
+                  setIsLoading(false);
+                }
+              });
+          } else {
+            setIsLoading(false);
           }
         };
       } else {
@@ -578,7 +585,7 @@ function SearchPageClient() {
       setShowResults(false);
       setShowSuggestions(false);
     }
-  }, [searchParams]);
+  }, [searchParams, retryNonce]);
 
   // 组件卸载时，关闭可能存在的连接
   useEffect(() => {
@@ -720,17 +727,44 @@ function SearchPageClient() {
           {showResults ? (
             <section className='mb-12'>
               {/* 标题 */}
-              <div className='mb-4'>
-                <h2 className='text-xl font-bold text-gray-800 dark:text-gray-200'>
-                  搜索结果
+              <div className='mb-4 flex items-center justify-between gap-2 flex-wrap'>
+                <h2 className='text-xl font-bold text-gray-800 dark:text-gray-200 flex items-center flex-wrap gap-2'>
+                  <span>搜索结果</span>
                   {totalSources > 0 && useFluidSearch && (
-                    <span className='ml-2 text-sm font-normal text-gray-500 dark:text-gray-400'>
-                      {completedSources}/{totalSources}
+                    <span className='text-sm font-normal text-gray-500 dark:text-gray-400'>
+                      {completedSources}/{totalSources} 源
+                    </span>
+                  )}
+                  {searchResults.length > 0 && (
+                    <span className='text-sm font-normal text-gray-500 dark:text-gray-400'>
+                      · {viewMode === 'agg' ? `${filteredAggResults.length} 部` : `${filteredAllResults.length} 条`}
                     </span>
                   )}
                   {isLoading && useFluidSearch && (
-                    <span className='ml-2 inline-block align-middle'>
-                      <span className='inline-block h-3 w-3 border-2 border-gray-300 border-t-green-500 rounded-full animate-spin'></span>
+                    <span className='inline-flex items-center gap-2'>
+                      <span className='inline-block h-3.5 w-3.5 border-2 border-gray-300 border-t-green-500 rounded-full animate-spin'></span>
+                      <button
+                        type='button'
+                        onClick={() => {
+                          try {
+                            eventSourceRef.current?.close();
+                          } catch { }
+                          eventSourceRef.current = null;
+                          if (pendingResultsRef.current.length > 0) {
+                            const toAppend = pendingResultsRef.current;
+                            pendingResultsRef.current = [];
+                            if (flushTimerRef.current) {
+                              clearTimeout(flushTimerRef.current);
+                              flushTimerRef.current = null;
+                            }
+                            setSearchResults((prev) => prev.concat(toAppend));
+                          }
+                          setIsLoading(false);
+                        }}
+                        className='text-xs font-normal px-2 py-0.5 rounded-full border border-gray-300 text-gray-600 hover:text-red-500 hover:border-red-300 transition-colors dark:border-gray-600 dark:text-gray-300 dark:hover:text-red-400 dark:hover:border-red-500'
+                      >
+                        停止
+                      </button>
                     </span>
                   )}
                 </h2>
@@ -773,8 +807,16 @@ function SearchPageClient() {
                     <div className='animate-spin rounded-full h-8 w-8 border-b-2 border-green-500'></div>
                   </div>
                 ) : (
-                  <div className='text-center text-gray-500 py-8 dark:text-gray-400'>
-                    未找到相关结果
+                  <div className='text-center text-gray-500 py-10 dark:text-gray-400 space-y-3'>
+                    <p>未找到与「{searchQuery.trim()}」相关的结果</p>
+                    <p className='text-xs text-gray-400 dark:text-gray-500'>可以尝试简化关键词，或重新搜索</p>
+                    <button
+                      type='button'
+                      onClick={() => setRetryNonce((n) => n + 1)}
+                      className='inline-flex items-center px-4 py-1.5 text-sm rounded-full bg-green-500/10 text-green-600 hover:bg-green-500/20 transition-colors dark:bg-green-500/20 dark:text-green-400'
+                    >
+                      重新搜索
+                    </button>
                   </div>
                 )
               ) : (
@@ -884,7 +926,7 @@ function SearchPageClient() {
                     >
                       {item}
                     </button>
-                    {/* 删除按钮 */}
+                    {/* 删除按钮（移动端触控常显，桌面端悬停显示） */}
                     <button
                       aria-label='删除搜索历史'
                       onClick={(e) => {
@@ -892,7 +934,7 @@ function SearchPageClient() {
                         e.preventDefault();
                         deleteSearchHistory(item); // 事件监听会自动更新界面
                       }}
-                      className='absolute -top-1 -right-1 w-4 h-4 opacity-0 group-hover:opacity-100 bg-gray-400 hover:bg-red-500 text-white rounded-full flex items-center justify-center text-[10px] transition-colors'
+                      className='absolute -top-1 -right-1 w-4 h-4 opacity-75 sm:opacity-0 sm:group-hover:opacity-100 bg-gray-400 hover:bg-red-500 text-white rounded-full flex items-center justify-center text-[10px] transition-opacity transition-colors'
                     >
                       <X className='w-3 h-3' />
                     </button>

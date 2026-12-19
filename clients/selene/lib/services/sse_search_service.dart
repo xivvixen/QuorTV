@@ -217,8 +217,11 @@ class SSESearchService {
         },
       );
 
-      // 创建 HTTP 客户端并开始 SSE 连接
+      // 发送 HTTP 请求（不要用 .asStream().listen(..., onDone: _handleDone)，
+      // 因为 Future.asStream() 会在收到响应头后立刻触发 onDone，
+      // 把还没读到数据的 SSE 流提前关闭并误判回落到本地直连搜索。）
       _client = http.Client();
+      final client = _client!;
       final request = http.Request('GET', sseUri);
       request.headers.addAll({
         'Accept': 'text/event-stream',
@@ -226,40 +229,39 @@ class SSESearchService {
         'Cookie': cookies,
       });
 
-      _subscription = _client!.send(request).asStream().listen(
-        _handleSSEResponse,
-        onError: (error) {
-          // 静默处理连接关闭错误，不显示给用户
-          final errorString = error.toString().toLowerCase();
-          if (errorString.contains('connection closed') ||
-              errorString.contains('clientexception') ||
-              errorString.contains('connection terminated')) {
-            // 连接被关闭，这是正常情况，静默处理
-            return;
-          }
-          _handleError(error);
-        },
-        onDone: _handleDone,
-      );
+      final streamedResponse = await client.send(request);
+      if (!_isConnected || _client != client) {
+        return;
+      }
+      await _handleSSEResponse(streamedResponse);
+      if (_isConnected && _client == client) {
+        _handleDone();
+      }
     } catch (e) {
-      _isConnected = false;
+      _closeConnection();
 
-      // 检查是否是连接关闭错误，如果是则静默处理
+      // 检查是否是连接关闭错误
       final errorString = e.toString().toLowerCase();
       if (errorString.contains('connection closed') ||
           errorString.contains('clientexception') ||
           errorString.contains('connection terminated')) {
-        // 连接被关闭，这是正常情况，静默处理
+        if (_resultCount == 0 && !_fallbackStarted) {
+          _fallbackToLocal('SSE 连接中断: ${e.toString()}');
+        }
         return;
       }
 
+      if (_resultCount == 0 && !_fallbackStarted) {
+        _fallbackToLocal('SSE 连接失败: ${e.toString()}');
+        return;
+      }
       _errorController?.add('连接失败: ${e.toString()}');
       rethrow;
     }
   }
 
   /// 处理 SSE 响应
-  void _handleSSEResponse(http.StreamedResponse response) async {
+  Future<void> _handleSSEResponse(http.StreamedResponse response) async {
     if (response.statusCode != 200) {
       if (_resultCount == 0) {
         _fallbackToLocal('SSE HTTP ${response.statusCode}');
@@ -415,7 +417,7 @@ class SSESearchService {
       isComplete: true,
     ));
 
-    _errorController?.add('搜索超时（15秒）');
+    _errorController?.add('搜索超时（60秒）');
     _closeConnection();
   }
 
@@ -432,13 +434,17 @@ class SSESearchService {
   void _handleError(error) {
     _isConnected = false;
 
-    // 检查是否是连接关闭错误，如果是则忽略
+    // 检查是否是连接关闭错误
     final errorString = error.toString().toLowerCase();
     if (errorString.contains('connection closed') ||
         errorString.contains('clientexception') ||
         errorString.contains('connection terminated')) {
-      // 连接被关闭，这是正常情况，不显示错误
       print('搜索连接已关闭: ${error.toString()}');
+      if (_resultCount == 0 && !_fallbackStarted) {
+        _fallbackToLocal('SSE 连接中断: ${error.toString()}');
+      } else {
+        _closeConnection();
+      }
       return;
     }
 

@@ -48,6 +48,7 @@ object SearchService {
     private const val SEARCH_TIMEOUT_MS = 15000L
     private const val SINGLE_SOURCE_TIMEOUT_MS = 13000L
     private const val SSE_CONNECT_TIMEOUT_MS = 15000
+    private const val SERVER_SEARCH_TIMEOUT_MS = 75000L
 
     // 搜索运行在服务自有的 scope 上，stopSearch 才能真正持有并取消 Job
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -99,7 +100,14 @@ object SearchService {
                 // 1) 服务端聚合（GET /api/search/ws）覆盖 TVBox 全部线路 + 站内 CMS 源，是超集；
                 // 2) 服务端不可用（本地模式/未登录/接口报错）或聚合零结果时，自动回落 TV 直连源站。
                 // 两条通道不再由用户用设置切换，按一次搜索就全量搜。
-                val handledByServer = serverAggregatedSearch(trimmedQuery)
+                val handledByServer = withTimeoutOrNull(SERVER_SEARCH_TIMEOUT_MS) {
+                    serverAggregatedSearch(trimmedQuery)
+                } ?: run {
+                    Log.w(TAG, "服务端聚合搜索总超时(${SERVER_SEARCH_TIMEOUT_MS}ms)，强制断开并回落本地直连搜索")
+                    try { _serverConnection?.disconnect() } catch (_: Exception) {}
+                    _serverConnection = null
+                    false
+                }
                 if (!handledByServer) {
                     Log.d(TAG, "服务端聚合不可用或空结果，回落本地直连搜索")
                     localSearch(trimmedQuery)

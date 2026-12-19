@@ -14,7 +14,9 @@ class ExternalHost {
     this.args = opts.args || [];
     this.cwd = opts.cwd;
     this.defaultTimeout = opts.timeout || 20000;
+    this.coldStartGraceMs = opts.coldStartGraceMs === undefined ? 12000 : Number(opts.coldStartGraceMs);
     this.idleMs = opts.idleMs === undefined ? 60000 : Number(opts.idleMs);
+    this.onLog = typeof opts.onLog === 'function' ? opts.onLog : null;
     this.proc = null;
     this._children = new Set();
     this._idleTimer = null;
@@ -31,8 +33,12 @@ class ExternalHost {
   }
 
   _log(line) {
-    this.logs.push(new Date().toISOString() + ' ' + line);
+    const entry = new Date().toISOString() + ' ' + line;
+    this.logs.push(entry);
     if (this.logs.length > 200) this.logs.shift();
+    if (this.onLog) {
+      try { this.onLog('[' + this.name + '-host] ' + line); } catch (e) {}
+    }
   }
 
   _clearIdle() {
@@ -153,15 +159,20 @@ class ExternalHost {
   }
 
   request(payload, timeoutMs) {
-    const timeout = timeoutMs || this.defaultTimeout;
+    const baseTimeout = timeoutMs || this.defaultTimeout;
     const run = () => new Promise((resolve, reject) => {
       this._clearIdle();
-      if (!this.alive()) {
+      const wasCold = !this.alive();
+      if (wasCold) {
         try { this._spawn(); } catch (e) {
           reject(Object.assign(new Error('引擎启动失败: ' + e.message), { code: 'ENGINE_DOWN' }));
           return;
         }
       }
+      // 冷启动（Python/JVM）额外给予启动宽限时间，避免刚拉起就被 3.5~6s 探活超时强杀重启
+      const timeout = wasCold && this.coldStartGraceMs > 0
+        ? baseTimeout + this.coldStartGraceMs
+        : baseTimeout;
       const id = this.nextId++;
       const msg = Object.assign({}, payload, { id: id });
       const timer = setTimeout(() => {

@@ -520,6 +520,12 @@ async function searchAll(req, res, ctx) {
   if (!wd) throw Object.assign(new Error('缺少搜索词 wd'), { code: 'BAD_REQUEST' });
   const explicitSites = !!(ctx.query.sites && String(ctx.query.sites).trim());
   let targets = getSearchTargets(ctx);
+  if (ctx.query.exclude_sites) {
+    const excluded = new Set(String(ctx.query.exclude_sites).split(',').map((k) => k.trim()).filter(Boolean));
+    if (excluded.size > 0) {
+      targets = targets.filter((s) => !excluded.has(s.key));
+    }
+  }
 
   if (!explicitSites) {
     const seenEndpoint = new Set();

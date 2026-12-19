@@ -20,7 +20,7 @@ function createPatrol(options) {
   const intervalMs = Math.max(60 * 1000, Number(options.intervalMs) || 10 * 60 * 1000);
   const batch = Math.max(1, Math.min(Number(options.batch) || 12, 100));
   const concurrency = Math.max(1, Math.min(Number(options.concurrency) || 3, 8));
-  const timeout = Math.max(3000, Number(options.timeout) || 6000);
+  const timeout = Math.max(3000, Number(options.timeout) || 10000);
   const autoDisableAfter = Math.max(3, Number(options.autoDisableAfter) || 6);
   const NON_PLAYABLE_RE = /豆瓣|片单|配置|push|直播|预告|音乐|听歌|听书|戏曲|短视频|短视|相声|小品|商店|设置|急救|教学|编程|武术|地理|DJ|MTV|看球|我的云盘/i;
   const NON_PLAYABLE_API_RE = /^(?:csp_Douban|FishConfig|MDrive|YGP|alllive|MTV1|csp_LocalFile|csp_Push)$/i;

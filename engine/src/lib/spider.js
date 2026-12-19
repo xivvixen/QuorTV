@@ -27,6 +27,7 @@ class SpiderRegistry {
     this.cache = opts.cache || new LruCache({ max: 3000, ttl: 300 });
     this.jarManager = opts.jarManager || null;
     this.androidBridge = opts.androidBridge || null;
+    this.log = typeof opts.log === 'function' ? opts.log : null;
     this.engineStatus = {
       cms: { available: false, reason: '未初始化', inproc: true },
       m3u8: { available: false, reason: '未初始化', inproc: true },
@@ -80,7 +81,9 @@ class SpiderRegistry {
         command: process.env.TVBOX_PY || 'python3',
         args: [pyHost],
         cwd: this.root,
-        idleMs: 60000
+        idleMs: 60000,
+        coldStartGraceMs: 12000,
+        onLog: this.log
       });
       this.engineStatus.py = { available: true, reason: '', inproc: false, command: 'python3 ' + pyHost, lazy: true };
     } else {
@@ -97,7 +100,9 @@ class SpiderRegistry {
         args: ['-Dwebtv.root=' + this.root, '-Xms32m', '-Xmx256m', '-XX:+UseSerialGC', '-XX:MaxMetaspaceSize=128m', '-jar', jarHost],
         cwd: this.root,
         timeout: 30000,
-        idleMs: 60000
+        idleMs: 60000,
+        coldStartGraceMs: 15000,
+        onLog: this.log
       });
       this.engineStatus.jar = {
         available: true,

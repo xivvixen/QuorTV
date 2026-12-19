@@ -134,10 +134,11 @@ export async function searchTvboxOneSite(siteKey: string, query: string): Promis
   return list.map((it) => mapTvboxVodToSearchResult(it, cleanKey));
 }
 
-export async function searchTvboxAllSites(query: string): Promise<SearchResult[]> {
-  const data = await engineJson<{ list: any[] }>(
-    `/search?wd=${encodeURIComponent(query)}`
-  );
+export async function searchTvboxAllSites(query: string, excludeSiteKeys?: string[]): Promise<SearchResult[]> {
+  const qs = excludeSiteKeys && excludeSiteKeys.length > 0
+    ? `/search?wd=${encodeURIComponent(query)}&exclude_sites=${encodeURIComponent(excludeSiteKeys.join(','))}`
+    : `/search?wd=${encodeURIComponent(query)}`;
+  const data = await engineJson<{ list: any[] }>(qs);
   const list = data?.list || [];
   return list.map((it) => mapTvboxVodToSearchResult(it));
 }

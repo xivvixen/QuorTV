@@ -5,7 +5,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getAuthInfoFromCookie } from '@/lib/auth';
 import { getAvailableApiSites, getCacheTime, getConfig } from '@/lib/config';
 import { searchFromApi } from '@/lib/downstream';
-import { getAllowedTvboxSiteKeys, searchTvboxAllSites } from '@/lib/tvbox';
+import { getAllowedTvboxSiteKeys, getEnabledTvboxSites, searchTvboxAllSites } from '@/lib/tvbox';
 import { filterAdultSites, filterAdultVods, isAdultAllowed } from '@/lib/adult';
 
 export const runtime = 'nodejs';
@@ -56,9 +56,23 @@ export async function GET(request: NextRequest) {
 
   try {
     const skipTvbox = allowedTvboxSet !== null && allowedTvboxSet.size === 0;
+    const excludeTvboxKeys: string[] = [];
+    let hasVisibleTvbox = !skipTvbox;
+    if (!skipTvbox) {
+      const enabledTvbox = await getEnabledTvboxSites();
+      const visibleTvbox = allowedTvboxSet === null
+        ? enabledTvbox
+        : enabledTvbox.filter((s) => allowedTvboxSet.has(s.key));
+      const safeTvbox = adultAllowed ? visibleTvbox : filterAdultSites(visibleTvbox as any[]);
+      const safeKeySet = new Set(safeTvbox.map((s: any) => String(s.key)));
+      for (const s of enabledTvbox) {
+        if (!safeKeySet.has(s.key)) excludeTvboxKeys.push(s.key);
+      }
+      hasVisibleTvbox = safeTvbox.length > 0;
+    }
     const [results, rawTvboxResults] = await Promise.all([
       Promise.allSettled(searchPromises),
-      skipTvbox ? Promise.resolve([]) : searchTvboxAllSites(query).catch(() => []),
+      hasVisibleTvbox ? searchTvboxAllSites(query, excludeTvboxKeys).catch(() => []) : Promise.resolve([]),
     ]);
     const tvboxResults = allowedTvboxSet === null
       ? rawTvboxResults

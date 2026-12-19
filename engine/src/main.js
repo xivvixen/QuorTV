@@ -22,7 +22,9 @@ const { createPatrol } = require('./lib/patrol');
 const { createStatsRoutes } = require('./routes/stats');
 const { Router, sendJson, CORS, envelope, wrap } = require('./lib/router');
 
-const VERSION = '1.0.0';
+const VERSION = (() => {
+  try { return require('../package.json').version || '1.0.0'; } catch (e) { return '1.0.0'; }
+})();
 // 只读 TVBOX_PORT：容器里 PORT 属于 Web 进程，引擎不能复用，否则两者会抢同一个端口
 const PORT = Number(process.env.TVBOX_PORT) || 3002;
 const HOST = process.env.TVBOX_HOST || '127.0.0.1';
@@ -38,7 +40,7 @@ const cache = new LruCache({ max: 3000, ttl: 300 });
 const jarManager = new JarManager({ dataDir: db.dataDir });
 const androidBridge = new AndroidBridge({ jarManager: jarManager });
 const packImporter = new PackImporter({ dataDir: db.dataDir });
-const spider = new SpiderRegistry({ root: ENGINE_ROOT, cache: cache, jarManager: jarManager, androidBridge: androidBridge });
+const spider = new SpiderRegistry({ root: ENGINE_ROOT, cache: cache, jarManager: jarManager, androidBridge: androidBridge, log: log });
 
 const router = new Router();
 
