@@ -156,6 +156,13 @@ fun titlesMatch(a: String, b: String): Boolean =
     normalizeTitleForMatch(a) == normalizeTitleForMatch(b)
 
 /**
+ * 判断是否为搜索阶段返回的 TVBox 懒加载占位源（episodes == ["tvbox:lazy"]），
+ * 这类源在搜索时还不知道真实集数，不能按 episodes.size == 1 强行判成 movie 拆到另一张卡片。
+ */
+fun SearchResult.isLazyTvboxPlaceholder(): Boolean =
+    source.startsWith("tvbox:") && episodes.size == 1 && episodes.firstOrNull() == "tvbox:lazy"
+
+/**
  * 生成聚合键
  */
 fun SearchResult.generateAggregateKey(): String {
@@ -166,16 +173,22 @@ fun SearchResult.generateAggregateKey(): String {
 }
 
 /**
- * 聚合搜索结果
+ * 聚合搜索结果（两阶段：先聚非占位源，再将 tvbox:lazy 占位源并入同片名+年份的主分组，
+ * 避免 TVBox 剧集因占位长度为 1 被误判为 movie 拆出，导致主卡片详情页看不到 TVBox 线路）。
  */
 fun aggregateSearchResults(results: List<SearchResult>): List<AggregatedSearchResult> {
-    val aggregatedMap = mutableMapOf<String, AggregatedSearchResult>()
-    
-    for (result in results) {
-        val key = result.generateAggregateKey()
+    val aggregatedMap = linkedMapOf<String, AggregatedSearchResult>()
+    val byTitleYear = mutableMapOf<String, String>()
+    val byTitle = mutableMapOf<String, String>()
+
+    fun normYear(y: String): String {
+        val t = y.trim()
+        return if (t.isEmpty() || t.equals("unknown", ignoreCase = true)) "" else t
+    }
+
+    fun appendToGroup(key: String, result: SearchResult, isLazy: Boolean) {
         val episodeCount = result.episodes.size.coerceAtLeast(1)
         val type = if (episodeCount > 1) "tv" else "movie"
-        
         val aggregated = aggregatedMap.getOrPut(key) {
             AggregatedSearchResult(
                 key = key,
@@ -185,29 +198,70 @@ fun aggregateSearchResults(results: List<SearchResult>): List<AggregatedSearchRe
                 cover = result.poster
             )
         }
-        
-        // 更新集数统计
-        aggregated.episodeCounts[result.sourceName] = episodeCount
-        
-        // 更新豆瓣 ID 统计
+
+        // 懒加载占位源的集数 1 只是占位符，不污染主分组的集数众数统计
+        if (!isLazy) {
+            aggregated.episodeCounts[result.sourceName] = episodeCount
+        } else if (aggregated.episodeCounts.isEmpty()) {
+            aggregated.episodeCounts[result.sourceName] = 1
+        }
+
         result.doubanId?.let { id ->
             aggregated.doubanIds[id] = (aggregated.doubanIds[id] ?: 0) + 1
         }
-        
-        // 添加来源（去重）
+
         if (result.sourceName !in aggregated.sourceNames) {
             aggregated.sourceNames.add(result.sourceName)
         }
-        
-        // 保存原始结果
+
         aggregated.originalResults.add(result)
-        
-        // 更新封面（优先使用有豆瓣 ID 的结果的封面）
-        if (result.doubanId != null && aggregated.cover.isEmpty()) {
+
+        if ((result.doubanId != null && aggregated.cover.isEmpty()) ||
+            (aggregated.cover.isEmpty() && result.poster.isNotEmpty())
+        ) {
             aggregatedMap[key] = aggregated.copy(cover = result.poster)
         }
     }
-    
+
+    val (lazyItems, normalItems) = results.partition { it.isLazyTvboxPlaceholder() }
+
+    // Pass 1: 非占位源（CMS 与已展开的 TVBox 源）
+    for (result in normalItems) {
+        val key = result.generateAggregateKey()
+        appendToGroup(key, result, isLazy = false)
+        val normTitle = normalizeTitleForMatch(result.title)
+        val ny = normYear(result.year)
+        if (normTitle.isNotEmpty()) {
+            if (ny.isNotEmpty()) {
+                val tyKey = "${normTitle}_$ny"
+                // 同片名+年份若既有 tv 又有 movie，优先把 tv 记为主分组
+                val existing = byTitleYear[tyKey]
+                if (existing == null || (result.episodes.size > 1 && existing.endsWith("_movie"))) {
+                    byTitleYear[tyKey] = key
+                }
+            }
+            val existingByTitle = byTitle[normTitle]
+            if (existingByTitle == null || (result.episodes.size > 1 && existingByTitle.endsWith("_movie"))) {
+                byTitle[normTitle] = key
+            }
+        }
+    }
+
+    // Pass 2: TVBox 懒加载占位源，优先并入同片名+年份（缺年份时并入同片名）主分组
+    for (result in lazyItems) {
+        val normTitle = normalizeTitleForMatch(result.title)
+        val ny = normYear(result.year)
+        val targetKey = when {
+            normTitle.isNotEmpty() && ny.isNotEmpty() && byTitleYear.containsKey("${normTitle}_$ny") ->
+                byTitleYear["${normTitle}_$ny"]!!
+            normTitle.isNotEmpty() && ny.isEmpty() && byTitle.containsKey(normTitle) ->
+                byTitle[normTitle]!!
+            else ->
+                "${normTitle}_${ny.ifEmpty { "unknown" }}_tvbox"
+        }
+        appendToGroup(targetKey, result, isLazy = true)
+    }
+
     return aggregatedMap.values.toList()
 }
 

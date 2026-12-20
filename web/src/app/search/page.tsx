@@ -55,10 +55,19 @@ function SearchPageClient() {
     return ref;
   };
 
+  const isLazyTvbox = (item: SearchResult) =>
+    Boolean(
+      item.source?.startsWith('tvbox:') &&
+        item.episodes?.length === 1 &&
+        item.episodes[0] === 'tvbox:lazy'
+    );
+
   const computeGroupStats = (group: SearchResult[]) => {
     const episodes = (() => {
       const countMap = new Map<number, number>();
-      group.forEach((g) => {
+      const nonLazy = group.filter((g) => !isLazyTvbox(g));
+      const pool = nonLazy.length > 0 ? nonLazy : group;
+      pool.forEach((g) => {
         const len = g.episodes?.length || 0;
         if (len > 0) countMap.set(len, (countMap.get(len) || 0) + 1);
       });
@@ -157,24 +166,67 @@ function SearchPageClient() {
     return order === 'asc' ? aNum - bNum : bNum - aNum;
   };
 
-  // 聚合后的结果（按标题和年份分组）
+  // 聚合后的结果（两阶段：先聚非占位源，再将 tvbox:lazy 占位源并入同片名+年份的主分组，
+  // 避免 TVBox 剧集因占位长度为 1 被拆成另一张 movie 卡片）
   const aggregatedResults = useMemo(() => {
     const map = new Map<string, SearchResult[]>();
-    const keyOrder: string[] = []; // 记录键出现的顺序
+    const keyOrder: string[] = [];
+    const byTitleYear = new Map<string, string>();
+    const byTitle = new Map<string, string>();
 
-    searchResults.forEach((item) => {
-      // 使用 title + year + type 作为键，year 必然存在，但依然兜底 'unknown'
-      const key = `${item.title.replaceAll(' ', '')}-${item.year || 'unknown'
-        }-${item.episodes.length === 1 ? 'movie' : 'tv'}`;
+    const normTitle = (t?: string) => (t || '').replace(/\s+/g, '').toLowerCase();
+    const normYear = (y?: string) => {
+      const s = (y || '').trim();
+      return !s || s.toLowerCase() === 'unknown' ? '' : s;
+    };
+
+    const pushItem = (key: string, item: SearchResult) => {
       const arr = map.get(key) || [];
-
-      // 如果是新的键，记录其顺序
-      if (arr.length === 0) {
-        keyOrder.push(key);
-      }
-
+      if (arr.length === 0) keyOrder.push(key);
       arr.push(item);
       map.set(key, arr);
+    };
+
+    const normalItems: SearchResult[] = [];
+    const lazyItems: SearchResult[] = [];
+    searchResults.forEach((item) => {
+      if (isLazyTvbox(item)) lazyItems.push(item);
+      else normalItems.push(item);
+    });
+
+    normalItems.forEach((item) => {
+      const nt = normTitle(item.title);
+      const ny = normYear(item.year);
+      const type = item.episodes.length === 1 ? 'movie' : 'tv';
+      const key = `${nt}-${ny || 'unknown'}-${type}`;
+      pushItem(key, item);
+      if (nt) {
+        if (ny) {
+          const ty = `${nt}-${ny}`;
+          const prev = byTitleYear.get(ty);
+          if (!prev || (type === 'tv' && prev.endsWith('-movie'))) {
+            byTitleYear.set(ty, key);
+          }
+        }
+        const prevT = byTitle.get(nt);
+        if (!prevT || (type === 'tv' && prevT.endsWith('-movie'))) {
+          byTitle.set(nt, key);
+        }
+      }
+    });
+
+    lazyItems.forEach((item) => {
+      const nt = normTitle(item.title);
+      const ny = normYear(item.year);
+      let key: string;
+      if (nt && ny && byTitleYear.has(`${nt}-${ny}`)) {
+        key = byTitleYear.get(`${nt}-${ny}`)!;
+      } else if (nt && !ny && byTitle.has(nt)) {
+        key = byTitle.get(nt)!;
+      } else {
+        key = `${nt}-${ny || 'unknown'}-tvbox`;
+      }
+      pushItem(key, item);
     });
 
     // 按出现顺序返回聚合结果

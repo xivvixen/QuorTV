@@ -58,28 +58,74 @@ class _SearchResultAggGridState extends State<SearchResultAggGrid>
     }
   }
 
-  /// 更新聚合结果
+  /// 更新聚合结果（两阶段：先聚非占位源，再将 tvbox:lazy 并入同片名+年份的主分组）
   void _updateAggregatedResults() {
     final newAggregatedResults = <String, AggregatedSearchResult>{};
     final newOrderedKeys = <String>[];
-    
-    for (final result in widget.results) {
-      final key = AggregatedSearchResult.generateKey(
-        result.title, 
-        result.year, 
-        result.episodes.length
-      );
-      
+    final byTitleYear = <String, String>{};
+    final byTitle = <String, String>{};
+
+    String normTitle(String t) => t.replaceAll(RegExp(r'\s+'), '').toLowerCase();
+    String normYear(String y) {
+      final s = y.trim();
+      return (s.isEmpty || s.toLowerCase() == 'unknown') ? '' : s;
+    }
+
+    void addToGroup(String key, SearchResult result) {
       if (newAggregatedResults.containsKey(key)) {
-        // 已存在，添加到现有聚合结果中
         newAggregatedResults[key] = newAggregatedResults[key]!.addResult(result);
       } else {
-        // 新的聚合结果
-        newAggregatedResults[key] = AggregatedSearchResult.fromSearchResult(result);
+        newAggregatedResults[key] =
+            AggregatedSearchResult.fromSearchResult(result, overrideKey: key);
         newOrderedKeys.add(key);
       }
     }
-    
+
+    final normalItems = <SearchResult>[];
+    final lazyItems = <SearchResult>[];
+    for (final result in widget.results) {
+      if (AggregatedSearchResult.isLazyTvbox(result)) {
+        lazyItems.add(result);
+      } else {
+        normalItems.add(result);
+      }
+    }
+
+    for (final result in normalItems) {
+      final nt = normTitle(result.title);
+      final ny = normYear(result.year);
+      final type = result.episodes.length > 1 ? 'tv' : 'movie';
+      final key = '${nt}_${ny.isEmpty ? 'unknown' : ny}_$type';
+      addToGroup(key, result);
+      if (nt.isNotEmpty) {
+        if (ny.isNotEmpty) {
+          final ty = '${nt}_$ny';
+          final prev = byTitleYear[ty];
+          if (prev == null || (type == 'tv' && prev.endsWith('_movie'))) {
+            byTitleYear[ty] = key;
+          }
+        }
+        final prevT = byTitle[nt];
+        if (prevT == null || (type == 'tv' && prevT.endsWith('_movie'))) {
+          byTitle[nt] = key;
+        }
+      }
+    }
+
+    for (final result in lazyItems) {
+      final nt = normTitle(result.title);
+      final ny = normYear(result.year);
+      String key;
+      if (nt.isNotEmpty && ny.isNotEmpty && byTitleYear.containsKey('${nt}_$ny')) {
+        key = byTitleYear['${nt}_$ny']!;
+      } else if (nt.isNotEmpty && ny.isEmpty && byTitle.containsKey(nt)) {
+        key = byTitle[nt]!;
+      } else {
+        key = '${nt}_${ny.isEmpty ? 'unknown' : ny}_tvbox';
+      }
+      addToGroup(key, result);
+    }
+
     setState(() {
       _aggregatedResults = newAggregatedResults;
       _orderedKeys = newOrderedKeys; // 直接使用新的顺序

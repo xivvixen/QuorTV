@@ -27,13 +27,23 @@ class AggregatedSearchResult {
     required this.addedTimestamp,
   });
 
+  /// 是否为搜索阶段返回的 TVBox 懒加载占位源
+  static bool isLazyTvbox(SearchResult result) {
+    return result.source.startsWith('tvbox:') &&
+        result.episodes.length == 1 &&
+        result.episodes.first == 'tvbox:lazy';
+  }
+
   /// 从搜索结果创建聚合结果
-  factory AggregatedSearchResult.fromSearchResult(SearchResult result) {
+  factory AggregatedSearchResult.fromSearchResult(SearchResult result, {String? overrideKey}) {
+    final isLazy = isLazyTvbox(result);
     final type = result.episodes.length > 1 ? 'tv' : 'movie';
-    final key = '${result.title}_${result.year}_$type';
+    final key = overrideKey ?? '${result.title}_${result.year}_$type';
     
     Map<String, int> episodeCounts = {};
-    episodeCounts[result.sourceName] = result.episodes.length;
+    if (!isLazy) {
+      episodeCounts[result.sourceName] = result.episodes.length;
+    }
     
     Map<String, int> doubanIds = {};
     if (result.doubanId != null && result.doubanId! > 0) {
@@ -57,7 +67,9 @@ class AggregatedSearchResult {
   /// 添加新的搜索结果到聚合结果中
   AggregatedSearchResult addResult(SearchResult result) {
     final newEpisodeCounts = Map<String, int>.from(episodeCounts);
-    newEpisodeCounts[result.sourceName] = result.episodes.length;
+    if (!isLazyTvbox(result)) {
+      newEpisodeCounts[result.sourceName] = result.episodes.length;
+    }
 
     final newDoubanIds = Map<String, int>.from(doubanIds);
     if (result.doubanId != null && result.doubanId! > 0) {
