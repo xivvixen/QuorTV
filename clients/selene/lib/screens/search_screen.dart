@@ -1023,7 +1023,46 @@ class _SearchScreenState extends State<SearchScreen>
                               ? const Color(0xFFb0b0b0)
                               : const Color(0xFF7f8c8d),
                         ),
-                      )
+                      ),
+                    if (_searchProgress != null && !_searchProgress!.isComplete) ...[
+                      const SizedBox(width: 8),
+                      GestureDetector(
+                        onTap: () {
+                          final prev = _searchProgress;
+                          _searchService.stopSearch();
+                          setState(() {
+                            if (prev != null) {
+                              _searchProgress = SearchProgress(
+                                totalSources: prev.totalSources,
+                                completedSources: prev.completedSources,
+                                currentSource: null,
+                                isComplete: true,
+                              );
+                            }
+                          });
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: themeService.isDarkMode
+                                  ? const Color(0xFF555555)
+                                  : const Color(0xFFcccccc),
+                            ),
+                          ),
+                          child: Text(
+                            '停止',
+                            style: FontUtils.poppins(
+                              fontSize: 11,
+                              color: themeService.isDarkMode
+                                  ? const Color(0xFFcccccc)
+                                  : const Color(0xFF666666),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ],
                 ],
               ),

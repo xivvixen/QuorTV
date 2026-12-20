@@ -9,6 +9,7 @@ const cms = require('../engines/cms');
 const proxyRoute = require('./proxy');
 const tvRoute = require('./tv');
 const crypto = require('node:crypto');
+const lineStats = require('../lib/line-stats');
 
 async function listSites(req, res, ctx) {
   const filter = {};
@@ -435,9 +436,61 @@ async function stopProbeJob() {
   return { stopped: false };
 }
 
+/**
+ * 一键禁用长期失效 / 熔断死源（只设 enabled=0，不删除，随时可手动恢复）
+ * 判定条件：probe.ok === false 或 lineStats 处于熔断冷却/连续失败 >= 3
+ */
+async function pruneDeadSites(req, res, ctx) {
+  const dryRun = String(ctx.query.dry_run || '') === '1';
+  const minConsecFail = Math.max(1, Number(ctx.query.min_fail) || 3);
+  const enabledSites = ctx.db.listSites({ enabledOnly: true }) || [];
+  const rankMap = new Map();
+  try {
+    const rows = lineStats.rank ? lineStats.rank() : [];
+    for (const r of rows) {
+      if (r && r.site) rankMap.set(r.site, r);
+    }
+  } catch (_) {}
+
+  const candidates = [];
+  for (const s of enabledSites) {
+    const probeFailed = s.probe && s.probe.ok === false;
+    const st = rankMap.get(s.key);
+    const cooling = !!(st && st.cooling);
+    const consecFail = Number((st && st.consec_fail) || 0);
+    if (probeFailed || cooling || consecFail >= minConsecFail) {
+      candidates.push({
+        key: s.key,
+        name: s.name,
+        reason: probeFailed
+          ? 'probe_fail'
+          : (cooling ? 'cooling' : 'consec_fail_' + consecFail)
+      });
+    }
+  }
+
+  let disabled = 0;
+  if (!dryRun) {
+    for (const c of candidates) {
+      try {
+        ctx.db.updateSite(c.key, { enabled: 0 });
+        disabled++;
+      } catch (_) {}
+    }
+  }
+  return {
+    dry_run: dryRun,
+    checked: enabledSites.length,
+    matched: candidates.length,
+    disabled: disabled,
+    samples: candidates.slice(0, 20)
+  };
+}
+
 module.exports = {
   mount: function (router) {
     router.get('/sites', wrap(listSites));
+    router.post('/sites/prune-dead', wrap(pruneDeadSites));
     router.patch('/sites/:key', wrap(patchSite));
     router.delete('/sites/:key', wrap(deleteSite));
     router.post('/probe', wrap(runProbe));

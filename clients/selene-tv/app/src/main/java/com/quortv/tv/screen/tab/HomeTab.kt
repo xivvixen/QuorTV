@@ -307,9 +307,21 @@ fun HomeTab(
                     Repositories.userData().getPlayRecords()
                 }
                 playRecordsMap = records
-                val newRecords = records.values
+                val normRe = Regex("[\\s\\-_·:：,，.。!！?？()（）【】\\[\\]《》「」'\"]+")
+                val seenTitles = HashSet<String>()
+                val deduped = records.values
                     .sortedByDescending { it.saveTime }
-                    .map { it.toVideoInfo() }
+                    .filter { rec ->
+                        val norm = rec.title.trim().lowercase().replace(normRe, "")
+                        val k = if (norm.isNotEmpty()) norm else "${rec.source}+${rec.id}"
+                        seenTitles.add(k)
+                    }
+                val (finished, active) = deduped.partition { rec ->
+                    rec.totalEpisodes > 0 &&
+                        rec.index >= rec.totalEpisodes &&
+                        (rec.totalTime <= 0 || rec.playTime.toDouble() / rec.totalTime.toDouble() >= 0.95)
+                }
+                val newRecords = (active + finished).map { it.toVideoInfo() }
                 // 数据未变则不重新赋值，避免触发 LazyRow 的 focusRestorer 把焦点重置到第一个
                 // （从详情返回时若 homeRefreshKey 刷新恰好在焦点恢复后完成，会抢走焦点）
                 if (newRecords != playRecords) playRecords = newRecords

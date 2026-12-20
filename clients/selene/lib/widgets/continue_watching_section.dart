@@ -158,6 +158,40 @@ class _ContinueWatchingSectionState extends State<ContinueWatchingSection>
     );
   }
 
+  /// 规范化片名用于同类跨源去重
+  String _normalizeTitle(String title) {
+    return title
+        .trim()
+        .toLowerCase()
+        .replaceAll(RegExp(r'''[\s\-_·:：,，.。!！?？()（）【】\[\]《》「」'"]+'''), '');
+  }
+
+  /// 判断播放记录是否已看完（末集且进度 >= 95%）
+  bool _isFinishedRecord(PlayRecord r) {
+    if (r.totalEpisodes <= 0) return false;
+    if (r.index < r.totalEpisodes) return false;
+    if (r.totalTime <= 0) return true;
+    return (r.playTime / r.totalTime) >= 0.95;
+  }
+
+  /// 同名剧跨源去重（保留最近播放）并将已看完条目沉底
+  List<PlayRecord> _dedupAndOrderRecords(List<PlayRecord> raw) {
+    final sorted = List<PlayRecord>.from(raw)
+      ..sort((a, b) => b.saveTime.compareTo(a.saveTime));
+    final seen = <String>{};
+    final deduped = <PlayRecord>[];
+    for (final r in sorted) {
+      final norm = _normalizeTitle(r.title);
+      final k = norm.isNotEmpty ? norm : '${r.source}+${r.id}';
+      if (seen.add(k)) {
+        deduped.add(r);
+      }
+    }
+    final active = deduped.where((r) => !_isFinishedRecord(r)).toList();
+    final finished = deduped.where(_isFinishedRecord).toList();
+    return [...active, ...finished];
+  }
+
   /// 加载播放记录
   Future<void> _loadPlayRecords() async {
     if (!mounted) return;
@@ -173,7 +207,7 @@ class _ContinueWatchingSectionState extends State<ContinueWatchingSection>
       final cachedRecordsRes = await _cacheService.getPlayRecords(context);
 
       if (cachedRecordsRes.success && cachedRecordsRes.data != null) {
-        final cachedRecords = cachedRecordsRes.data!;
+        final cachedRecords = _dedupAndOrderRecords(cachedRecordsRes.data!);
         // 有缓存数据，立即显示
         if (mounted) {
           setState(() {
@@ -840,7 +874,7 @@ class _ContinueWatchingSectionState extends State<ContinueWatchingSection>
         final cachedRecordsResult = await _cacheService.getPlayRecordsDirect(context);
         if (!mounted) return;
         if (cachedRecordsResult.success && cachedRecordsResult.data != null) {
-          final cachedRecords = cachedRecordsResult.data!;
+          final cachedRecords = _dedupAndOrderRecords(cachedRecordsResult.data!);
           setState(() {
             _playRecords = cachedRecords;
           });

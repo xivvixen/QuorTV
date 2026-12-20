@@ -82,6 +82,7 @@ const VideoCard = forwardRef<VideoCardHandle, VideoCardProps>(function VideoCard
   const router = useRouter();
   const [favorited, setFavorited] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [imgFailed, setImgFailed] = useState(false);
   const [showMobileActions, setShowMobileActions] = useState(false);
   const [searchFavorited, setSearchFavorited] = useState<boolean | null>(null); // 搜索结果的收藏状态
 
@@ -544,42 +545,58 @@ const VideoCard = forwardRef<VideoCardHandle, VideoCardProps>(function VideoCard
           }}
         >
           {/* 骨架屏 */}
-          {!isLoading && <ImagePlaceholder aspectRatio='aspect-[2/3]' />}
-          {/* 图片 */}
-          <Image
-            src={processImageUrl(actualPoster, actualTitle)}
-            alt={actualTitle}
-            fill
-            className={origin === 'live' ? 'object-contain' : 'object-cover'}
-            referrerPolicy='no-referrer'
-            loading='lazy'
-            onLoadingComplete={() => setIsLoading(true)}
-            onError={(e) => {
-              // 图片加载失败时的重试机制
-              const img = e.target as HTMLImageElement;
-              if (!img.dataset.retried) {
-                img.dataset.retried = 'true';
-                setTimeout(() => {
-                  img.src = processImageUrl(actualPoster, actualTitle);
-                }, 2000);
-              }
-            }}
-            style={{
-              // 禁用图片的默认长按效果
-              WebkitUserSelect: 'none',
-              userSelect: 'none',
-              WebkitTouchCallout: 'none',
-              pointerEvents: 'none', // 图片不响应任何指针事件
-            } as React.CSSProperties}
-            onContextMenu={(e) => {
-              e.preventDefault();
-              return false;
-            }}
-            onDragStart={(e) => {
-              e.preventDefault();
-              return false;
-            }}
-          />
+          {!isLoading && !imgFailed && actualPoster && <ImagePlaceholder aspectRatio='aspect-[2/3]' />}
+          {/* 图片 / 失效海报渐变兜底 */}
+          {imgFailed || !actualPoster ? (
+            <div className='absolute inset-0 flex flex-col items-center justify-center p-3 text-center bg-gradient-to-br from-slate-700 via-slate-800 to-emerald-950 text-white/90 select-none'>
+              <span className='text-sm font-semibold line-clamp-3 leading-snug'>
+                {actualTitle || '暂无封面'}
+              </span>
+              {source_name && (
+                <span className='mt-2 text-[10px] px-2 py-0.5 rounded-full bg-white/10 text-white/70 truncate max-w-full'>
+                  {source_name}
+                </span>
+              )}
+            </div>
+          ) : (
+            <Image
+              src={processImageUrl(actualPoster, actualTitle)}
+              alt={actualTitle}
+              fill
+              className={origin === 'live' ? 'object-contain' : 'object-cover'}
+              referrerPolicy='no-referrer'
+              loading='lazy'
+              onLoadingComplete={() => setIsLoading(true)}
+              onError={(e) => {
+                // 图片加载失败时重试一次，再次失败则切换渐变文字封面兜底（避免浏览器默认裂图）
+                const img = e.target as HTMLImageElement;
+                if (!img.dataset.retried) {
+                  img.dataset.retried = 'true';
+                  setTimeout(() => {
+                    img.src = processImageUrl(actualPoster, actualTitle);
+                  }, 1500);
+                } else {
+                  setImgFailed(true);
+                  setIsLoading(true);
+                }
+              }}
+              style={{
+                // 禁用图片的默认长按效果
+                WebkitUserSelect: 'none',
+                userSelect: 'none',
+                WebkitTouchCallout: 'none',
+                pointerEvents: 'none', // 图片不响应任何指针事件
+              } as React.CSSProperties}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                return false;
+              }}
+              onDragStart={(e) => {
+                e.preventDefault();
+                return false;
+              }}
+            />
+          )}
 
           {/* 悬浮遮罩 */}
           <div

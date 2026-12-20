@@ -23,20 +23,46 @@ export default function ContinueWatching({ className }: ContinueWatchingProps) {
   >([]);
   const [loading, setLoading] = useState(true);
 
-  // 处理播放记录数据更新的函数
+  // 规范化片名用于同类跨源去重
+  const normalizeTitle = (title?: string) =>
+    (title || '')
+      .trim()
+      .toLowerCase()
+      .replace(/[\s\-_·:：,，.。!！?？()（）【】[\]《》「」'"]+/g, '');
+
+  // 判断是否已看完（最后一集且播放进度 >= 95% 或无总时长但已至末集）
+  const isFinishedRecord = (r: PlayRecord) => {
+    if (!r.total_episodes || r.total_episodes <= 0) return false;
+    if (r.index < r.total_episodes) return false;
+    if (!r.total_time || r.total_time <= 0) return true;
+    return r.play_time / r.total_time >= 0.95;
+  };
+
+  // 处理播放记录数据更新的函数（按片名去重保留最近源，且将已看完条目沉底）
   const updatePlayRecords = (allRecords: Record<string, PlayRecord>) => {
     // 将记录转换为数组并根据 save_time 由近到远排序
-    const recordsArray = Object.entries(allRecords).map(([key, record]) => ({
-      ...record,
-      key,
-    }));
+    const recordsArray = Object.entries(allRecords)
+      .map(([key, record]) => ({
+        ...record,
+        key,
+      }))
+      .sort((a, b) => b.save_time - a.save_time);
 
-    // 按 save_time 降序排序（最新的在前面）
-    const sortedRecords = recordsArray.sort(
-      (a, b) => b.save_time - a.save_time
-    );
+    const seenTitles = new Set<string>();
+    const deduped: (PlayRecord & { key: string })[] = [];
+    for (const rec of recordsArray) {
+      const norm = normalizeTitle(rec.title);
+      const dedupKey = norm || rec.key;
+      if (seenTitles.has(dedupKey)) continue;
+      seenTitles.add(dedupKey);
+      deduped.push(rec);
+    }
 
-    setPlayRecords(sortedRecords);
+    // 仍在追更的置前，已看完的沉底（不丢记录但不再霸占首屏）
+    const active = deduped.filter((r) => !isFinishedRecord(r));
+    const finished = deduped.filter((r) => isFinishedRecord(r));
+
+    setPlayRecords([...active, ...finished]);
   };
 
   useEffect(() => {

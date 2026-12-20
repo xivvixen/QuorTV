@@ -60,6 +60,8 @@ export default function StatsPage() {
   const [error, setError] = useState<string | null>(null);
   const [days, setDays] = useState(7);
   const [busySite, setBusySite] = useState<string | null>(null);
+  const [pruning, setPruning] = useState(false);
+  const [pruneMsg, setPruneMsg] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -106,6 +108,31 @@ export default function StatsPage() {
   const runPatrol = async () => {
     await fetch('/api/tvbox/patrol/run', { method: 'POST' });
     await load();
+  };
+
+  const pruneDeadSites = async () => {
+    if (pruning) return;
+    setPruning(true);
+    setPruneMsg(null);
+    try {
+      const res = await fetch('/api/tvbox/sites/prune-dead', { method: 'POST' });
+      const json = await res.json();
+      if (!res.ok || !json?.ok) {
+        setPruneMsg(json?.error?.message || json?.error || '清理失败（需管理员权限）');
+        return;
+      }
+      const d = json.data || {};
+      setPruneMsg(
+        d.disabled > 0
+          ? `已自动禁用 ${d.disabled} 条失效/熔断源（共检查 ${d.checked} 条启用源），随时可在片库源管理恢复`
+          : `当前 ${d.checked ?? 0} 条启用源状态健康，无需清理`
+      );
+      await load();
+    } catch (e: any) {
+      setPruneMsg(e?.message || '请求失败');
+    } finally {
+      setPruning(false);
+    }
   };
 
   const total = data?.total;
@@ -167,14 +194,29 @@ export default function StatsPage() {
               <ShieldAlert className='h-4 w-4 text-sky-500' />
               源巡检
             </div>
-            <button
-              type='button'
-              onClick={runPatrol}
-              className='rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 px-3 py-1 text-xs hover:bg-gray-100 dark:hover:bg-gray-700'
-            >
-              立即巡检一轮
-            </button>
+            <div className='flex items-center gap-2'>
+              <button
+                type='button'
+                onClick={pruneDeadSites}
+                disabled={pruning}
+                className='rounded-lg border border-amber-400/60 bg-amber-500/10 px-3 py-1 text-xs text-amber-700 hover:bg-amber-500/20 disabled:opacity-50 dark:text-amber-300'
+              >
+                {pruning ? '清理中...' : '一键禁用失效/熔断源'}
+              </button>
+              <button
+                type='button'
+                onClick={runPatrol}
+                className='rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 px-3 py-1 text-xs hover:bg-gray-100 dark:hover:bg-gray-700'
+              >
+                立即巡检一轮
+              </button>
+            </div>
           </div>
+          {pruneMsg && (
+            <div className='mt-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs text-emerald-700 dark:text-emerald-300'>
+              {pruneMsg}
+            </div>
+          )}
           <div className='mt-2 grid grid-cols-2 gap-2 text-xs text-gray-700 dark:text-gray-300 md:grid-cols-5'>
             <div>状态：{data?.patrol?.enabled ? '启用' : '停用'}{data?.patrol?.running ? '（进行中）' : ''}</div>
             <div>已跑轮次：{data?.patrol?.rounds ?? 0}</div>
