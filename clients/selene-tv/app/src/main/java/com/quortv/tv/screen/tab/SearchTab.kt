@@ -1,6 +1,7 @@
 package com.quortv.tv.screen.tab
 
 import android.util.Log
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -29,6 +30,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -60,8 +63,10 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Devices
 import androidx.compose.ui.tooling.preview.Preview
@@ -1044,9 +1049,34 @@ private fun SearchInputSection(
     clearButtonFocusRequester: FocusRequester,
     onNavigateDown: () -> Unit
 ) {
-    // 跟踪清空按钮的焦点状态
+    // 跟踪清空按钮的焦点状态与输入框是否处于软键盘编辑态
     var isClearButtonFocused by remember { mutableStateOf(false) }
-    
+    var isEditing by remember { mutableStateOf(false) }
+    val textFieldFocusRequester = remember { FocusRequester() }
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val scope = rememberCoroutineScope()
+
+    // 编辑态按返回键：先收起输入法并退出编辑态，焦点留在搜索框本身（不跳回顶部 Tab 栏），
+    // 这样用户可直接按「下」去选搜索历史，不会在顶部光标和输入框之间死循环。
+    BackHandler(enabled = isEditing) {
+        keyboardController?.hide()
+        isEditing = false
+        scope.launch {
+            delay(50)
+            runCatching { inputFocusRequester.requestFocus() }
+        }
+    }
+
+    LaunchedEffect(isEditing) {
+        if (isEditing) {
+            delay(50)
+            runCatching { textFieldFocusRequester.requestFocus() }
+            keyboardController?.show()
+        } else {
+            keyboardController?.hide()
+        }
+    }
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1057,9 +1087,33 @@ private fun SearchInputSection(
         SearchInputField(
             value = query,
             onValueChange = onQueryChange,
-            onClear = onClear,
+            onSearch = {
+                keyboardController?.hide()
+                isEditing = false
+                onSearch()
+            },
+            onClear = {
+                keyboardController?.hide()
+                isEditing = false
+                onClear()
+            },
+            isEditing = isEditing,
+            onStartEditing = { isEditing = true },
+            onExitEditing = { moveDown ->
+                keyboardController?.hide()
+                isEditing = false
+                if (moveDown) {
+                    onNavigateDown()
+                } else {
+                    scope.launch {
+                        delay(50)
+                        runCatching { inputFocusRequester.requestFocus() }
+                    }
+                }
+            },
             showClearButton = showClearButton,
             focusRequester = inputFocusRequester,
+            textFieldFocusRequester = textFieldFocusRequester,
             clearButtonFocusRequester = clearButtonFocusRequester,
             onClearButtonFocusChanged = { isClearButtonFocused = it },
             modifier = Modifier
@@ -1069,23 +1123,46 @@ private fun SearchInputSection(
                     if (keyEvent.type == KeyEventType.KeyDown) {
                         when (keyEvent.key) {
                             Key.DirectionRight -> {
-                                if (showClearButton) {
-                                    clearButtonFocusRequester.requestFocus()
-                                } else {
-                                    buttonFocusRequester.requestFocus()
-                                }
-                                true
+                                if (!isEditing) {
+                                    if (showClearButton) {
+                                        clearButtonFocusRequester.requestFocus()
+                                    } else {
+                                        buttonFocusRequester.requestFocus()
+                                    }
+                                    true
+                                } else false
                             }
                             Key.DirectionDown -> {
+                                if (isEditing) {
+                                    keyboardController?.hide()
+                                    isEditing = false
+                                }
                                 onNavigateDown()
                                 true
+                            }
+                            Key.Back, Key.Escape -> {
+                                if (isEditing) {
+                                    keyboardController?.hide()
+                                    isEditing = false
+                                    scope.launch {
+                                        delay(50)
+                                        runCatching { inputFocusRequester.requestFocus() }
+                                    }
+                                    true
+                                } else false
                             }
                             Key.Enter -> {
                                 // 如果清空按钮获得焦点，不处理 Enter 键，让子组件处理
                                 if (isClearButtonFocused) {
                                     false
-                                } else {
+                                } else if (isEditing) {
+                                    keyboardController?.hide()
+                                    isEditing = false
                                     onSearch()
+                                    true
+                                } else {
+                                    // 浏览态按确定/回车进入编辑态弹出软键盘
+                                    isEditing = true
                                     true
                                 }
                             }
@@ -1124,35 +1201,34 @@ private fun SearchInputSection(
 }
 
 /**
- * 搜索输入框
+ * 搜索输入框（两段式 TV 焦点设计）：
+ * - 浏览态（isEditing=false）：仅聚焦外层 Surface，不弹系统输入法，遥控器按「下」可直接去选历史记录；
+ * - 编辑态（isEditing=true）：按确定键后才激活 BasicTextField 并弹出输入法；按返回键收起输入法并把焦点留在搜索框本身。
  */
 @Composable
 private fun SearchInputField(
     value: String,
     onValueChange: (String) -> Unit,
+    onSearch: () -> Unit,
     onClear: () -> Unit,
+    isEditing: Boolean,
+    onStartEditing: () -> Unit,
+    onExitEditing: (moveDown: Boolean) -> Unit,
     showClearButton: Boolean,
     focusRequester: FocusRequester,
+    textFieldFocusRequester: FocusRequester,
     clearButtonFocusRequester: FocusRequester,
     onClearButtonFocusChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var isFocused by remember { mutableStateOf(false) }
-    
+
     Box(
         modifier = modifier
             .height(42.dp)
             .background(
-                color = Color.White.copy(alpha = 0.08f),
+                color = if (isFocused || isEditing) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.08f),
                 shape = RoundedCornerShape(21.dp)
-            )
-            .then(
-                if (isFocused) {
-                    Modifier.background(
-                        color = Color.White.copy(alpha = 0.12f),
-                        shape = RoundedCornerShape(21.dp)
-                    )
-                } else Modifier
             )
             .padding(start = 18.dp, end = if (showClearButton) 8.dp else 18.dp),
         contentAlignment = Alignment.CenterStart
@@ -1161,34 +1237,73 @@ private fun SearchInputField(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            BasicTextField(
-                value = value,
-                onValueChange = onValueChange,
-                modifier = Modifier
-                    .weight(1f)
-                    .focusRequester(focusRequester)
-                    .onFocusChanged { focusState ->
-                        isFocused = focusState.isFocused
-                    },
-                textStyle = TextStyle(
-                    color = Color.White,
-                    fontSize = 16.sp
-                ),
-                cursorBrush = SolidColor(Color.White),
-                singleLine = true,
-                decorationBox = { innerTextField ->
-                    Box {
-                        if (value.isEmpty()) {
-                            Text(
-                                text = "输入关键词搜索",
-                                color = Color.White.copy(alpha = 0.5f),
-                                fontSize = 16.sp
-                            )
+            if (isEditing) {
+                BasicTextField(
+                    value = value,
+                    onValueChange = onValueChange,
+                    modifier = Modifier
+                        .weight(1f)
+                        .focusRequester(textFieldFocusRequester)
+                        .onFocusChanged { focusState ->
+                            isFocused = focusState.isFocused
+                        },
+                    textStyle = TextStyle(
+                        color = Color.White,
+                        fontSize = 16.sp
+                    ),
+                    cursorBrush = SolidColor(Color.White),
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(
+                        onSearch = { onSearch() },
+                        onDone = { onExitEditing(false) }
+                    ),
+                    decorationBox = { innerTextField ->
+                        Box {
+                            if (value.isEmpty()) {
+                                Text(
+                                    text = "输入关键词搜索",
+                                    color = Color.White.copy(alpha = 0.5f),
+                                    fontSize = 16.sp
+                                )
+                            }
+                            innerTextField()
                         }
-                        innerTextField()
+                    }
+                )
+            } else {
+                Surface(
+                    onClick = onStartEditing,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(38.dp)
+                        .focusRequester(focusRequester)
+                        .onFocusChanged { focusState ->
+                            isFocused = focusState.isFocused
+                        },
+                    scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
+                    shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(19.dp)),
+                    colors = ClickableSurfaceDefaults.colors(
+                        containerColor = Color.Transparent,
+                        focusedContainerColor = Color.Transparent
+                    )
+                ) {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        Text(
+                            text = if (value.isEmpty()) "按确定键输入关键词搜索（按↓选历史）" else value,
+                            color = if (value.isEmpty()) {
+                                if (isFocused) Color.White.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.5f)
+                            } else Color.White,
+                            fontSize = 16.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
-            )
+            }
             
             // 清空按钮 - X 图标
             if (showClearButton) {
