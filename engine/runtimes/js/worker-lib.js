@@ -546,8 +546,10 @@ function createRuntime(opts) {
 
   var context = vm.createContext(sandbox, { codeGeneration: { strings: allowEval, wasm: false }, name: 'lunatv-js:' + str(site.key) });
 
-  // 兼容 ESM `export default { ... }` / `export default function` / `export function ...` 写法
+  // 兼容 ESM `import ... from '...'` 与 `export default ...` 写法
   var execSource = rawSrc
+    .replace(/(^|[\r\n])\s*import\s+[^;\r\n]+?from\s+['"][^'"]+['"]\s*;?/g, '$1/* import shimmed */')
+    .replace(/(^|[\r\n])\s*import\s+['"][^'"]+['"]\s*;?/g, '$1/* side-effect import shimmed */')
     .replace(/(^|[\r\n])\s*export\s+default\s+/g, '$1module.exports = ')
     .replace(/(^|[\r\n])\s*export\s+(?=(async\s+)?function\b|const\b|let\b|var\b)/g, '$1');
   if (isQjsFactory) {

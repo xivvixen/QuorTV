@@ -298,11 +298,26 @@ module.exports = {
     return { key: site.key };
   },
 
+  // 剥离影视 App / TVBox 本地代理壳（如 http://127.0.0.1:10079/p/0/proxy/https://...）
+  _unwrapApi(rawApi) {
+    let s = String(rawApi || '').trim();
+    const m = /^https?:\/\/(?:127\.0\.0\.1|localhost):(?:10079|9978)\/p\/\d+\/proxy\/(.+)$/i.exec(s);
+    if (m && m[1]) {
+      let inner = m[1].trim();
+      if (/^https?%3a/i.test(inner)) {
+        try { inner = decodeURIComponent(inner); } catch (_) {}
+      }
+      if (/^https?:\/\//i.test(inner)) return inner;
+    }
+    return s;
+  },
+
   // 统一拉取 + 智能解析（CMS 三种返回形态都可能出现在同一个 api 上）
   async _fetch(site, params, ctx) {
-    const url = buildUrl(site.api, params);
+    const cleanApi = this._unwrapApi(site.api);
+    const url = buildUrl(cleanApi, params);
     const referer = site.referer || (function () {
-      try { return new URL(site.api).origin + '/'; } catch (e) { return ''; }
+      try { return new URL(cleanApi).origin + '/'; } catch (e) { return ''; }
     })();
     const res = await ctx.fetch(url, {
       timeout: site.timeout || 15000,

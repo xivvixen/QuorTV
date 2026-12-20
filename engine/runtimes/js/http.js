@@ -2,12 +2,18 @@
 // engines/js/http.js —— 主线程 HTTP 抓取（零依赖，node:http/https）
 const http = require('node:http');
 const https = require('node:https');
+const crypto = require('node:crypto');
 const zlib = require('node:zlib');
 const { UA_PC } = require('./util');
 
 const agentOpts = { keepAlive: false, maxSockets: 32, timeout: 20000 };
 const httpAgent = new http.Agent(agentOpts);
-const httpsAgent = new https.Agent(agentOpts);
+const httpsAgent = new https.Agent(Object.assign({}, agentOpts, {
+  rejectUnauthorized: false,
+  minVersion: 'TLSv1',
+  ciphers: 'DEFAULT:@SECLEVEL=0',
+  secureOptions: crypto.constants.SSL_OP_LEGACY_SERVER_CONNECT
+}));
 
 function fetchRaw(url, opt) {
   opt = opt || {};

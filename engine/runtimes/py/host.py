@@ -321,6 +321,21 @@ def _install_base_spider_shim():
         def getProxyUrl(self):
             return ''
 
+        _cache_store = {}
+
+        def getCache(self, key):
+            return self._cache_store.get(str(key))
+
+        def setCache(self, key, value):
+            self._cache_store[str(key)] = value
+            return value
+
+        def delCache(self, key):
+            self._cache_store.pop(str(key), None)
+
+        def getDependence(self):
+            return []
+
         def log(self, msg):
             log(msg)
 
@@ -343,29 +358,50 @@ def _sha1(s):
 
 
 def resolve_script(site, ctx=None):
-    """site.ext 支持 http(s) URL / file:// / 本地路径。返回本地 py 文件路径。"""
+    """优先使用指向 .py 脚本的 api（TVBox Python 源常见 api=xxx.py, ext='{"site":...}'），
+    再回退到 ext。支持 http(s) URL / file:// / 本地路径。返回本地 py 文件路径。"""
     if not os.path.isdir(SCRIPTS_DIR):
         os.makedirs(SCRIPTS_DIR)
     key = _safe_key(site.get('key'))
+    api = str(site.get('api') or '').strip()
     ext = str(site.get('ext') or '').strip()
-    if not ext:
-        api = str(site.get('api') or '').strip()
-        if api.endswith('.py'):
-            ext = api
-    if not ext:
-        raise ValueError('site.ext 为空：py 引擎需要 ext 指向 .py 脚本（URL 或本地路径）')
-    if os.path.isfile(ext):
-        return os.path.abspath(ext)
-    if ext.startswith('file://'):
-        p = urllib.parse.unquote(ext[7:])
+
+    def _looks_like_script(s):
+        if not s:
+            return False
+        if s.startswith('{') or s.startswith('['):
+            return False
+        return (
+            s.endswith('.py')
+            or '.py?' in s
+            or s.startswith('file://')
+            or os.path.isfile(s)
+            or bool(re.match(r'^https?://', s))
+        )
+
+    src = ''
+    if api and (api.endswith('.py') or '.py?' in api or os.path.isfile(api) or api.startswith('file://')):
+        src = api
+    elif _looks_like_script(ext):
+        src = ext
+    elif _looks_like_script(api):
+        src = api
+
+    if not src:
+        raise ValueError('未找到有效的 .py 脚本路径 (api=%s, ext=%s)' % (api[:80], ext[:80]))
+    if os.path.isfile(src):
+        return os.path.abspath(src)
+    if src.startswith('file://'):
+        p = urllib.parse.unquote(src[7:])
         if os.path.isfile(p):
             return os.path.abspath(p)
         raise ValueError('file:// 路径不存在: ' + p)
-    if not re.match(r'^https?://', ext):
-        cand = os.path.join(HERE, ext)
+    if not re.match(r'^https?://', src):
+        cand = os.path.join(HERE, src)
         if os.path.isfile(cand):
             return os.path.abspath(cand)
-        raise ValueError('ext 既不是 URL 也不是本地文件: ' + ext)
+        raise ValueError('脚本既不是 URL 也不是本地文件: ' + src)
+    ext = src
 
     dest = os.path.join(SCRIPTS_DIR, key + '.py')
     meta = os.path.join(SCRIPTS_DIR, key + '.meta')

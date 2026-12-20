@@ -49,6 +49,7 @@ function withRaceTimeout(promise, ms, label) {
 const UTILITY_SITE_RE = /(配置中心|我的云盘.*配置|手机.*推送|应用商店|本地包|使用说明|注意事项|更新公告)/i;
 
 let activeProbeJob = null;
+let runProbeInflight = false;
 
 function pickSampleVod(homeRes, catRes) {
   const cList = (catRes && Array.isArray(catRes.list) && catRes.list) || [];
@@ -241,18 +242,30 @@ async function probeOne(site, ctx, timeout) {
 }
 
 async function runProbe(req, res, ctx) {
+  if (runProbeInflight) {
+    throw Object.assign(new Error('已有探测任务正在运行，请等待完成后再试'), { code: 'CONFLICT', status: 409 });
+  }
+  runProbeInflight = true;
+  try {
   const body = await readBody(req);
   const j = body.json || {};
   const timeout = Math.max(2000, Math.min(20000, Number(j.timeout) || 8500));
-  const concurrency = Math.max(1, Math.min(10, Number(j.concurrency) || 6));
+  // 8GB 容器防 OOM：探测并发上限收敛为 3
+  const concurrency = Math.max(1, Math.min(3, Number(j.concurrency) || 2));
   const autoToggle = !!j.autoDisable;
   const reEnableOk = !!j.reEnableOk;
-  const hasExplicitKeys = Array.isArray(j.keys) && j.keys.length > 0;
+  // 兼容 keys / sites / site 三种参数写法，防止误传 sites/site 导致落入全库探测引发 OOM
+  const rawKeys = Array.isArray(j.keys) && j.keys.length > 0
+    ? j.keys
+    : (Array.isArray(j.sites) && j.sites.length > 0
+      ? j.sites
+      : (j.site ? [String(j.site)] : []));
+  const hasExplicitKeys = rawKeys.length > 0;
   const autoDisableEmptyRepos = j.autoDisableEmptyRepos !== undefined ? !!j.autoDisableEmptyRepos : (autoToggle && !hasExplicitKeys);
   const repoId = j.repo_id ? String(j.repo_id) : '';
 
   let targets = hasExplicitKeys
-    ? j.keys.map((k) => ctx.db.getSite(k)).filter(Boolean)
+    ? rawKeys.map((k) => ctx.db.getSite(k)).filter(Boolean)
     : ctx.db.listSites(repoId ? { repo_id: repoId } : {});
 
   const nonJar = targets.filter((s) => s.type !== 'spider_jar');
@@ -307,6 +320,9 @@ async function runProbe(req, res, ctx) {
     disabled_empty_repos: disabledRepos.length,
     results: results
   };
+  } finally {
+    runProbeInflight = false;
+  }
 }
 
 async function startProbeJob(req, res, ctx) {

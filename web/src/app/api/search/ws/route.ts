@@ -83,7 +83,8 @@ export async function GET(request: NextRequest) {
       return aScore - bScore;
     });
   const nonJarTvbox = sortedTvbox.filter((s) => s.type !== 'spider_jar');
-  const jarTvbox = sortedTvbox.filter((s) => s.type === 'spider_jar').slice(0, 15);
+  // Android Bridge 走外部 HTTP 服务，不占本机 JVM 内存；放宽 JAR 搜索上限到 60 条并保持低并发 3
+  const jarTvbox = sortedTvbox.filter((s) => s.type === 'spider_jar').slice(0, 60);
 
   type SearchTarget = { key: string; name: string; api: string; detail?: string; _isTvbox?: boolean; _type?: string };
   const nonJarSites: SearchTarget[] = [
@@ -207,10 +208,10 @@ export async function GET(request: NextRequest) {
         );
       };
 
-      // 非 JAR 站点 6 并发 + JAR 站点严格单并发并行推进
+      // 非 JAR 站点 6 并发 + JAR 站点 3 并发（经 Android Bridge HTTP 分发，不占本机 JVM）
       await Promise.allSettled([
         runPool(nonJarSites, 6, 12000),
-        runPool(jarSites, 1, 8000),
+        runPool(jarSites, 3, 9000),
       ]);
 
       if (!streamClosed) {
