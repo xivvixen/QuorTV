@@ -24,6 +24,11 @@ function createPatrol(options) {
   const autoDisableAfter = Math.max(3, Number(options.autoDisableAfter) || 6);
   const NON_PLAYABLE_RE = /豆瓣|片单|配置|push|直播|预告|音乐|听歌|听书|戏曲|短视频|短视|相声|小品|商店|设置|急救|教学|编程|武术|地理|DJ|MTV|看球|我的云盘/i;
   const NON_PLAYABLE_API_RE = /^(?:csp_Douban|FishConfig|MDrive|YGP|alllive|MTV1|csp_LocalFile|csp_Push)$/i;
+  const PAN_SITE_RE = /网盘|云盘|夸克|阿里|百度|优汐|优视|115|迅雷|玩偶|二小|闪电|至臻|蜡笔|木偶|欧歌|小米|盘搜|盘社|米盘|七夜|Zhaozy|小雅|虎斑|多多|天逸|影巢|wogg|duopan|mogg|kkso|gugeso|zhuiju-us|pansearch|pansou|mipanso|dovx|yiso|upyun/i;
+  const PAN_API_RE = /csp_(?:WoGG|Wogg|WoGGGuard|Mogg|Duopan|PanSearch|PanSou|MIPanSo|Dovx|Zhaozy|YiSo|UpYun|Quark|UC|Ali|BaiDu|Xunlei|Kwps|Muou|Erxiao|Shandian|Zhizhen|Labi|Ouge|XiaoMi|Huban|Wex.*(?:Pan|Wogg|Mogg|Quark))/i;
+  function isPanSite(s) {
+    return PAN_SITE_RE.test(String((s && s.name) || '')) || PAN_API_RE.test(String((s && s.api) || ''));
+  }
 
   const state = {
     enabled: options.enabled !== false,
@@ -130,7 +135,8 @@ function createPatrol(options) {
           } else {
             fail++;
             const st = lineStats.get(site.key);
-            if (st && st.consecFail >= autoDisableAfter && typeof db.updateSite === 'function') {
+            // 网盘搜索站首页常无列表或受网络/Cookie波动影响，巡检 probeHome 失败仅记入 lineStats 冷却，不自动永久禁用
+            if (st && st.consecFail >= autoDisableAfter && !isPanSite(site) && typeof db.updateSite === 'function') {
               try {
                 db.updateSite(site.key, {
                   enabled: 0,

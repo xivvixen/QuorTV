@@ -12,6 +12,13 @@ const NON_PLAYABLE_TVBOX_RE =
   /豆瓣|片单|配置|push|直播|预告|音乐|听歌|听书|戏曲|短视频|短视|相声|小品|商店|设置|急救|教学|编程|武术|地理|DJ|MTV|看球|我的云盘/i;
 const NON_PLAYABLE_TVBOX_API_RE =
   /^(?:csp_Douban|FishConfig|MDrive|YGP|alllive|MTV1|csp_LocalFile|csp_Push)$/i;
+const PAN_TVBOX_RE =
+  /网盘|云盘|夸克|阿里|百度|优汐|优视|115|迅雷|玩偶|二小|闪电|至臻|蜡笔|木偶|欧歌|小米|盘搜|盘社|米盘|七夜|Zhaozy|小雅|虎斑|多多|天逸|影巢|wogg|duopan|mogg|kkso|gugeso|zhuiju-us|pansearch|pansou|mipanso|dovx|yiso|upyun/i;
+const PAN_TVBOX_API_RE =
+  /csp_(?:WoGG|Wogg|WoGGGuard|Mogg|Wobg|Duopan|PanSearch|PanSou|MIPanSo|Dovx|Zhaozy|YiSo|UpYun|Quark|UC|Ali|BaiDu|Xunlei|Kwps|Muou|Erxiao|Shandian|Zhizhen|Labi|Ouge|XiaoMi|Huban|Wex.*(?:Pan|Wogg|Mogg|Quark))/i;
+function isPanTvboxSite(s: { name?: string; api?: string }): boolean {
+  return PAN_TVBOX_RE.test(String(s?.name || '')) || PAN_TVBOX_API_RE.test(String(s?.api || ''));
+}
 
 export const runtime = 'nodejs';
 
@@ -83,8 +90,15 @@ export async function GET(request: NextRequest) {
       return aScore - bScore;
     });
   const nonJarTvbox = sortedTvbox.filter((s) => s.type !== 'spider_jar');
-  // Android Bridge 走外部 HTTP 服务，不占本机 JVM 内存；放宽 JAR 搜索上限到 60 条并保持低并发 3
-  const jarTvbox = sortedTvbox.filter((s) => s.type === 'spider_jar').slice(0, 60);
+  // Android Bridge 走外部 HTTP 服务，不占本机 JVM 内存；放宽 JAR 搜索上限到 60 条，
+  // 并为已探活网盘 JAR 预留保底配额（最多 16 条），避免被普通 JAR 站点挤出搜索队列
+  const allJarTvbox = sortedTvbox.filter((s) => s.type === 'spider_jar');
+  const panJarTvbox = allJarTvbox.filter((s) => isPanTvboxSite(s)).slice(0, 16);
+  const panJarKeySet = new Set(panJarTvbox.map((s) => s.key));
+  const normalJarTvbox = allJarTvbox
+    .filter((s) => !panJarKeySet.has(s.key))
+    .slice(0, Math.max(0, 60 - panJarTvbox.length));
+  const jarTvbox = [...panJarTvbox, ...normalJarTvbox];
 
   type SearchTarget = { key: string; name: string; api: string; detail?: string; _isTvbox?: boolean; _type?: string };
   const nonJarSites: SearchTarget[] = [

@@ -569,9 +569,15 @@ async function searchAll(req, res, ctx) {
   const nonJar = explicitSites
     ? targets.filter((s) => s.type !== 'spider_jar')
     : targets.filter((s) => s.type !== 'spider_jar').slice(0, 80);
-  const jar = explicitSites
-    ? targets.filter((s) => s.type === 'spider_jar')
-    : targets.filter((s) => s.type === 'spider_jar').slice(0, 24);
+  const jar = (() => {
+    const allJar = targets.filter((s) => s.type === 'spider_jar');
+    if (explicitSites) return allJar;
+    // 为健康网盘 JAR 预留最多 8 个保底名额，避免普通 JAR 占满 24 个后网盘线路归零
+    const panJar = allJar.filter((s) => isPanOnlySite(s)).slice(0, 8);
+    const panSet = new Set(panJar.map((s) => s.key));
+    const restJar = allJar.filter((s) => !panSet.has(s.key)).slice(0, Math.max(0, 24 - panJar.length));
+    return panJar.concat(restJar);
+  })();
   const results = [];
   const errors = [];
   const hitSites = new Set();
