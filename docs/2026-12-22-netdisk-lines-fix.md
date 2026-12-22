@@ -50,3 +50,26 @@
 ## 回滚方式
 
 如需回滚数据库，停止 `lunatv-engine.service` 后将 `data/backups/2026-12-22-pan-fix/tvbox.db*` 覆盖回 `data/` 并重启服务。
+
+## 补充修复：PG 玩偶哥哥播放死链与无效 `url: "null"`（2026-12-22 晚）
+
+### 排查发现
+全链路实测《金字塔游戏》（搜索 → 详情 → `/play` → 代理拉流校验 `ftyp` 文件头）发现：
+1. **`玩偶哥哥|网盘 (PG)`（`lsub_8eea4a9091__Wogg`）**：能列出 10 集，但返回 `http://127.0.0.1:10079/p/.../<base64(http://127.0.0.1:9978/proxy?do=quark&...)>`，ReDroid 未监听 `10079`，导致 `/api/tvbox/proxy` 返回 `502 Connection refused`。
+   - 根因：`engine/src/engines/quark.js` 的 `extractQuarkFilePayload` 未识别 PG 载荷格式 `<pwd_id>++<fid>_<share_fid_token>+<ext>+<size>`、繁体线路名（`原畫` / `預覽`）以及 `127.0.0.1:10079` base64 代理链，导致未交由内置夸克引擎直连解析。
+2. **`💂┃玩偶┃哥哥 (多多)` 的 `百度原画#0103`**：返回字面量 `url: "null"` 且误标 `ok: true`。
+
+### 修复
+- `engine/src/engines/quark.js`：在 `extractQuarkFilePayload` 中新增 PG `<pwd_id>++<fid>_<share_fid_token>+<ext>+<size>` 解析、繁体线路名正则（`原畫`/`預覽`）以及 `127.0.0.1:10079/p/.../<base64>` 夸克代理链解码，统一交由内置 `quark` 引擎带用户 Cookie 转存解析。
+- `engine/src/routes/tv.js`：清洗字面量 `null` / `undefined` 播放地址；当 `url` 与 `proxy_url` 均为空且非 `need_login` 时返回 `PLAY_RESOLVE_FAILED`，触发客户端自动切换可用线路。
+
+### 真播放验收（《金字塔游戏》，校验 HTTP 206 + `video/mp4` + `ftyp` 文件头）
+| 站点 | 线路 | 结果 |
+|---|---|---|
+| `💂┃玩偶┃哥哥` (多多) | `夸克原画#0101` | `PLAY_OK`（`engine=quark`, `http=206`, `video/mp4`, `ftyp=true`, 1.23GB） |
+| `💂┃玩偶┃哥哥` (多多) | `夸克普画#0101` | `PLAY_OK`（`engine=quark`, `http=206`, `video/mp4`, `ftyp=true`, 312MB） |
+| `💂┃玩偶┃哥哥` (多多) | `百度原画#0103` | `REJECTED`（`PLAY_RESOLVE_FAILED: 未获取到有效播放地址`） |
+| `玩偶哥哥\|网盘` (PG) | `夸克原畫1` | `PLAY_OK`（`engine=quark`, `http=206`, `video/mp4`, `ftyp=true`, 312MB） |
+| `玩偶哥哥\|网盘` (PG) | `夸克預覽畫質1` | `PLAY_OK`（`engine=quark`, `http=206`, `video/mp4`, `ftyp=true`, 312MB） |
+| `💂┃玩偶┃哥哥` (网盘) | `夸克原画#0101` | `PLAY_OK`（`engine=quark`, `http=206`, `video/mp4`, `ftyp=true`, 1.23GB） |
+

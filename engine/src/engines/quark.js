@@ -726,7 +726,7 @@ function extractQuarkFilePayload(rawUrl, flag) {
   }
 
   // 5) <fid>++<share_fid_token>++<pwd_id>++<stoken>++...
-  if (s.indexOf('++') > 0 && /夸|quark|qk|原画|超清|高清/i.test(String(flag || ''))) {
+  if (s.indexOf('++') > 0 && /夸|quark|qk|原画|原畫|超清|高清|預覽|预览/i.test(String(flag || ''))) {
     const p = s.split('++');
     if (p.length >= 4 && /^[a-f0-9]{20,}$/i.test(p[0]) && /^[a-f0-9]{8,20}$/i.test(p[2])) {
       return {
@@ -737,6 +737,45 @@ function extractQuarkFilePayload(rawUrl, flag) {
         file_name: p[5] || ''
       };
     }
+    // 6) PG 线路格式：<pwd_id>++<fid>_<share_fid_token>+<ext>+<size>
+    if (p.length === 2 && /^[a-f0-9]{8,20}$/i.test(p[0])) {
+      const m = String(p[1] || '').match(/^([a-f0-9]{20,})_([a-f0-9]{20,})/i);
+      if (m) {
+        return {
+          fid: m[1],
+          share_fid_token: m[2],
+          pwd_id: p[0],
+          stoken: '',
+          file_name: ''
+        };
+      }
+    }
+  }
+
+  // 7) PG/Mogg 本地 10079 代理死链：http://127.0.0.1:10079/p/.../<base64(http://127.0.0.1:9978/proxy?do=quark&...)>/<file_name>
+  const localProxyMatch = s.match(/^https?:\/\/(?:127\.0\.0\.1|localhost):\d+\/p\/[^/]+\/[^/]+\/[^/]+\/([A-Za-z0-9+/=_-]+)/i);
+  if (localProxyMatch) {
+    try {
+      const b64 = localProxyMatch[1].replace(/-/g, '+').replace(/_/g, '/');
+      const padded = b64 + '='.repeat((4 - (b64.length % 4)) % 4);
+      const innerUrl = Buffer.from(padded, 'base64').toString('utf8');
+      if (/do=quark/i.test(innerUrl)) {
+        const u = new URL(innerUrl);
+        const rawFid = u.searchParams.get('file_id') || '';
+        const shareId = u.searchParams.get('share_id') || '';
+        const fileName = u.searchParams.get('file_name') || '';
+        const fm = rawFid.match(/^([a-f0-9]{20,})_([a-f0-9]{20,})/i);
+        if (shareId && (fm || /^[a-f0-9]{20,}$/i.test(rawFid))) {
+          return {
+            fid: fm ? fm[1] : rawFid,
+            share_fid_token: fm ? fm[2] : '',
+            pwd_id: shareId,
+            stoken: '',
+            file_name: fileName
+          };
+        }
+      }
+    } catch (_) {}
   }
 
   return null;

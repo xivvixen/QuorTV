@@ -318,6 +318,7 @@ async function resolvePlayInternal(ctx, site, id, flag, ep, proxyPrefix, prefetc
   }
 
   let url = String(r.url || '').trim();
+  if (/^(?:null|undefined)$/i.test(url)) url = '';
   if (!/^https?:\/\//i.test(url) && !/^\/api\/tvbox\/android-proxy/i.test(url) && !/^data:/i.test(url)) {
     const qParts = url.split('#').map((x) => x.trim()).filter(Boolean);
     for (const part of qParts) {
@@ -400,6 +401,10 @@ async function resolvePlayInternal(ctx, site, id, flag, ep, proxyPrefix, prefetc
       ? (proxyPrefix + '/proxy/remux?url=' + encodeURIComponent(url) + '&acodec=' + encodeURIComponent(r.acodec || 'copy'))
       : (proxyPrefix + '/proxy?url=' + encodeURIComponent(url));
     if (referer) proxyUrl += '&referer=' + encodeURIComponent(referer);
+  }
+
+  if (!url && !proxyUrl && r.pan_state !== 'need_login') {
+    throw Object.assign(new Error('未获取到有效播放地址'), { code: 'PLAY_RESOLVE_FAILED' });
   }
 
   return {
