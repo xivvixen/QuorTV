@@ -73,3 +73,13 @@
 | `玩偶哥哥\|网盘` (PG) | `夸克預覽畫質1` | `PLAY_OK`（`engine=quark`, `http=206`, `video/mp4`, `ftyp=true`, 312MB） |
 | `💂┃玩偶┃哥哥` (网盘) | `夸克原画#0101` | `PLAY_OK`（`engine=quark`, `http=206`, `video/mp4`, `ftyp=true`, 1.23GB） |
 
+## 补充修复：Flutter 客户端将 `/api/tvbox/proxy` 夸克 MP4 误判为 HLS 全量下载（v1.2.19）
+
+- **根因**：`clients/selene/lib/services/video_cache_manager.dart` 两处（边看边缓存 `1666` 行、离线下载 `2779` 行）用 `url.contains('/api/tvbox/proxy')` 直接将代理流判定为 `looksHls = true`，随后调用 `_dio.get<String>(responseType: ResponseType.plain)` 试图把 1.23GB 的夸克 MP4 全量下载为文本解析 `#EXTM3U`，导致手机 App 永远无法播放。
+- **修复**：
+  - `_resolveRemotePlayUrl` 透传服务端返回的 `resolved.type`（`playType`）。
+  - 新增 `_shouldProbeAsHls`：优先依据 `playType` 与文件扩展名排除 `mp4`/`mkv`/`flv`/`mov`/`webm`；未知类型的 `/api/tvbox/proxy` 仅使用 `HEAD`（不支持时退回 `Range: bytes=0-63`）探测 `content-type` 与 `#EXTM3U` 文件头，杜绝盲目全量文本 GET。
+  - 全仓版本号同步升至 `1.2.19`（`versionCode=23` / `1.2.19+23`），打 tag `v1.2.19` 触发 GitHub Actions 全平台 CI 编译发版。
+- **影响范围**：所有基于 Flutter `clients/selene` 的客户端（Android 手机、iOS、macOS、Linux、Windows）均需升级到 `v1.2.19`；TV 端（`clients/selene-tv`）与 Web 端无此误判逻辑。
+
+

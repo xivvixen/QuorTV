@@ -1440,6 +1440,7 @@ class VideoCacheManager extends ChangeNotifier {
         rawEpisodeUrl: rawEpisodeUrl,
         resolvedPlayUrl: playUrl,
         headers: headers,
+        playType: resolved.playType,
       );
       if (entry != null) {
         _activePlaybackEntryId = entry.id;
@@ -1542,6 +1543,7 @@ class VideoCacheManager extends ChangeNotifier {
       rawEpisodeUrl: rawEpisodeUrl,
       resolvedPlayUrl: resolved.playUrl,
       headers: resolved.headers,
+      playType: resolved.playType,
     );
     if (entry == null) return false;
     _protectedPreloadEntryId = entry.id;
@@ -1608,19 +1610,21 @@ class VideoCacheManager extends ChangeNotifier {
     return await _maybeStartAutoCacheWorker(entry.id);
   }
 
-  Future<({String playUrl, Map<String, String> headers, bool needPanLogin})?>
+  Future<({String playUrl, Map<String, String> headers, bool needPanLogin, String playType})?>
       _resolveRemotePlayUrl(String rawEpisodeUrl) async {
     if (rawEpisodeUrl.isEmpty || rawEpisodeUrl == 'tvbox:lazy') return null;
     String playUrl = rawEpisodeUrl;
     Map<String, String> headers = {};
+    String playType = '';
     if (TvboxService.isLazyPlayUrl(playUrl)) {
       final resolved = await TvboxService.resolvePlayUrl(playUrl)
           .timeout(const Duration(seconds: 9));
       if (resolved.isPanLoginRequired) {
-        return (playUrl: '', headers: <String, String>{}, needPanLogin: true);
+        return (playUrl: '', headers: <String, String>{}, needPanLogin: true, playType: '');
       }
       playUrl = resolved.playUrl;
       headers = Map<String, String>.from(resolved.headers);
+      playType = resolved.type.trim().toLowerCase();
     } else if (playUrl.startsWith('/api/tvbox/')) {
       final base = await UserDataService.getServerUrl() ?? '';
       final cookies = await UserDataService.getCookies();
@@ -1632,7 +1636,67 @@ class VideoCacheManager extends ChangeNotifier {
       }
     }
     if (playUrl.isEmpty || playUrl == 'tvbox:lazy') return null;
-    return (playUrl: playUrl, headers: headers, needPanLogin: false);
+    return (playUrl: playUrl, headers: headers, needPanLogin: false, playType: playType);
+  }
+
+  /// 安全判断媒体地址是否为 HLS（m3u8）：
+  /// - 避免把 `/api/tvbox/proxy` 代理的夸克/网盘大 MP4 误判为 m3u8 并触发全量文本 GET 导致卡死/OOM
+  Future<bool> _shouldProbeAsHls(
+    String url,
+    Map<String, String> headers, {
+    String playType = '',
+  }) async {
+    final lowerUrl = url.toLowerCase();
+    final t = playType.trim().toLowerCase();
+    if (lowerUrl.contains('/proxy/remux')) return false;
+    if (t == 'mp4' || t == 'mkv' || t == 'flv' || t == 'mov' || t == 'webm' || t == 'ts') {
+      return false;
+    }
+    if (RegExp(r'\.(mp4|mkv|flv|mov|webm)(\?|$)', caseSensitive: false).hasMatch(url)) {
+      return false;
+    }
+    if (t == 'hls' || t == 'm3u8' || lowerUrl.contains('.m3u8')) {
+      return true;
+    }
+    if (!lowerUrl.contains('/api/tvbox/proxy')) {
+      return false;
+    }
+    // 未知类型的 /api/tvbox/proxy 先用 HEAD 探测 content-type，禁止盲目全量 GET
+    try {
+      final headResp = await _dio.head(
+        url,
+        options: Options(
+          headers: headers,
+          validateStatus: (s) => s != null && s < 400,
+        ),
+      );
+      final ct = (headResp.headers.value('content-type') ?? '').toLowerCase();
+      if (ct.contains('video/') || ct.contains('octet-stream')) {
+        return false;
+      }
+      if (ct.contains('mpegurl') || ct.contains('m3u')) {
+        return true;
+      }
+    } catch (_) {}
+    // HEAD 不支持时退回 64 字节 Range 探测
+    try {
+      final probeResp = await _dio.get<List<int>>(
+        url,
+        options: Options(
+          headers: {...headers, 'Range': 'bytes=0-63'},
+          responseType: ResponseType.bytes,
+          validateStatus: (s) => s != null && s < 400,
+        ),
+      );
+      final ct = (probeResp.headers.value('content-type') ?? '').toLowerCase();
+      if (ct.contains('video/')) return false;
+      final bytes = probeResp.data ?? const [];
+      if (bytes.isEmpty) return false;
+      final prefix = utf8.decode(bytes, allowMalformed: true).trimLeft();
+      return prefix.startsWith('#EXTM3U');
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<VideoCacheEntry?> _createOrPrepareStreamCacheEntry({
@@ -1648,6 +1712,7 @@ class VideoCacheManager extends ChangeNotifier {
     required String rawEpisodeUrl,
     required String resolvedPlayUrl,
     required Map<String, String> headers,
+    String playType = '',
   }) async {
     final existingIdx = _entries.indexWhere((e) =>
         e.category == CacheCategory.autoStreamCache &&
@@ -1663,9 +1728,11 @@ class VideoCacheManager extends ChangeNotifier {
     final id = 'sc_${DateTime.now().millisecondsSinceEpoch}_$episodeIndex';
     final dir = await _entryDir(id, create: true);
     final now = DateTime.now().millisecondsSinceEpoch;
-    final looksHls = !resolvedPlayUrl.contains('/proxy/remux') &&
-        (resolvedPlayUrl.toLowerCase().contains('.m3u8') ||
-            resolvedPlayUrl.contains('/api/tvbox/proxy'));
+    final looksHls = await _shouldProbeAsHls(
+      resolvedPlayUrl,
+      headers,
+      playType: playType,
+    );
 
     if (looksHls) {
       final hlsMeta =
@@ -2767,18 +2834,22 @@ class VideoCacheManager extends ChangeNotifier {
       String mediaUrl = entry.resolvedMediaUrl;
       Map<String, String> headers =
           Map<String, String>.from(entry.resolvedHeaders);
+      String playType = '';
       if (mediaUrl.isEmpty) {
         final resolved = await _resolveRemotePlayUrl(entry.rawEpisodeUrl);
         if (resolved == null) throw Exception('未获取到有效播放地址');
         if (resolved.needPanLogin) throw Exception('需先在后台登录网盘账号');
         mediaUrl = resolved.playUrl;
         headers = resolved.headers;
+        playType = resolved.playType;
       }
 
       final dir = await _entryDir(entryId, create: true);
-      final looksHls = !mediaUrl.contains('/proxy/remux') &&
-          (mediaUrl.toLowerCase().contains('.m3u8') ||
-              mediaUrl.contains('/api/tvbox/proxy'));
+      final looksHls = await _shouldProbeAsHls(
+        mediaUrl,
+        headers,
+        playType: playType,
+      );
 
       if (looksHls) {
         final hlsMeta = await _fetchAndParseHls(entryId, mediaUrl, headers, dir);
