@@ -15,6 +15,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import dev.jdtech.mpv.MPVLib
 import com.quortv.tv.service.AppDataService
 import com.quortv.tv.service.MediaHttp
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /**
  * 基于 libmpv 的 VideoPlayer 实现。仅在 API>=26 由 PlayerFactory 构造。
@@ -153,6 +154,15 @@ class MpvPlayerController(
         // 若已有文件在播，replace 会先给旧文件发一个 END_FILE(stop)，需忽略，避免误判为新源加载失败。
         if (fileActive) pendingStopEndFiles++
         fileActive = true
+        // 仅当目标 URL host 命中自托管服务器时附加登录 Cookie（适配 /api/tvbox/proxy 夸克/网盘代理流）
+        val serverHost = AppDataService.getServerUrlSync()?.toHttpUrlOrNull()?.host
+        val targetHost = url.toHttpUrlOrNull()?.host
+        val cookies = AppDataService.getCookiesSync()
+        if (serverHost != null && targetHost == serverHost && !cookies.isNullOrEmpty()) {
+            mpv.setPropertyString("http-header-fields", "Cookie: $cookies")
+        } else {
+            mpv.setPropertyString("http-header-fields", "")
+        }
         val startSec = (startMs / 1000.0).coerceAtLeast(0.0)
         // loadfile 语法：loadfile <url> [<flags> [<index> [<options>]]]。
         // start 是 option，必须放在第 4 个位置（index 之后）；放在 index 位会被当成整数解析失败、

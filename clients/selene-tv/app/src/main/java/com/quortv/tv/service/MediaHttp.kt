@@ -2,7 +2,10 @@ package com.quortv.tv.service
 
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.Interceptor
 import okhttp3.OkHttpClient
+import okhttp3.Response
 import java.security.SecureRandom
 import java.security.cert.X509Certificate
 import javax.net.ssl.SSLContext
@@ -36,6 +39,21 @@ object MediaHttp {
     fun dataSourceFactory(userAgent: String): DataSource.Factory =
         OkHttpDataSource.Factory(client).setUserAgent(resolveLiveUa(userAgent))
 
+    /** 仅向同 host 的自托管服务器附加登录 Cookie（适配 /api/tvbox/proxy 等鉴权代理流）。 */
+    private class SelfHostCookieInterceptor : Interceptor {
+        override fun intercept(chain: Interceptor.Chain): Response {
+            val req = chain.request()
+            val serverHost = AppDataService.getServerUrlSync()?.toHttpUrlOrNull()?.host
+            if (serverHost != null && req.url.host == serverHost && req.header("Cookie") == null) {
+                val cookies = AppDataService.getCookiesSync()
+                if (!cookies.isNullOrEmpty()) {
+                    return chain.proceed(req.newBuilder().header("Cookie", cookies).build())
+                }
+            }
+            return chain.proceed(req)
+        }
+    }
+
     private fun createUnsafeOkHttpClient(): OkHttpClient {
         return try {
             val trustAll = arrayOf<TrustManager>(object : X509TrustManager {
@@ -47,9 +65,12 @@ object MediaHttp {
             OkHttpClient.Builder()
                 .sslSocketFactory(ssl.socketFactory, trustAll[0] as X509TrustManager)
                 .hostnameVerifier { _, _ -> true }
+                .addInterceptor(SelfHostCookieInterceptor())
                 .build()
         } catch (e: Exception) {
-            OkHttpClient.Builder().build()
+            OkHttpClient.Builder()
+                .addInterceptor(SelfHostCookieInterceptor())
+                .build()
         }
     }
 }

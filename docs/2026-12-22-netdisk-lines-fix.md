@@ -82,4 +82,15 @@
   - 全仓版本号同步升至 `1.2.19`（`versionCode=23` / `1.2.19+23`），打 tag `v1.2.19` 触发 GitHub Actions 全平台 CI 编译发版。
 - **影响范围**：所有基于 Flutter `clients/selene` 的客户端（Android 手机、iOS、macOS、Linux、Windows）均需升级到 `v1.2.19`；TV 端（`clients/selene-tv`）与 Web 端无此误判逻辑。
 
+## 补充修复：TV 端 ExoPlayer / MPV 播放 `/api/tvbox/proxy` 缺少 Cookie 鉴权（v1.2.20）
+
+- **根因**：TV 端（`clients/selene-tv`）的 `/api/tvbox/detail` 接口带登录 Cookie 所以能正常显示《金字塔游戏》集数名，但播放阶段请求 `/api/tvbox/proxy`（网盘 MP4 代理流）时，两个播放器均未携带同 host 登录 Cookie，直接收到 Web 端 `401 Unauthorized` 导致永远无法播放：
+  - `clients/selene-tv/app/src/main/java/com/quortv/tv/service/MediaHttp.kt`（ExoPlayer + 测速共用 `OkHttpClient`）未配置 Cookie 拦截器。
+  - `clients/selene-tv/app/src/main/java/com/quortv/tv/screen/player/MpvPlayerController.kt`（MPV `doLoad`）未设置 `http-header-fields`。
+- **修复**：
+  - `MediaHttp.kt` 新增 `SelfHostCookieInterceptor`，仅当请求 `host == serverHost` 时附加登录 Cookie（不向第三方直链泄露）。
+  - `MpvPlayerController.kt` 在 `doLoad` 中按目标 URL `host == serverHost` 动态设置或清空 `http-header-fields: Cookie: ...`。
+  - 全仓版本升至 `1.2.20`（`versionCode=24` / `1.2.20+24`），打 tag `v1.2.20` 触发全平台 CI 编译。
+
+
 
