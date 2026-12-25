@@ -6,6 +6,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
@@ -927,22 +928,22 @@ fun PlayerScreen(launch: PlayerLaunch, onExit: () -> Unit, modifier: Modifier = 
                 else -> ""
             }
             val resLabel = if (resTag.isNotEmpty()) "$resTag · ${resW}×${resH}" else "${resW}×${resH}"
-            androidx.compose.foundation.layout.Box(
+            Box(
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .padding(start = 16.dp, top = 14.dp)
                     .background(
                         Color.Black.copy(alpha = 0.55f),
-                        androidx.compose.foundation.shape.RoundedCornerShape(999.dp),
+                        RoundedCornerShape(999.dp),
                     )
                     .border(
                         1.dp,
                         Color.White.copy(alpha = 0.2f),
-                        androidx.compose.foundation.shape.RoundedCornerShape(999.dp),
+                        RoundedCornerShape(999.dp),
                     )
                     .padding(horizontal = 10.dp, vertical = 3.dp),
             ) {
-                androidx.compose.material3.Text(
+                Text(
                     text = resLabel,
                     color = Color.White,
                     fontSize = 11.sp,
