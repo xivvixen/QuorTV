@@ -394,6 +394,49 @@ async function playFid(fid, targetRes, mode, siteKey, vodId, chosenFlag, epIdx, 
   const audioCodec = String((pick.video_info.audio && pick.video_info.audio.codec) || '').toLowerCase();
   const acodec = (!audioCodec || /^(aac|mp3|mp4a)/i.test(audioCodec)) ? 'copy' : 'aac';
 
+  const RES_LABELS = { '4k': '4K', '2k': '2K', super: '超清', high: '高清', low: '标清', normal: '流畅' };
+  const RES_RANK = { '4k': 6, '2k': 5, super: 4, high: 3, low: 2, normal: 1 };
+  const qualityMap = new Map();
+  for (const v of valid) {
+    const resId = String(v.resolution || '').toLowerCase();
+    if (!resId) continue;
+    const vi = v.video_info || {};
+    const fmtItem = String(vi.format || '').toLowerCase();
+    const score = fmtItem === 'm3u8' ? 3 : (fmtItem === 'mp4' ? 2 : 1);
+    const prev = qualityMap.get(resId);
+    if (!prev || score > prev._score) {
+      qualityMap.set(resId, {
+        id: resId,
+        label: RES_LABELS[resId] || resId.toUpperCase(),
+        width: Number(vi.width || v.width || 0) || 0,
+        height: Number(vi.height || v.height || 0) || 0,
+        url: vi.url,
+        format: fmtItem,
+        acodec: (!String((vi.audio && vi.audio.codec) || '').toLowerCase() || /^(aac|mp3|mp4a)/i.test(String((vi.audio && vi.audio.codec) || '').toLowerCase())) ? 'copy' : 'aac',
+        _score: score,
+        _rank: RES_RANK[resId] || 0
+      });
+    }
+  }
+  const qualities = Array.from(qualityMap.values())
+    .sort(function (a, b) { return b._rank - a._rank; })
+    .map(function (q) {
+      const isMkvQ = /\.mkv([?#]|$)/i.test(String(q.url || ''));
+      const isM3u8Q = q.format === 'm3u8';
+      const needRemuxQ = !isM3u8Q && (q.format === 'mkv' || q.format === 'matroska' || isMkvQ || (q.format !== 'mp4' && needRemuxFormat(q.format, q.url, fName)));
+      return {
+        id: q.id,
+        label: q.label,
+        width: q.width,
+        height: q.height,
+        url: q.url,
+        type: isM3u8Q ? 'm3u8' : 'mp4',
+        remux: needRemuxQ ? 'mp4' : '',
+        acodec: q.acodec,
+        current: q.id === String(pick.resolution || '').toLowerCase()
+      };
+    });
+
   return {
     site: siteKey || 'builtin_quark',
     vod_id: vodId,
@@ -409,7 +452,9 @@ async function playFid(fid, targetRes, mode, siteKey, vodId, chosenFlag, epIdx, 
     engine: 'quark',
     selected_src: chosenFlag,
     selected_reason: 'requested',
-    available_srcs: available
+    available_srcs: available,
+    current_quality: String(pick.resolution || '').toLowerCase(),
+    qualities: qualities
   };
 }
 
@@ -781,7 +826,7 @@ function extractQuarkFilePayload(rawUrl, flag) {
   return null;
 }
 
-async function playQuarkFilePayload(payload, siteKey, vodId, chosenFlag, epIdx, available, epName) {
+async function playQuarkFilePayload(payload, siteKey, vodId, chosenFlag, epIdx, available, epName, preferredRes) {
   if (!getEffectiveCookie()) {
     return {
       site: siteKey || '', vod_id: vodId, flag: chosenFlag, ep: String(epIdx || 0),
@@ -791,8 +836,8 @@ async function playQuarkFilePayload(payload, siteKey, vodId, chosenFlag, epIdx, 
   }
   const fName = payload.file_name || epName || '';
   const savedFid = await saveShareFile(payload.pwd_id, payload.stoken, payload.fid, payload.share_fid_token, fName);
-  const wantHigh = /原画|4k|orig|super/i.test(String(chosenFlag || ''));
-  const targetRes = wantHigh ? '4k' : 'super';
+  const wantHigh = /原画|原畫|4k|orig|super/i.test(String(chosenFlag || ''));
+  const targetRes = String(preferredRes || '').trim().toLowerCase() || (wantHigh ? '4k' : 'super');
   try {
     return await playFid(savedFid, targetRes, 'quark_play', siteKey, vodId, chosenFlag, epIdx, available, fName);
   } catch (e) {
@@ -801,7 +846,7 @@ async function playQuarkFilePayload(payload, siteKey, vodId, chosenFlag, epIdx, 
   }
 }
 
-async function playShareToken(tokenStr, siteKey, vodId, chosenFlag, epIdx, available, epName) {
+async function playShareToken(tokenStr, siteKey, vodId, chosenFlag, epIdx, available, epName, preferredRes) {
   if (!getEffectiveCookie()) {
     return {
       site: siteKey || '', vod_id: vodId, flag: chosenFlag, ep: String(epIdx || 0),
@@ -817,12 +862,12 @@ async function playShareToken(tokenStr, siteKey, vodId, chosenFlag, epIdx, avail
   const shareTok = decodeURIComponent(parts[3] || '');
   const modeAndRes = (parts[4] || 'super').split(':');
   const mode = modeAndRes[0] === 'dl' ? 'quark_dl' : 'quark_play';
-  const targetRes = modeAndRes[1] || modeAndRes[0] || 'super';
+  const targetRes = String(preferredRes || '').trim().toLowerCase() || modeAndRes[1] || modeAndRes[0] || 'super';
   const savedFid = await saveShareFile(pwdId, stoken, fid, shareTok, epName);
   return playFid(savedFid, targetRes, mode, siteKey, vodId, chosenFlag, epIdx, available, epName);
 }
 
-async function playShareUrl(shareUrl, siteKey, vodId, chosenFlag, epIdx) {
+async function playShareUrl(shareUrl, siteKey, vodId, chosenFlag, epIdx, preferredRes) {
   const info = extractQuarkShare(shareUrl);
   if (!info) return null;
   if (!getEffectiveCookie()) {
@@ -839,7 +884,8 @@ async function playShareUrl(shareUrl, siteKey, vodId, chosenFlag, epIdx) {
   const idx = Math.max(0, Math.min(Number(epIdx) || 0, resolved.files.length - 1));
   const f = resolved.files[idx];
   const savedFid = await saveShareFile(resolved.pwd_id, resolved.stoken, f.fid, f.share_fid_token, f.file_name);
-  return playFid(savedFid, 'super', 'quark_play', siteKey, vodId, chosenFlag || '夸克超清', idx, ['夸克超清', '夸克高清', '夸克原画'], f.file_name);
+  const targetRes = String(preferredRes || '').trim().toLowerCase() || 'super';
+  return playFid(savedFid, targetRes, 'quark_play', siteKey, vodId, chosenFlag || '夸克超清', idx, ['夸克超清', '夸克高清', '夸克原画'], f.file_name);
 }
 
 function setExpandedDetail(siteKey, vodId, detailData) {

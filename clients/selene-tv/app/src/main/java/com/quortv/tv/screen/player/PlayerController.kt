@@ -71,6 +71,8 @@ class PlayerController(
     override var error by mutableStateOf<String?>(null); private set
     override var hasStarted by mutableStateOf(false); private set
     override var droppedFrames by mutableLongStateOf(0L); private set
+    override var videoWidth by mutableStateOf(0); private set
+    override var videoHeight by mutableStateOf(0); private set
     override var onEnded: () -> Unit = {}
     override var speed: Float = 1f
         set(value) {
@@ -100,6 +102,12 @@ class PlayerController(
             if (state == Player.STATE_ENDED) onEnded()
         }
         override fun onPlayerError(e: PlaybackException) { error = e.errorCodeName }
+        override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
+            if (videoSize.width > 0 && videoSize.height > 0) {
+                videoWidth = videoSize.width
+                videoHeight = videoSize.height
+            }
+        }
     }
 
     // 丢帧统计：硬解吃不消（码率/编码规格超出 SoC）时这个数会持续飙升，宿主据此换源
@@ -123,6 +131,8 @@ class PlayerController(
         error = null
         hasStarted = false
         droppedFrames = 0L
+        videoWidth = 0
+        videoHeight = 0
         exo.setMediaItem(MediaItem.fromUri(url))
         exo.prepare()
         if (startMs > 0) exo.seekTo(startMs)

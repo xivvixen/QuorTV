@@ -162,6 +162,8 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
   final Pip _pip = Pip();
   bool _isPipMode = false;
   double? _videoAspectRatio;
+  int _videoWidth = 0;
+  int _videoHeight = 0;
   bool _isInFullscreen = false;
   bool _isPortraitFullscreen = false;
   bool? _manualFullscreenPortraitOverride;
@@ -421,25 +423,67 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
     return ratio;
   }
 
+  String get _resolutionLabel {
+    if (_videoWidth <= 0 || _videoHeight <= 0) return '';
+    final String tag;
+    if (_videoHeight >= 2100 || _videoWidth >= 3800) {
+      tag = '4K';
+    } else if (_videoHeight >= 1400 || _videoWidth >= 2500) {
+      tag = '2K';
+    } else if (_videoHeight >= 1000 || _videoWidth >= 1900) {
+      tag = '1080P';
+    } else if (_videoHeight >= 700 || _videoWidth >= 1200) {
+      tag = '720P';
+    } else {
+      tag = '';
+    }
+    return tag.isNotEmpty
+        ? '$tag · $_videoWidth×$_videoHeight'
+        : '$_videoWidth×$_videoHeight';
+  }
+
   void _handleVideoGeometryChanged({
     VideoParams? params,
     int? width,
     int? height,
   }) {
     if (!mounted || _playerDisposed) return;
+    final p = params ?? _player?.state.videoParams;
+    final nextW = (width ?? _player?.state.width ?? p?.w ?? 0).toInt();
+    final nextH = (height ?? _player?.state.height ?? p?.h ?? 0).toInt();
+    final sizeChanged =
+        nextW > 0 && nextH > 0 && (nextW != _videoWidth || nextH != _videoHeight);
     final nextRatio = _computeDisplayAspectRatio(
       params: params,
       width: width,
       height: height,
     );
-    if (nextRatio == null) return;
+    if (nextRatio == null) {
+      if (sizeChanged) {
+        setState(() {
+          _videoWidth = nextW;
+          _videoHeight = nextH;
+        });
+      }
+      return;
+    }
     final prevRatio = _videoAspectRatio;
     if (prevRatio != null && (nextRatio - prevRatio).abs() < 0.02) {
+      if (sizeChanged) {
+        setState(() {
+          _videoWidth = nextW;
+          _videoHeight = nextH;
+        });
+      }
       return;
     }
 
     setState(() {
       _videoAspectRatio = nextRatio;
+      if (nextW > 0 && nextH > 0) {
+        _videoWidth = nextW;
+        _videoHeight = nextH;
+      }
     });
     widget.onVideoAspectRatioChanged?.call(nextRatio);
     _updatePipOptions(autoEnter: _player?.state.playing ?? false);
@@ -826,7 +870,10 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
     return Container(
       color: Colors.black,
       child: _isInitialized && _videoController != null
-          ? Video(
+          ? Stack(
+              fit: StackFit.expand,
+              children: [
+                Video(
               controller: _videoController!,
               fit: _boxFit,
               onEnterFullscreen: _handleEnterNativeFullscreen,
@@ -890,6 +937,34 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget>
                         onCycleAspectMode: () => _setAspectMode(_cycleAspectMode()),
                       );
               },
+                ),
+                if (_resolutionLabel.isNotEmpty)
+                  Positioned(
+                    top: 10,
+                    left: 10,
+                    child: IgnorePointer(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.55),
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.2),
+                          ),
+                        ),
+                        child: Text(
+                          _resolutionLabel,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
             )
           : const Center(
               child: CircularProgressIndicator(

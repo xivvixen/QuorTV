@@ -247,6 +247,87 @@ function PlayPageClient() {
   }, [preloadNextEnabled]);
 
   const [nextPreloadState, setNextPreloadState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
+  const [videoResolution, setVideoResolution] = useState<string>('');
+  const [panQualities, setPanQualities] = useState<
+    Array<{
+      id: string;
+      label: string;
+      width: number;
+      height: number;
+      url: string;
+      proxy_url: string;
+      type: string;
+      current: boolean;
+    }>
+  >([]);
+  const [currentPanQuality, setCurrentPanQuality] = useState<string>('');
+
+  // 实时读取 <video> 的真实解码分辨率并展示在播放器左上角
+  useEffect(() => {
+    const formatRes = (w: number, h: number): string => {
+      if (!w || !h) return '';
+      const tag =
+        h >= 2100 || w >= 3800
+          ? '4K'
+          : h >= 1400 || w >= 2500
+          ? '2K'
+          : h >= 1000 || w >= 1900
+          ? '1080P'
+          : h >= 700 || w >= 1200
+          ? '720P'
+          : '';
+      return tag ? `${tag} · ${w}×${h}` : `${w}×${h}`;
+    };
+    let boundVideo: HTMLVideoElement | null = null;
+    const onMeta = () => {
+      if (!boundVideo) return;
+      const label = formatRes(boundVideo.videoWidth, boundVideo.videoHeight);
+      if (label) setVideoResolution(label);
+    };
+    const timer = window.setInterval(() => {
+      const v = artRef.current?.querySelector('video') as HTMLVideoElement | null;
+      if (v && v !== boundVideo) {
+        if (boundVideo) {
+          boundVideo.removeEventListener('loadedmetadata', onMeta);
+          boundVideo.removeEventListener('resize', onMeta);
+          boundVideo.removeEventListener('playing', onMeta);
+        }
+        boundVideo = v;
+        v.addEventListener('loadedmetadata', onMeta);
+        v.addEventListener('resize', onMeta);
+        v.addEventListener('playing', onMeta);
+        onMeta();
+      } else if (v) {
+        onMeta();
+      }
+    }, 800);
+    return () => {
+      window.clearInterval(timer);
+      if (boundVideo) {
+        boundVideo.removeEventListener('loadedmetadata', onMeta);
+        boundVideo.removeEventListener('resize', onMeta);
+        boundVideo.removeEventListener('playing', onMeta);
+      }
+    };
+  }, [videoUrl]);
+
+  const handleSelectPanQuality = (q: {
+    id: string;
+    label: string;
+    proxy_url: string;
+    url: string;
+    type: string;
+  }) => {
+    if (q.id === currentPanQuality) return;
+    const nextUrl = String(q.proxy_url || q.url || '');
+    if (!nextUrl) return;
+    const resumeSec = artPlayerRef.current ? artPlayerRef.current.currentTime || 0 : 0;
+    resumeTimeRef.current = resumeSec;
+    setCurrentPanQuality(q.id);
+    setVideoResolution('');
+    setVideoPlayType(q.type === 'm3u8' || q.type === 'hls' ? 'm3u8' : 'mp4');
+    setVideoUrl(nextUrl);
+  };
   const nextEpisodeCacheRef = useRef<
     Map<string, { targetUrl: string; rawUrl: string; playType: 'm3u8' | 'mp4' | '' }>
   >(new Map());
@@ -1136,6 +1217,14 @@ function PlayPageClient() {
             throw new Error('该线路返回网页解析地址，无法直接播放');
           }
           setVideoPlayType(isM3u8 ? 'm3u8' : (isMp4 ? 'mp4' : ''));
+          if (Array.isArray(d.qualities) && d.qualities.length > 0) {
+            setPanQualities(d.qualities);
+            setCurrentPanQuality(String(d.current_quality || d.qualities.find((x: any) => x.current)?.id || d.qualities[0].id || ''));
+          } else {
+            setPanQualities([]);
+            setCurrentPanQuality('');
+          }
+          setVideoResolution('');
           setVideoUrl(targetUrl);
         })
         .catch(async (err) => {
@@ -3372,8 +3461,34 @@ function PlayPageClient() {
                   settings={danmakuSettings}
                 />
 
-                {/* 弹幕开关 + 设置按钮 */}
-                <div className='absolute top-3 right-3 z-[450] flex items-center gap-1.5'>
+                {/* 左上角当前视频实时分辨率角标 */}
+                {videoResolution && (
+                  <div className='pointer-events-none absolute top-3 left-3 z-[450] rounded-full bg-black/55 px-2.5 py-0.5 text-[11px] font-medium text-white border border-white/20 backdrop-blur-sm'>
+                    {videoResolution}
+                  </div>
+                )}
+
+                {/* 网盘画质选择 + 弹幕开关 + 设置按钮 */}
+                <div className='absolute top-3 right-3 z-[450] flex items-center gap-1.5 flex-wrap justify-end max-w-[72%]'>
+                  {panQualities.length >= 2 && (
+                    <div className='flex items-center gap-1 rounded-full bg-black/55 px-1.5 py-0.5 border border-white/25 backdrop-blur-sm'>
+                      {panQualities.map((q) => (
+                        <button
+                          key={q.id}
+                          type='button'
+                          onClick={() => handleSelectPanQuality(q)}
+                          title={`切换至 ${q.label}${q.width && q.height ? ` (${q.width}×${q.height})` : ''}`}
+                          className={`rounded-full px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                            currentPanQuality === q.id
+                              ? 'bg-emerald-500 text-white'
+                              : 'text-white/80 hover:bg-white/15 hover:text-white'
+                          }`}
+                        >
+                          {q.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                   <button
                     type='button'
                     onClick={toggleDanmaku}

@@ -54,6 +54,8 @@ class MpvPlayerController(
     override var isBuffering by mutableStateOf(false); private set
     override var error by mutableStateOf<String?>(null); private set
     override var hasStarted by mutableStateOf(false); private set
+    override var videoWidth by mutableStateOf(0); private set
+    override var videoHeight by mutableStateOf(0); private set
     override var onEnded: () -> Unit = {}
     override var speed: Float = 1f
         set(value) {
@@ -131,12 +133,16 @@ class MpvPlayerController(
         mpv.observeProperty("pause", MPVLib.MpvFormat.MPV_FORMAT_FLAG)
         mpv.observeProperty("paused-for-cache", MPVLib.MpvFormat.MPV_FORMAT_FLAG)
         mpv.observeProperty("eof-reached", MPVLib.MpvFormat.MPV_FORMAT_FLAG)
+        mpv.observeProperty("video-params/w", MPVLib.MpvFormat.MPV_FORMAT_INT64)
+        mpv.observeProperty("video-params/h", MPVLib.MpvFormat.MPV_FORMAT_INT64)
         mpv.addObserver(this)
     }
 
     override fun load(url: String, startMs: Long, playWhenReady: Boolean) {
         error = null
         hasStarted = false
+        videoWidth = 0
+        videoHeight = 0
         positionMs = 0; durationMs = 0; bufferedMs = 0
         // mpv 的 paused-for-cache 只反映「播放中」的缓存停顿，不覆盖初始连接/解封装/首帧解码阶段。
         // 这里在开始载入时主动置 true（等价于 ExoPlayer prepare() 触发的 STATE_BUFFERING），
@@ -206,7 +212,15 @@ class MpvPlayerController(
 
     // ---- MPVLib.EventObserver（工作线程回调，切主线程更新 Compose 状态）----
     override fun eventProperty(property: String) {}
-    override fun eventProperty(property: String, value: Long) {}
+    override fun eventProperty(property: String, value: Long) {
+        main.post {
+            if (released) return@post
+            when (property) {
+                "video-params/w" -> if (value > 0) videoWidth = value.toInt()
+                "video-params/h" -> if (value > 0) videoHeight = value.toInt()
+            }
+        }
+    }
     override fun eventProperty(property: String, value: Boolean) {
         main.post {
             if (released) return@post

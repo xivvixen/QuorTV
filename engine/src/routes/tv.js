@@ -241,18 +241,18 @@ async function detail(req, res, ctx) {
   );
 }
 
-async function tryPanEngines(rawUrl, siteKey, id, chosenFlag, epIdx, avail, epName) {
+async function tryPanEngines(rawUrl, siteKey, id, chosenFlag, epIdx, avail, epName, preferredRes) {
   if (!rawUrl) return null;
   const s = String(rawUrl).trim();
   if (s.indexOf('quark_share:') === 0) {
-    return await quarkEngine.playShareToken(s, siteKey, id, chosenFlag, epIdx, avail, epName);
+    return await quarkEngine.playShareToken(s, siteKey, id, chosenFlag, epIdx, avail, epName, preferredRes);
   }
   if (s.indexOf('uc_share:') === 0) {
     return await ucEngine.playShareToken(s, siteKey, id, chosenFlag, epIdx, avail, epName);
   }
   const qPayload = quarkEngine.extractQuarkFilePayload(s, chosenFlag);
   if (qPayload) {
-    return await quarkEngine.playQuarkFilePayload(qPayload, siteKey, id, chosenFlag, epIdx, avail, epName);
+    return await quarkEngine.playQuarkFilePayload(qPayload, siteKey, id, chosenFlag, epIdx, avail, epName, preferredRes);
   }
   const uPayload = ucEngine.extractUcFilePayload(s, chosenFlag);
   if (uPayload) {
@@ -267,7 +267,7 @@ async function tryPanEngines(rawUrl, siteKey, id, chosenFlag, epIdx, avail, epNa
     return await aliyunEngine.playAliyunFilePayload(aPayload, siteKey, id, chosenFlag, epIdx, avail);
   }
   if (quarkEngine.extractQuarkShare(s)) {
-    return await quarkEngine.playShareUrl(s, siteKey, id, chosenFlag, epIdx);
+    return await quarkEngine.playShareUrl(s, siteKey, id, chosenFlag, epIdx, preferredRes);
   }
   if (ucEngine.extractUcShare(s)) {
     return await ucEngine.playShareUrl(s, siteKey, id, chosenFlag, epIdx);
@@ -277,6 +277,7 @@ async function tryPanEngines(rawUrl, siteKey, id, chosenFlag, epIdx, avail, epNa
 
 async function resolvePlayInternal(ctx, site, id, flag, ep, proxyPrefix, prefetchedDetail) {
   const epIdx = Number(ep) || 0;
+  const preferredRes = String((ctx.query && ctx.query.res) || '').trim().toLowerCase();
   let r = null;
   const vodIdParam = String((ctx.query && ctx.query.vod_id) || '');
   let exp = prefetchedDetail || quarkEngine.getExpandedDetail(site.key, vodIdParam || id);
@@ -290,7 +291,7 @@ async function resolvePlayInternal(ctx, site, id, flag, ep, proxyPrefix, prefetc
     const eps = bySrc[chosenFlag] || [];
     const epObj = eps[epIdx] || eps[0];
     if (epObj && epObj.url) {
-      return await tryPanEngines(String(epObj.url), site.key, vodIdParam || id, chosenFlag, epIdx, avail, epObj.name);
+      return await tryPanEngines(String(epObj.url), site.key, vodIdParam || id, chosenFlag, epIdx, avail, epObj.name, preferredRes);
     }
     return null;
   }
@@ -299,7 +300,7 @@ async function resolvePlayInternal(ctx, site, id, flag, ep, proxyPrefix, prefetc
 
   // 若传入的 id 本身已经是网盘载荷 / 分享链接，优先由内置网盘引擎（带用户 Cookie）直连解析，避免 JAR 爬虫报错
   if (!r) {
-    r = await tryPanEngines(id, site.key, vodIdParam || id, flag, epIdx, availFromExp, '');
+    r = await tryPanEngines(id, site.key, vodIdParam || id, flag, epIdx, availFromExp, '', preferredRes);
   }
 
   // 若 detail 缓存尚未建立且属于 JAR 网盘线路，先懒加载一次 detail 获取真实 episode payload 再交由内置网盘引擎处理
@@ -407,6 +408,30 @@ async function resolvePlayInternal(ctx, site, id, flag, ep, proxyPrefix, prefetc
     throw Object.assign(new Error('未获取到有效播放地址'), { code: 'PLAY_RESOLVE_FAILED' });
   }
 
+  const qualitiesOut = Array.isArray(r.qualities)
+    ? r.qualities.map((q) => {
+        const qUrl = String(q.url || '').trim();
+        let qProxy = '';
+        if (/^https?:\/\//i.test(qUrl)) {
+          const qRemux = q.remux === 'mp4' || q.type === 'mkv' || /\.mkv([?#]|$)/i.test(qUrl);
+          qProxy = qRemux
+            ? (proxyPrefix + '/proxy/remux?url=' + encodeURIComponent(qUrl) + '&acodec=' + encodeURIComponent(q.acodec || 'copy'))
+            : (proxyPrefix + '/proxy?url=' + encodeURIComponent(qUrl));
+          if (referer) qProxy += '&referer=' + encodeURIComponent(referer);
+        }
+        return {
+          id: q.id,
+          label: q.label,
+          width: Number(q.width) || 0,
+          height: Number(q.height) || 0,
+          url: qUrl,
+          proxy_url: qProxy,
+          type: q.remux === 'mp4' ? 'mp4' : (q.type || resolvedType),
+          current: !!q.current
+        };
+      })
+    : [];
+
   return {
     site: r.site || site.key,
     vod_id: String(r.vod_id || id),
@@ -422,7 +447,9 @@ async function resolvePlayInternal(ctx, site, id, flag, ep, proxyPrefix, prefetc
     available_srcs: r.available_srcs || [],
     name: r.name || '',
     pan_provider: r.pan_provider || '',
-    pan_state: r.pan_state || ''
+    pan_state: r.pan_state || '',
+    current_quality: r.current_quality || '',
+    qualities: qualitiesOut
   };
 }
 

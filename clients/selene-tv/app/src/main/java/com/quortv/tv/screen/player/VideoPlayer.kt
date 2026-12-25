@@ -19,6 +19,10 @@ interface VideoPlayer {
     val error: String?
     /** 累计丢帧数（硬解吃力时快速上涨）。后端不支持时恒为 0。 */
     val droppedFrames: Long get() = 0L
+    /** 当前视频真实解码宽度（未知为 0）。 */
+    val videoWidth: Int get() = 0
+    /** 当前视频真实解码高度（未知为 0）。 */
+    val videoHeight: Int get() = 0
     /** 播放自然结束回调，宿主用于自动下一集。 */
     var onEnded: () -> Unit
     /** 播放倍速（1f=原速）。直播实现可忽略。 */

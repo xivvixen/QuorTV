@@ -915,6 +915,41 @@ fun PlayerScreen(launch: PlayerLaunch, onExit: () -> Unit, modifier: Modifier = 
 
         controller.VideoSurface(Modifier.fillMaxSize())
 
+        // 左上角实时分辨率角标（仅在真实解码出宽高后显示，不抢焦点）
+        val resW = controller.videoWidth
+        val resH = controller.videoHeight
+        if (resW > 0 && resH > 0) {
+            val resTag = when {
+                resH >= 2100 || resW >= 3800 -> "4K"
+                resH >= 1400 || resW >= 2500 -> "2K"
+                resH >= 1000 || resW >= 1900 -> "1080P"
+                resH >= 700 || resW >= 1200 -> "720P"
+                else -> ""
+            }
+            val resLabel = if (resTag.isNotEmpty()) "$resTag · ${resW}×${resH}" else "${resW}×${resH}"
+            androidx.compose.foundation.layout.Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(start = 16.dp, top = 14.dp)
+                    .background(
+                        Color.Black.copy(alpha = 0.55f),
+                        androidx.compose.foundation.shape.RoundedCornerShape(999.dp),
+                    )
+                    .border(
+                        1.dp,
+                        Color.White.copy(alpha = 0.2f),
+                        androidx.compose.foundation.shape.RoundedCornerShape(999.dp),
+                    )
+                    .padding(horizontal = 10.dp, vertical = 3.dp),
+            ) {
+                androidx.compose.material3.Text(
+                    text = resLabel,
+                    color = Color.White,
+                    fontSize = 11.sp,
+                )
+            }
+        }
+
         // 弹幕层：叠在画面之上、压暗/控制条之下。区域决定占屏高度（上对齐）：1/3 / 半屏 / 全屏。
         // 只要弹幕开启就常驻挂载（不再按 comments 是否为空卸载/重建）——避免每集开头空窗、切换间隙频繁
         // datasetKey 恒定不重建：切集（下一集）位置归零走引擎软跳转(seekTo 重定基)——已发射弹幕飞完、新集续上，不清屏；
