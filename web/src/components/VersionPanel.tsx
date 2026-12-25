@@ -77,30 +77,31 @@ export const VersionPanel: React.FC<VersionPanelProps> = ({
     }
   }, [isOpen]);
 
-  // 获取远程变更日志
+  // 获取远程变更日志与真实最新版本号（以仓库根 VERSION 为准，避免被旧 CHANGELOG 标题误导）
   const fetchRemoteChangelog = async () => {
     try {
-      const response = await fetch(
-        'https://raw.githubusercontent.com/xivvixen/QuorTV/main/web/CHANGELOG'
-      );
-      if (response.ok) {
-        const content = await response.text();
+      const [verResp, logResp] = await Promise.allSettled([
+        fetch('https://raw.githubusercontent.com/xivvixen/QuorTV/main/VERSION'),
+        fetch('https://raw.githubusercontent.com/xivvixen/QuorTV/main/web/CHANGELOG'),
+      ]);
+
+      if (verResp.status === 'fulfilled' && verResp.value.ok) {
+        const remoteVer = (await verResp.value.text()).trim();
+        if (remoteVer) {
+          setLatestVersion(remoteVer);
+          setIsHasUpdate(compareVersions(remoteVer) === UpdateStatus.HAS_UPDATE);
+        }
+      }
+
+      if (logResp.status === 'fulfilled' && logResp.value.ok) {
+        const content = await logResp.value.text();
         const parsed = parseChangelog(content);
         setRemoteChangelog(parsed);
-
-        // 检查是否有更新
-        if (parsed.length > 0) {
-          const latest = parsed[0];
-          setLatestVersion(latest.version);
-          setIsHasUpdate(
-            compareVersions(latest.version) === UpdateStatus.HAS_UPDATE
-          );
-        }
-      } else {
+      } else if (logResp.status === 'fulfilled') {
         console.error(
           '获取远程变更日志失败:',
-          response.status,
-          response.statusText
+          logResp.value.status,
+          logResp.value.statusText
         );
       }
     } catch (error) {
